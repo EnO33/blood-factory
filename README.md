@@ -1,1 +1,61 @@
-# blood-factory
+# Blood Factory
+
+A small factory game for iPhone Safari (touch, portrait), written entirely in
+[Blood](https://github.com/anomalyco/blood) with [blood-web](https://github.com/anomalyco/blood-web).
+Mine ore, move it on conveyors, smelt and assemble it, and meet five production goals.
+
+It is also a serious trial of Blood (pre-alpha): what worked and what did not is recorded in
+[docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md).
+
+- **Play:** https://eno33.github.io/blood-factory/
+- **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today the site ships the go/no-go
+  rendering prototype at `/proto/`.
+
+No application JavaScript is written by hand: the game is a freestanding WebAssembly module
+and the only JS in the page is blood-web's own runtime.
+
+## Requirements
+
+| Tool | Version | Why |
+| --- | --- | --- |
+| Blood | 0.0.29 (pinned in `workspace.blood`) | compiler, tests, lints |
+| Clang and `wasm-ld` | 16+ | Blood's native and WebAssembly back ends |
+| Bun | 1.4+ | build orchestration and the headless browser test (tooling only) |
+| Chromium or Chrome | any recent | headless browser test (`CHROME_BIN` overrides the lookup) |
+
+Install Blood with its installer, pinned to the same version:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.29/tools/install/install.sh -o install.sh
+sh install.sh --version 0.0.29
+export PATH="$HOME/.blood/bin:$PATH"
+```
+
+## Build
+
+```sh
+bun tools/build.ts                        # site in dist/, served from /
+bun tools/build.ts --base /blood-factory  # as GitHub Pages serves it
+```
+
+## Test
+
+```sh
+blood check --all-errors   # types and ownership
+blood lint
+blood test                 # unit tests
+bun tools/proto-test.ts dist /blood-factory   # headless Chromium, iPhone-sized viewport
+```
+
+The browser test emulates an iPhone viewport, touch and user agent in Chromium. It is not
+Safari and says nothing about a real iPhone.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `packages/proto` | go/no-go prototype island (WebGL2 sprites, touch, FPS, storage) |
+| `packages/site` | static site builder (native Blood program) and CSS |
+| `tools/` | Bun tooling: build, static server, headless browser driver |
+| `vendor/blood-web` | blood-web's WebGL2 adapter, unmodified, hash-pinned |
+| `docs/` | architecture, decisions, game design, Blood notes, roadmap |
