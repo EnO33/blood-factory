@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The game has no releases yet;
+`main` is deployed continuously.
+
+## Unreleased
+
+### Added
+
+- Workspace pinned to Blood 0.0.29 and blood-web `98c9d05`.
+- Go/no-go prototype at `/proto/`: 1 000 and 10 000 animated WebGL2 sprites, pan and pinch,
+  FPS counter, sprite count saved to `localStorage`.
+- Static site builder with GitHub Pages sub-path support.
+- CI (check, lint, test, build, headless browser test) and GitHub Pages deployment.
