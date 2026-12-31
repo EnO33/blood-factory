@@ -1,0 +1,105 @@
+/* Blood Factory - shared styles. Dark first; the game is a full-screen touch surface. */
+:root {
+  color-scheme: dark;
+  --bg: #0e1014;
+  --panel: rgba(20, 24, 30, 0.86);
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #e8ecf1;
+  --dim: #9aa4b2;
+  --accent: #f0b440;
+  --warn: #ff6b5e;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.island { position: fixed; inset: 0; }
+
+.stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.hud {
+  position: absolute;
+  top: calc(var(--safe-top) + 8px);
+  left: calc(var(--safe-left) + 8px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.hud__fps { color: var(--accent); font-weight: 700; }
+.hud__stat { color: var(--dim); }
+.hud__warn { color: var(--warn); font-weight: 700; }
+
+.bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px calc(var(--safe-right) + 8px) calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 8px);
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.bar__btn {
+  min-width: 96px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  touch-action: manipulation;
+}
+.bar__btn.is-on { border-color: var(--accent); color: var(--accent); }
+
+.home {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 48px) 20px 20px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.home h1 { margin: 0 0 8px; font-size: 28px; }
+.home p { color: var(--dim); }
+.home__link {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  color: var(--accent);
+  text-decoration: none;
+}

@@ -1,0 +1,97 @@
+/// Builds the static site into `dist/` (or the first CLI argument).
+///
+/// Usage: `site [OUT_DIR] [BASE_PATH]`. `BASE_PATH` is the sub-path the site is served from,
+/// for example `/blood-factory` on GitHub Pages; leave it empty to serve from the root.
+namespace factory.site
+
+priv const GPU_ADAPTER: str = "vendor/blood-web/blood-gpu.min.js"
+priv const PROTO_WASM: str = "target/proto.wasm"
+priv const CSS: str = "packages/site/styles.css"
+
+/// Viewport for a full-screen touch game: no browser zoom, and the page extends under the
+/// iPhone notch so CSS `env(safe-area-inset-*)` can place the HUD.
+priv const GAME_VIEWPORT: str = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+
+priv fn require_file(path: str, hint: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? { return true }
+    std.sys.Stdio.eprintln("site build failed: missing required file '${path}'")
+    std.sys.Stdio.eprintln("  hint: ${hint}")
+    false
+}
+
+priv fn add_proto_page(mut site: web.build.Site, css_url: str, gpu_url: str, wasm_url: str) {
+    let head = web.Head {
+        title: "Blood Factory - sprite prototype",
+        description: "WebGL2 sprite stress test for the Blood Factory game.",
+        viewport: GAME_VIEWPORT,
+        color_scheme: "dark",
+        theme_color: "#0e1014",
+        styles: [css_url.clone()],
+        preload: wasm_url,
+        more: [web.Head.Tag.script(gpu_url)],
+    }
+    site.add_page("/proto", head) { v =>
+        v.mount(factory.proto.app(), src: wasm_url, class: "island", client_only: true)
+    }
+}
+
+priv fn add_home_page(mut site: web.build.Site, css_url: str) {
+    let head = web.Head {
+        title: "Blood Factory",
+        description: "A small factory game for iPhone Safari, written in Blood.",
+        viewport: GAME_VIEWPORT,
+        color_scheme: "dark",
+        theme_color: "#0e1014",
+        styles: [css_url.clone()],
+    }
+    let proto_url = site.url("/proto/")
+    site.add_page("/", head) { v =>
+        v.main(class: "home") { v =>
+            v.h1 { v => v.text("Blood Factory") }
+            v.p { v => v.text("A factory game written in Blood. The game is under construction.") }
+            v.link(proto_url, class: "home__link") { v => v.text("Open the sprite prototype") }
+        }
+    }
+}
+
+priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let out_dir = if args.len() > 0 { args[0].clone() } else { "dist" }
+    let base_path = if args.len() > 1 { args[1].clone() } else { "" }
+
+    let has_css = require_file(CSS, "run from the repository root")?
+    let has_gpu = require_file(GPU_ADAPTER, "run from the repository root")?
+    let has_proto = require_file(PROTO_WASM, "run tools/build.sh first")?
+    if !has_css || !has_gpu || !has_proto { return false }
+
+    let site = web.build.Site.new(out_dir)
+    site.clean = true
+    site.base_path = move base_path
+    site.public_dir = "packages/site/public"
+    site.emit_sitemap = false
+    site.emit_robots = false
+    site.emit_cf_headers = false
+    site.emit_manifest = false
+
+    let css_url = site.add_asset("styles.css", CSS)?
+    let gpu_url = site.add_asset("blood-gpu.js", GPU_ADAPTER)?
+    let proto_url = site.add_asset("proto.wasm", PROTO_WASM)?
+    add_home_page(mut site, css_url)
+    add_proto_page(mut site, css_url, gpu_url, proto_url)
+
+    let rep = site.build()?
+    std.sys.Stdio.write_out(rep.format_table())?
+    true
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let ok = try { run_build()? } catch {
+            e => {
+                std.sys.Stdio.eprintln("site build failed: ${e}")
+                false
+            }
+        }
+        if ok { 0u8 } else { 1u8 }
+    }
+}

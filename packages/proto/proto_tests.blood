@@ -1,0 +1,58 @@
+namespace factory.proto
+
+test "instance buffer holds 24 bytes per sprite" {
+    let out = std.bytes.Bytes.new()
+    fill_instances(1000u32, 1.5, mut out)
+    assert out.len() == 24000
+}
+
+test "instances are a pure function of count and time" {
+    let a = std.bytes.Bytes.new()
+    let b = std.bytes.Bytes.new()
+    fill_instances(64u32, 3.25, mut a)
+    fill_instances(64u32, 3.25, mut b)
+    assert a.view_of().eq(b.view_of())
+}
+
+test "atlas is four premultiplied 32px cells" {
+    let px = paint_atlas()
+    assert px.len() == 128 * 32 * 4
+    for i in 0..(px.len() / 4) {
+        let alpha = px[i * 4 + 3]
+        assert px[i * 4] <= alpha && px[i * 4 + 1] <= alpha && px[i * 4 + 2] <= alpha
+    }
+}
+
+test "setting the count saves it" {
+    let s = State {}
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .SetCount(10000u32), mut cmds)
+    assert s.count == 10000u32
+    assert cmds.host_count() == 1
+}
+
+test "a stored count is restored only when it is a known preset" {
+    let s = State {}
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.Some("10000")), mut cmds)
+    assert s.count == 10000u32 && s.restored
+    on(mut s, .Stored(.Some("123456789")), mut cmds)
+    assert s.count == 10000u32
+    on(mut s, .Stored(.Some("garbage")), mut cmds)
+    assert s.count == 10000u32
+}
+
+test "one finger pans and two fingers zoom" {
+    let s = State {}
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Down(web.PointerEvent { pointer_id: 1i32, x: 100.0, y: 100.0 }), mut cmds)
+    on(mut s, .Move(web.PointerEvent { pointer_id: 1i32, x: 110.0, y: 100.0 }), mut cmds)
+    assert s.cam_x < 0.0 && s.cam_y == 0.0
+    let zoom = s.zoom
+    on(mut s, .Down(web.PointerEvent { pointer_id: 2i32, x: 210.0, y: 100.0 }), mut cmds)
+    on(mut s, .Move(web.PointerEvent { pointer_id: 2i32, x: 310.0, y: 100.0 }), mut cmds)
+    assert s.zoom > zoom
+    on(mut s, .Up(web.PointerEvent { pointer_id: 1i32 }), mut cmds)
+    on(mut s, .Up(web.PointerEvent { pointer_id: 2i32 }), mut cmds)
+    assert s.touches.is_empty()
+}

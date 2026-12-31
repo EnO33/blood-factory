@@ -1,0 +1,329 @@
+/// Go/no-go prototype for the Blood + blood-web stack.
+///
+/// One freestanding `wasm32-unknown-unknown` island that proves, with zero hand-written JS:
+///   - WebGL2 instanced sprites driven from Blood (`web.GpuBuffer` + `blood-gpu.min.js`)
+///   - multi-touch input through pointer events (pan with one finger, pinch with two)
+///   - a `requestAnimationFrame` loop and an FPS counter
+///   - local persistence (`localStorage`) of the chosen sprite count
+namespace factory.proto
+
+priv const STAGE: str = "#stage"
+priv const STORE_KEY: str = "blood-factory.proto.count"
+
+priv const PROG: u32 = 1u32
+priv const BUF_QUAD: u32 = 1u32
+priv const BUF_INST: u32 = 2u32
+priv const TEX_ATLAS: u32 = 1u32
+
+/// Atlas layout: `ATLAS_CELLS` square cells of `CELL` pixels in one row.
+priv const CELL: u32 = 32u32
+priv const ATLAS_CELLS: u32 = 4u32
+/// Bytes per instance: x, y, size, angle, cell, alpha (6 x f32).
+priv const INST_STRIDE: u32 = 24u32
+/// Half extent of the square world the sprites live in, in world units.
+priv const WORLD: f32 = 1600.0
+
+priv const VERT: str = """
+#version 300 es
+layout(location = 0) in vec2 a_pos;
+layout(location = 1) in vec4 a_inst;
+layout(location = 2) in vec2 a_tex;
+uniform vec2 u_view;
+uniform vec3 u_cam;
+out vec2 v_uv;
+out float v_alpha;
+void main() {
+  vec2 c = a_pos - 0.5;
+  float sn = sin(a_inst.w);
+  float cs = cos(a_inst.w);
+  vec2 r = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs) * a_inst.z;
+  vec2 px = (a_inst.xy + r - u_cam.xy) * u_cam.z;
+  gl_Position = vec4(px.x / (u_view.x * 0.5), -px.y / (u_view.y * 0.5), 0.0, 1.0);
+  v_uv = vec2((a_pos.x + a_tex.x) / 4.0, a_pos.y);
+  v_alpha = a_tex.y;
+}
+"""
+
+priv const FRAG: str = """
+#version 300 es
+precision mediump float;
+uniform sampler2D u_atlas;
+in vec2 v_uv;
+in float v_alpha;
+out vec4 o_color;
+void main() {
+  o_color = texture(u_atlas, v_uv) * v_alpha;
+}
+"""
+
+/// One active pointer (finger or mouse button) in CSS pixels.
+@derive(Copy, Eq, Show)
+pub struct Touch {
+    pub id: i32
+    pub x: f32
+    pub y: f32
+}
+
+@derive(Default)
+pub struct State {
+    pub count: u32 = 1000u32
+    pub time_s: f32 = 0.0
+    pub cam_x: f32 = 0.0
+    pub cam_y: f32 = 0.0
+    pub zoom: f32 = 0.25
+    pub vw: f32 = 0.0
+    pub vh: f32 = 0.0
+    pub gpu_ready: bool = false
+    pub context_lost: bool = false
+    pub touches: Vec<Touch> = []
+    pub frames: u32 = 0u32
+    pub acc_ms: f32 = 0.0
+    pub fps: u32 = 0u32
+    pub taps: u32 = 0u32
+    pub restored: bool = false
+}
+
+pub enum Msg {
+    Frame(web.FrameEvent)
+    Down(web.PointerEvent)
+    Move(web.PointerEvent)
+    Up(web.PointerEvent)
+    SetCount(u32)
+    Stored(Option<str>)
+    Context(web.GpuContextEvent)
+}
+
+pub fn on_mount(mut _s: State, _env: web.Env, mut cmds: web.Cmds<Msg>) {
+    cmds.storage_get(STORE_KEY)
+}
+
+pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.animation_frame { e => .Frame(e) }
+    sub.storage(STORE_KEY) { move v => .Stored(move v) }
+    sub.gpu_context { move e => .Context(move e) }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match msg {
+        .Frame(e) => on_frame(mut s, e, mut cmds),
+        .Down(e) => {
+            s.taps += 1u32
+            touch_set(mut s.touches, e)
+            cmds.set_pointer_capture(.Select(STAGE), e.pointer_id)
+            cmds.skip_draw()
+        }
+        .Move(e) => {
+            on_move(mut s, e)
+            cmds.skip_draw()
+        }
+        .Up(e) => {
+            touch_drop(mut s.touches, e.pointer_id)
+            cmds.skip_draw()
+        }
+        .SetCount(n) => {
+            s.count = n
+            cmds.storage_set(STORE_KEY, "${n}")
+        }
+        .Stored(v) => {
+            if v is .Some(text) {
+                let n = std.num.parse_u64(text) ?? 0
+                if n == 1000 || n == 10000 {
+                    s.count = n.to_u32()
+                    s.restored = true
+                }
+            }
+        }
+        .Context(e) => {
+            s.context_lost = e.lost
+            s.gpu_ready = false
+        }
+    }
+}
+
+priv fn touch_index(touches: Vec<Touch>, id: i32) -> Option<u64> {
+    for i in 0..touches.len() {
+        if touches[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn touch_set(mut touches: Vec<Touch>, e: web.PointerEvent) {
+    let t = Touch { id: e.pointer_id, x: e.x, y: e.y }
+    if touch_index(touches, e.pointer_id) is .Some(i) {
+        touches[i] = t
+    } else if touches.len() < 2 {
+        touches.push(t)
+    }
+}
+
+priv fn touch_drop(mut touches: Vec<Touch>, id: i32) {
+    let kept: Vec<Touch> = []
+    for i in 0..touches.len() {
+        if touches[i].id != id { kept.push(touches[i]) }
+    }
+    touches = move kept
+}
+
+priv fn dist(a: Touch, b: Touch) -> f32 {
+    std.f32.hypot(a.x - b.x, a.y - b.y)
+}
+
+/// One finger pans; two fingers pan with their midpoint and zoom with their spread.
+priv fn on_move(mut s: State, e: web.PointerEvent) {
+    let .Some(i) = touch_index(s.touches, e.pointer_id) else { return }
+    let before = s.touches[i]
+    let after = Touch { id: e.pointer_id, x: e.x, y: e.y }
+    if s.touches.len() == 1 {
+        s.cam_x -= (after.x - before.x) / s.zoom
+        s.cam_y -= (after.y - before.y) / s.zoom
+    } else {
+        let other = s.touches[1 - i]
+        let d0 = dist(before, other)
+        let d1 = dist(after, other)
+        if d0 > 1.0 && d1 > 1.0 {
+            s.zoom = std.f32.clamp(s.zoom * d1 / d0, 0.05, 4.0)
+        }
+        s.cam_x -= (after.x - before.x) * 0.5 / s.zoom
+        s.cam_y -= (after.y - before.y) * 0.5 / s.zoom
+    }
+    s.touches[i] = after
+}
+
+priv fn on_frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) {
+    s.vw = e.vw
+    s.vh = e.vh
+    s.time_s += std.f32.clamp(e.dt_ms, 0.0, 100.0) / 1000.0
+
+    if !s.context_lost && e.vw > 0.0 && e.vh > 0.0 {
+        let g = web.GpuBuffer.new()
+        if !s.gpu_ready {
+            setup_gpu(mut g)
+            s.gpu_ready = true
+        }
+        g.resize(e.vw, e.vh, e.dpr)
+        g.clear_color(0.055, 0.065, 0.08, 1.0)
+        let inst = std.bytes.Bytes.with_capacity(s.count.to_u64() * INST_STRIDE.to_u64())
+        fill_instances(s.count, s.time_s, mut inst)
+        g.create_buffer(BUF_INST, inst.view_of(), true)
+        g.use_program(PROG)
+        g.uniform_2f("u_view", e.vw, e.vh)
+        g.uniform_3f("u_cam", s.cam_x, s.cam_y, s.zoom)
+        g.bind_texture(0u32, TEX_ATLAS, "u_atlas")
+        g.bind_attrib(BUF_QUAD, 0u32, 2u32, 8u32, 0u32)
+        g.bind_attrib_instanced(BUF_INST, 1u32, 4u32, INST_STRIDE, 0u32, 1u32)
+        g.bind_attrib_instanced(BUF_INST, 2u32, 2u32, INST_STRIDE, 16u32, 1u32)
+        g.set_blend(web.GPU_BLEND_PREMUL)
+        g.draw_arrays_instanced(web.GPU_TRIANGLES, 0u32, 6u32, s.count)
+        cmds.gpu(STAGE, g.to_vec())
+    }
+
+    s.frames += 1u32
+    s.acc_ms += e.dt_ms
+    if s.acc_ms >= 500.0 {
+        s.fps = (s.frames.to_f32() * 1000.0 / s.acc_ms + 0.5).to_u32()
+        s.frames = 0u32
+        s.acc_ms = 0.0
+    } else {
+        cmds.skip_draw()
+    }
+}
+
+priv fn push_f32(mut b: std.bytes.Bytes, x: f32) {
+    b.push_u32_le(std.f32.to_bits(x))
+}
+
+/// Deterministic per-sprite constants from its index (SplitMix64 finalizer).
+priv fn hash01(i: u32, salt: u64) -> f32 {
+    let h = std.rand.splitmix_word(salt, i.to_u64())
+    (h >> 40).to_f32() / 16777216.0
+}
+
+/// Writes `count` animated instances: each sprite orbits its home position and spins.
+pub fn fill_instances(count: u32, time_s: f32, mut out: std.bytes.Bytes) {
+    for i in 0..count {
+        let home_x = (hash01(i, 1) * 2.0 - 1.0) * WORLD
+        let home_y = (hash01(i, 2) * 2.0 - 1.0) * WORLD
+        let speed = 0.4 + hash01(i, 3) * 1.6
+        let radius = 8.0 + hash01(i, 4) * 40.0
+        let phase = hash01(i, 5) * std.f32.TAU
+        let a = phase + time_s * speed
+        push_f32(mut out, home_x + std.f32.cos(a) * radius)
+        push_f32(mut out, home_y + std.f32.sin(a) * radius)
+        push_f32(mut out, 14.0 + hash01(i, 6) * 14.0)
+        push_f32(mut out, a * 1.5)
+        push_f32(mut out, (i % ATLAS_CELLS).to_f32())
+        push_f32(mut out, 1.0)
+    }
+}
+
+priv fn setup_gpu(mut g: web.GpuBuffer) {
+    g.create_program(PROG, VERT, FRAG)
+    let quad = std.bytes.Bytes.with_capacity(48)
+    let corners: [f32; 12] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0]
+    for i in 0..12u64 { push_f32(mut quad, corners[i]) }
+    g.create_buffer(BUF_QUAD, quad.view_of(), false)
+    let atlas = paint_atlas()
+    g.create_texture_rgba(TEX_ATLAS, CELL * ATLAS_CELLS, CELL, atlas.view_of(), linear: true)
+}
+
+/// Paints the sprite atlas in code: a plate, a gear, a ring and a diamond.
+/// Pixels are premultiplied RGBA.
+pub fn paint_atlas() -> Vec<u8> {
+    let w = CELL * ATLAS_CELLS
+    let out = Vec.filled((w * CELL * 4u32).to_u64(), 0u8)
+    for y in 0..CELL {
+        for x in 0..w {
+            let cell = x / CELL
+            let fx = ((x % CELL).to_f32() + 0.5) / CELL.to_f32() * 2.0 - 1.0
+            let fy = (y.to_f32() + 0.5) / CELL.to_f32() * 2.0 - 1.0
+            let r = std.f32.hypot(fx, fy)
+            let (cover, red, green, blue): (f32, f32, f32, f32) = match cell {
+                0u32 => (if std.f32.max(std.f32.abs(fx), std.f32.abs(fy)) < 0.8 { 1.0 } else { 0.0 }, 0.62, 0.68, 0.76),
+                1u32 => {
+                    let teeth = 0.72 + 0.14 * std.f32.cos(std.f32.atan2(fy, fx) * 8.0)
+                    (if r < teeth && r > 0.22 { 1.0 } else { 0.0 }, 0.95, 0.74, 0.28)
+                }
+                2u32 => (if r < 0.85 && r > 0.5 { 1.0 } else { 0.0 }, 0.86, 0.45, 0.25),
+                _ => (if std.f32.abs(fx) + std.f32.abs(fy) < 0.9 { 1.0 } else { 0.0 }, 0.35, 0.78, 0.62),
+            }
+            let shade = 0.75 + 0.25 * (1.0 - (fy + 1.0) * 0.5)
+            let at = ((y * w + x) * 4u32).to_u64()
+            out[at] = (red * shade * cover * 255.0).to_u8()
+            out[at + 1] = (green * shade * cover * 255.0).to_u8()
+            out[at + 2] = (blue * shade * cover * 255.0).to_u8()
+            out[at + 3] = (cover * 255.0).to_u8()
+        }
+    }
+    out
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.el("canvas", id: "stage", class: "stage", label: "Sprite stress test") { v =>
+        v.on(web.POINTER_DOWN, prevent: true) { e => .Some(.Down(e)) }
+        v.on(web.POINTER_MOVE) { e => .Some(.Move(e)) }
+        v.on(web.POINTER_UP) { e => .Some(.Up(e)) }
+        v.on(web.POINTER_CANCEL) { e => .Some(.Up(e)) }
+    }
+    v.cls("div", "hud") { v =>
+        v.cls_text("span", "hud__fps", "${s.fps} FPS")
+        v.cls_text("span", "hud__stat", "${s.count} sprites")
+        v.cls_text("span", "hud__stat", "taps ${s.taps}")
+        v.cls_text("span", "hud__stat", if s.restored { "saved: yes" } else { "saved: no" })
+        if s.context_lost {
+            v.cls_text("span", "hud__warn", "WebGL context lost")
+        }
+    }
+    v.cls("div", "bar") { v =>
+        v.button("n1k", "1 000", .SetCount(1000u32), class: if s.count == 1000u32 { "bar__btn is-on" } else { "bar__btn" })
+        v.button("n10k", "10 000", .SetCount(10000u32), class: if s.count == 10000u32 { "bar__btn is-on" } else { "bar__btn" })
+    }
+}
+
+pub fn app() -> web.App<State, Msg, ()> {
+    web.App.new("proto", draw, on).on_mount(on_mount).listen(listen)
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_prod(app(), op, h, arg, input, mut out)
+}
