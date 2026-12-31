@@ -1,0 +1,7 @@
+.blood/
+target/
+dist/
+node_modules/
+.claude/
+CLAUDE.md
+*.o

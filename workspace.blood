@@ -1,0 +1,9 @@
+/// Blood Factory workspace. The toolchain pin must match the Blood release that the pinned
+/// blood-web commit targets (see docs/adr/0001-toolchain-pins.md).
+Workspace {
+    toolchain: "0.0.29"
+    members: [
+        "packages/proto",
+        "packages/site",
+    ]
+}
