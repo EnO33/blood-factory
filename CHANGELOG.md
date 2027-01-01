@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Ten more levels, 11 to 20: glass, concrete, processors, sulfur, solar panels, engines
+  and hulls, rocket stages, satellites, a first launch and a space programme.
 - Two ores (sand, sulfur), fourteen items and twelve recipes: glass, concrete,
   processors, batteries, solar panels, fuel, engines, hulls, boosters, capsules,
   satellites and rockets. Save format version 4; older saves are migrated.

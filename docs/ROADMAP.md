@@ -131,6 +131,9 @@ discover it.
 
 - [x] Content: sand and sulfur, glass to rockets (14 items, 12 recipes), save format 4
 
+- [x] Levels 11 to 20 (the space programme), proven finishable on top of the recorded
+      solution
+
 ## Not done
 
 Things a reader might assume were done and were not:
@@ -148,9 +151,10 @@ Things a reader might assume were done and were not:
   iOS Safari lets it play is for the owner to hear (ADR 9). There is no music.
 - **Adding the game to the home screen is unverified on a phone**: the icon and the
   manifest are tested in Chromium; how iOS shows them, and the full-screen mode, are not.
-- **The ten levels have been played by a test, not by a person.** The solution is real
-  (commands, deposits, costs), but whether the hints are enough and the pace is right is
-  for a player to say.
+- **The levels have been played by a test, not by a person.** For the first ten the solution is real
+  (commands, deposits, costs); for levels 11 to 20 the test places its plants without
+  paying or looking for deposits (see `GAME_DESIGN.md`). Whether the hints are enough and
+  the pace is right is for a player to say.
 - **`/` opens in English** whatever the phone's language; French is at `/fr/` or one tap
   in the menu away (ADR 8).
 - **A dispenser cannot give out ore, stone or coal**, only what a recipe makes.
