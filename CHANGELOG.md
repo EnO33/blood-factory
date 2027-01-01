@@ -66,6 +66,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- The box a save is pasted into uses 16px text: iOS Safari zooms the page when a field
+  with smaller text takes focus.
+
 - Map generation: on maps smaller than 32 tiles per side two starting deposits could
   overlap, leaving one with fewer than 8 tiles. Found by running the property test with
   300 seeds.
