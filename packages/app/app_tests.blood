@@ -1085,3 +1085,26 @@ test "after the greeting the game is played as usual" {
     on(mut s, .Up(finger(1i32, 200.0, 560.0)), mut cmds)
     assert hud(s).notice == "" && s.world.building_count() == before + 1
 }
+
+test "a new rank is announced once, and a loaded game's rank is not news" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, frame_at(16.0), mut cmds)
+    // A new game's hundred plates are worth two hundred: an apprentice.
+    assert hud(s).standing.rank == 0 && hud(s).standing.have == 200
+    // Sixty assemblers drawn by the layout helper bring 1 200 plates and 300 copper plates
+    // into the game: well past the six hundred a worker needs.
+    for row in 0..6u16 {
+        assert s.world.build(["Aeg Aeg Aeg Aeg Aeg Aeg Aeg Aeg Aeg Aeg"], factory.sim.pos(2u16, 40u16 + row)).is_ok()
+    }
+    on(mut s, frame_at(32.0), mut cmds)
+    assert hud(s).standing.rank >= 1 && s.rank == hud(s).standing.rank
+    assert hud(s).notice.contains("New rank") || hud(s).notice.contains("Milestone")
+    // Saved and opened again: the same rank, and no announcement of it.
+    let text = factory.persistence.encode(s.world, .None)
+    let later = ready()
+    on(mut later, .Stored(.Some(text)), mut cmds)
+    assert later.rank == s.rank
+    on(mut later, frame_at(16.0), mut cmds)
+    assert !hud(later).notice.contains("New rank")
+}

@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Ranks: everything made is worth experience; eleven ranks from Apprentice to Legend,
+  with a bar under the objective.
 - Time away: a saved factory is owed the time the page was closed, up to half an hour,
   and greets the player with what it made meanwhile.
 - Machine tiers: foundry and smelter (furnaces twice and four times as fast), factory
