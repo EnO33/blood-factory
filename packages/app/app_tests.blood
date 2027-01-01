@@ -95,6 +95,8 @@ fn ready() -> State {
     let cmds = web.Cmds.new<Msg>()
     on(mut s, .Frame(web.FrameEvent { dt_ms: 0.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
     s.camera = factory.render.Camera { x: 5.0, y: 10.0, zoom: 40.0, width: 400.0, height: 800.0 }
+    // Past the title screen, like a player who pressed Play.
+    s.title = .Gone
     // Silent, so that tests which count commands to the host count what they are about.
     // The sound tests turn it on.
     s.sound.on = false
@@ -728,4 +730,32 @@ test "the objective's hint folds away and comes back with the next level" {
         if s.world.level() == 1 { break }
     }
     assert hud(s).hint && hud(s).completed == .Some(0)
+}
+
+test "the page opens on the title screen, which offers to play or to continue" {
+    let s = first_state()
+    let cmds = web.Cmds.new<Msg>()
+    on_mount(mut s, web.Env { seed: (1, 2) }, mut cmds)
+    assert hud(s).title == .Fresh
+    // No save: still a fresh start, and the tutorial waits behind the title.
+    on(mut s, .Stored(.None), mut cmds)
+    assert hud(s).title == .Fresh && hud(s).tutorial == .Some(0)
+    on(mut s, .Hud(.Play), mut cmds)
+    assert hud(s).title == .Gone
+
+    // With a save: the title offers to continue, and the game already runs behind it.
+    let later = first_state()
+    on_mount(mut later, web.Env { seed: (3, 4) }, mut cmds)
+    on(mut later, .Stored(.Some(factory.persistence.encode(factory.sim.World.standard(5), .None))), mut cmds)
+    assert hud(later).title == .Resumed
+    on(mut later, frame_at(100.0), mut cmds)
+    on(mut later, frame_at(200.0), mut cmds)
+    assert later.world.tick() > 0
+    on(mut later, .Hud(.Language(.Fr)), mut cmds)
+    assert hud(later).title == .Resumed && hud(later).lang == .Fr
+    on(mut later, .Hud(.Play), mut cmds)
+    assert hud(later).title == .Gone
+    // A save pasted in later does not bring the title back.
+    on(mut later, .Stored(.Some(factory.persistence.encode(factory.sim.World.standard(6), .None))), mut cmds)
+    assert hud(later).title == .Gone
 }

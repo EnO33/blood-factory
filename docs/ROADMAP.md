@@ -117,6 +117,9 @@ discover it.
 - [x] Art direction, part 2: running belts, turning cogs, fire glow and smoke, all from
       game time
 
+- [x] Art direction, part 3: title screen over the running game; depth on panels and
+      buttons
+
 ## Not done
 
 Things a reader might assume were done and were not:

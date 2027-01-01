@@ -44,6 +44,19 @@ pub enum Press {
     Hint
     /// Close the card that announces a completed level.
     Continue
+    /// Leave the title screen and play.
+    Play
+}
+
+/// The title screen: shown when the page opens, over the game already running behind it.
+@derive(Copy, Eq, Show)
+pub enum Title {
+    /// Not on screen: the game is being played.
+    Gone
+    /// On screen, for a player with nothing saved.
+    Fresh
+    /// On screen, for a player whose game was found and is running behind it.
+    Resumed
 }
 
 /// The pictures that illustrate tutorial card `step`: what its text talks about.
@@ -150,6 +163,7 @@ pub struct Hud {
     pub hint: bool
     /// The level that was just completed and is being announced, if any.
     pub completed: Option<u64>
+    pub title: Title
 }
 
 /// The figures of the game so far, for the menu.
@@ -181,6 +195,7 @@ pub struct Session {
     pub sound: bool
     pub hint: bool
     pub completed: Option<u64>
+    pub title: Title
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -221,6 +236,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         sound: session.sound,
         hint: session.hint,
         completed: session.completed,
+        title: session.title,
     }
 }
 
@@ -590,9 +606,40 @@ pub fn facing_class(d: factory.sim.Dir) -> str {
     }
 }
 
+/// The title screen: the game's name over the game itself, a way in, and the languages.
+priv fn draw_title(title: Title, level: u64, lang: factory.content.Lang, mut v: web.View<Press>) {
+    v.cls("div", "title") { v =>
+        v.cls("div", "title__mark") { v => icon(mut v, .Cog) }
+        v.cls_text("div", "title__name", "Blood Factory")
+        v.cls_text("div", "title__line", lang.pick("Mine. Smelt. Assemble. Automate.", "Extraire. Fondre. Assembler. Automatiser."))
+        let enter = if title == .Resumed { lang.pick("Continue", "Continuer") } else { lang.pick("Play", "Jouer") }
+        v.button("play", enter, .Play, class: "btn btn--hero")
+        if title == .Resumed {
+            let place = if level < factory.content.LEVEL_COUNT {
+                "${lang.pick("Level", "Niveau")} ${level + 1} \u{00b7} ${factory.content.level_title(level, lang)}"
+            } else {
+                factory.content.level_title(level, lang)
+            }
+            v.cls_text("div", "title__where", place)
+        }
+        v.cls("div", "title__langs") { v =>
+            for i in 0..factory.content.LANGS.len() {
+                let other = factory.content.LANGS[i]
+                let key = "title-lang-${other.code()}"
+                v.button(key, other.own_name(), .Language(other), class: on_class("btn btn--quiet", other == lang))
+            }
+        }
+    }
+}
+
 /// Draws the whole HUD: objective and stock at the top, selection panel, notice, and the
 /// dock with the tools on its first row and the buildings on its second.
 pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
+    // The title screen stands alone: the game shows through it, its controls do not.
+    if h.title != .Gone {
+        draw_title(h.title, h.level, h.lang, mut v)
+        return
+    }
     v.cls("div", "top") { v =>
         draw_goal(h, mut v)
         draw_stock(h, mut v)
