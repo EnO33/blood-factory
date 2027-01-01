@@ -46,7 +46,10 @@ pub struct Island {
 }
 
 pub fn islands() -> Vec<Island> {
-    [Island { entry: "factory.proto.bw_call", file: "proto.wasm" }]
+    [
+        Island { entry: "factory.app.bw_call", file: "game.wasm" },
+        Island { entry: "factory.proto.bw_call", file: "proto.wasm" },
+    ]
 }
 
 /// Flags that build a freestanding WASM module the way the site ships them.
@@ -96,7 +99,7 @@ pub fn verify_steps(blood: str, out: str, base: str) -> Vec<Step> {
     ]
     for step in move bench_steps(blood, true) { steps.push(move step) }
     for step in move build_steps(blood, out, base) { steps.push(move step) }
-    steps.push(Step { name: "browser test", argv: ["bun", "tools/proto-test.ts", out.clone(), base.clone()] })
+    steps.push(Step { name: "browser test", argv: ["bun", "tools/browser-test.ts", out.clone(), base.clone()] })
     steps
 }
 

@@ -87,6 +87,17 @@ priv fn Derived.new(tiles: u64) -> Derived {
 /// A new game on a map generated from `config`, or why the map is not supported.
 pub fn World.new(config: MapConfig) -> Result<World, BadMap> {
     config.validate()?
+    .Ok(create(config))
+}
+
+/// A new game on the standard map (`factory.content.MAP_SIDE` tiles per side) generated
+/// from `seed`. The standard size is always supported, so this cannot fail.
+pub fn World.standard(seed: u64) -> World {
+    create(MapConfig { seed })
+}
+
+/// Builds the world for a configuration already known to be valid.
+priv fn create(config: MapConfig) -> World {
     let tiles = (config.width * config.height).to_u64()
     let w = World {
         config,
@@ -104,7 +115,7 @@ pub fn World.new(config: MapConfig) -> Result<World, BadMap> {
     for i in 0..factory.content.STARTING_STOCK.len() {
         grant(mut w, factory.content.STARTING_STOCK[i])
     }
-    .Ok(w)
+    w
 }
 
 pub fn World.width(w: World) -> u32 { w.config.width }

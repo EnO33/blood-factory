@@ -86,21 +86,3 @@ html, body {
 }
 .bar__btn.is-on { border-color: var(--accent); color: var(--accent); }
 
-.home {
-  max-width: 34rem;
-  margin: 0 auto;
-  padding: calc(var(--safe-top) + 48px) 20px 20px;
-  -webkit-user-select: text;
-  user-select: text;
-}
-.home h1 { margin: 0 0 8px; font-size: 28px; }
-.home p { color: var(--dim); }
-.home__link {
-  display: inline-block;
-  margin-top: 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--accent);
-  border-radius: 10px;
-  color: var(--accent);
-  text-decoration: none;
-}

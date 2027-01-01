@@ -189,7 +189,8 @@ priv fn pebbles(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
         (-0.45, -0.4, 0.3), (0.35, -0.5, 0.24), (0.5, 0.15, 0.3),
         (-0.1, 0.05, 0.26), (-0.5, 0.45, 0.25), (0.15, 0.55, 0.28),
     ]
-    let p = CLEAR
+    // A lighter patch of ground marks the tile as a deposit even when the ore is dark.
+    let p = over(CLEAR, Paint { r: 0.3, g: 0.34, b: 0.4, a: 0.35 }, slab(x, y, 0.0, 0.0, 0.88, 0.88, 0.3))
     for i in 0..spots.len() {
         let (cx, cy, radius) = spots[i]
         p = over(p, rgb(colour.r * 0.55, colour.g * 0.55, colour.b * 0.55), disc(x, y, cx, cy + 0.05, radius))
@@ -224,7 +225,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
     match s {
         .OreIron => pebbles(x, y, rgb(0.5, 0.58, 0.7), rgb(0.78, 0.84, 0.93)),
         .OreCopper => pebbles(x, y, rgb(0.82, 0.46, 0.24), rgb(0.98, 0.72, 0.5)),
-        .OreCoal => pebbles(x, y, rgb(0.13, 0.13, 0.15), rgb(0.36, 0.36, 0.4)),
+        .OreCoal => pebbles(x, y, rgb(0.07, 0.07, 0.08), rgb(0.42, 0.42, 0.47)),
         .Miner | .MinerBusy => {
             let p = machine(x, y, rgb(0.3, 0.36, 0.45), rgb(0.55, 0.62, 0.72))
             let bit = if s == .MinerBusy { rgb(0.98, 0.78, 0.3) } else { rgb(0.72, 0.76, 0.82) }

@@ -37,7 +37,7 @@ graph TD
 | `persistence` | merged (format version 1) | none | Serialises a world to versioned JSON text and back (ADR 5). |
 | `render` | merged | none | Camera, a sprite atlas painted in code, and frames as `web.GpuBuffer` commands. |
 | `ui` | planned | none | HUD views and the gesture recogniser that turns pointer events into intents. |
-| `app` | planned | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
+| `app` | in progress: frame loop and drawing; input, HUD and saving next | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
 | `proto` | merged | none | Rendering prototype kept as a stress test (ADR 2). |
 | `site` | merged | `Fs`, `Stdio`, `Env` | Native program that assembles the static site. |
 | `tools` | merged | `Process`, `Fs`, `Stdio`, `Env`, `Clock` | Native program: build and timed verification. |
@@ -58,6 +58,30 @@ See [ADR 4](adr/0004-simulation-model.md). In short:
 - **Commands.** Player actions are values applied to the world; each returns its inverse.
   `History` groups them per gesture for undo and journals them with their tick; `replay`
   applies a journal to a starting world and reproduces the session exactly.
+
+## The island and its effects
+
+`packages/app` is the only package that talks to blood-web's runtime. It is one
+`web.App<State, Msg, ()>`: blood-web calls `on(state, msg, cmds)` for every event, and the
+island answers with commands (a WebGL command buffer, a storage write).
+
+The module has no imports, so it cannot read a clock or draw a random number; blood-web
+hands it the time of each frame and one random seed at mount. Those values are wrapped in
+Blood **services**, so that code which needs them says so in its signature and tests can
+substitute their own:
+
+| Service | Layer in the browser | Layer in tests | Used for |
+| --- | --- | --- | --- |
+| `Clock` | `Clock.Frame(now)`: the time of the frame being handled | the same, with a chosen time | autosave cadence, the FPS meter |
+| `Random` | `Random.Fixed(seed)` with the host's seed | `Random.Fixed(n)` | the seed of a new game |
+
+`on` itself is stored by blood-web as a plain function value, which cannot declare `needs`;
+it therefore `provide`s the layers around the code that uses them.
+
+**Pacing.** `Pace` turns frame time into whole ticks (20 per second times the speed), keeps
+the remainder, and caps a frame at 8 ticks: a tab that slept drops its backlog instead of
+freezing to catch up. The remainder, as a fraction of a tick, is what the renderer uses to
+draw items between ticks. The simulation never sees real time.
 
 ## Rendering
 

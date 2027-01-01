@@ -1,0 +1,18 @@
+/// The game island: assembles simulation, rendering and input into one freestanding
+/// `wasm32-unknown-unknown` module. It has no capabilities: time, storage and randomness
+/// reach it only as values handed over by blood-web, wrapped in the services of
+/// `services.blood`.
+Package {
+    name: "factory.app"
+    src: "."
+    entry: "factory.app.bw_call"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bw_call"] }
+    deps: [
+        Dep { name: "factory.content" }
+        Dep { name: "factory.sim" }
+        Dep { name: "factory.render" }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "98c9d05c78384852852ad37d87c95b8115143d75", path: "pkg/web" } }
+    ]
+}
