@@ -655,10 +655,10 @@ test "the conveyor's bed is ribbed rubber that joins up, its rails are worn stee
     assert tones.len() >= 6
 }
 
-test "the furnace's casing is worn where a plain machine's is clean" {
+test "machine casings are worn, not one flat colour" {
     let atlas = paint_atlas()
-    // Along the casing's left band, outside the lid: the assembler (not worn yet) is
-    // smooth, the furnace is streaked, rusted and dirty.
+    // Along the casing's left band, outside the lid: streaked, rusted and dirty, so the
+    // tone keeps changing. (Flat paint under a light gave three or four tones there.)
     let furnace: std.Set<u8> = std.Set.new()
     let assembler: std.Set<u8> = std.Set.new()
     for py in (CELL_PX / 4u32)..(CELL_PX * 3u32 / 4u32) {
@@ -667,10 +667,32 @@ test "the furnace's casing is worn where a plain machine's is clean" {
         let (g, _, _, _) = atlas_pixel(atlas, .Assembler, CELL_PX * 9u32 / 64u32, py)
         assembler.insert(g)
     }
-    assert furnace.len() >= assembler.len() + 6
+    assert furnace.len() >= 10 && assembler.len() >= 10
     // The mouth is lined with brick: red-brown round a dark hole, bright when lit.
     let (mr, mg, mb, _) = atlas_pixel(atlas, .Furnace, CELL_PX / 2u32, CELL_PX * 38u32 / 64u32)
     assert mr < 40u8 && mg < 40u8 && mb < 40u8
     let (fr, fg, _, _) = atlas_pixel(atlas, .FurnaceLit, CELL_PX / 2u32, CELL_PX * 40u32 / 64u32)
     assert fr > 240u8 && fg > 150u8
+}
+
+test "a crate is veined wood bound with iron, and a mined item is a faceted lump" {
+    let atlas = paint_atlas()
+    // Across the planks of the storage, a quarter of the way down: several shades of
+    // brown, and the dark gaps between planks.
+    let shades: std.Set<u8> = std.Set.new()
+    let gaps = 0u32
+    for px in (CELL_PX / 8u32)..(CELL_PX * 7u32 / 8u32) {
+        let (r, _, _, a) = atlas_pixel(atlas, .Storage, px, CELL_PX / 4u32)
+        assert a == 255u8
+        shades.insert(r)
+        if r < 60u8 { gaps += 1u32 }
+    }
+    assert shades.len() >= 12 && gaps >= 3u32
+    // The strap across the middle is iron: grey, not brown.
+    let (sr, _, sb, _) = atlas_pixel(atlas, .Storage, CELL_PX / 4u32, CELL_PX / 2u32)
+    assert apart(sr, sb) < 40
+    // A lump of ore is lit from the top left: its upper left is brighter than its lower right.
+    let (tl, _, _, _) = atlas_pixel(atlas, .ItemIronOre, CELL_PX * 26u32 / 64u32, CELL_PX * 26u32 / 64u32)
+    let (br, _, _, _) = atlas_pixel(atlas, .ItemIronOre, CELL_PX * 42u32 / 64u32, CELL_PX * 42u32 / 64u32)
+    assert tl > br
 }

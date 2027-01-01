@@ -63,6 +63,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Materials for the rest: worn casings on the miner and the assembler, crates of veined
+  planks bound with iron, chipped paint on the splitter and the merger, brushed brass
+  and plates, ore as faceted lumps.
 - Materials, step 1: the furnace is worn cast iron with a firebrick mouth and soot; the
   conveyors have ribbed rubber, rusted steel rails and flaked markings.
 - The ground is land: grass and earth with relief. Deposits are outcrops of rock strewn

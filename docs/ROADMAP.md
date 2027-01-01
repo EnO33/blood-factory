@@ -147,9 +147,8 @@ discover it.
 
 ## Not done
 
-- **Materials for the other machines, relief from normals, dynamic lights and
-  post-processing** (ADR 10, steps 1 to 4). Step 1 waits for the owner's word on the
-  furnace and the conveyors.
+- **Relief from normals, dynamic lights and
+  post-processing** (ADR 10, steps 2 to 4).
 - **Mipmaps.** The adapter makes none; see ADR 10 for the planned way round.
 - **A low quality setting.**
 

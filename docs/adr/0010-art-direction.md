@@ -95,10 +95,13 @@ and after each (`docs/shots/`, taken by `blood run factory.tools.main -- shots`)
 1. **Materials in the atlas.** One material per kind of surface, from deterministic
    noise (`packages/render/materials.blood`): brushed steel, rust that starts at the
    edges, scratches down to bright metal, dirt along rims, ribbed rubber, flaked paint,
-   firebrick, soot. Every material repeats from the top of its cell to the bottom,
-   because a conveyor's picture slides along itself. *Done for the furnace and the
-   conveyors (and so for the splitter, the merger and the express belt, which are
-   painted from the conveyor); the other machines wait for the owner's word on these.*
+   firebrick, soot, veined wood, chipped paint, faceted rock. Every material repeats
+   from the top of its cell to the bottom, because a conveyor's picture slides along
+   itself. *Done: the furnace and the conveyors first, which the owner approved, then
+   the miner and the assembler (worn casings), the storage and the dispenser (planks
+   bound with iron straps), the plates of the splitter and the merger (chipped paint),
+   the turning cog (brushed brass), and the items that are mined (lumps broken into
+   faces) or rolled (brushed plates).*
 2. **Relief.** An atlas of normals made from height maps, lit in the sprite shader by
    one fixed light, the normals turned with the sprite. *Not started.*
 3. **Dynamic lights.** Furnaces and assemblers light the ground and the machines next
