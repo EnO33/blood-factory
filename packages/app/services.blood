@@ -27,3 +27,30 @@ pub service Random {
 pub layer Random.Fixed(value: u64): Random {
     fn seed() -> u64 { value }
 }
+
+/// Where save games are kept.
+pub service Storage {
+    /// Stores `text` under `key`, replacing what was there.
+    fn write(key: str, text: str);
+}
+
+/// What was written to `Storage.Outbox` since it was provided.
+pub service StorageLog {
+    /// Takes the pending writes, oldest first, as (key, text) pairs.
+    fn drain() -> Vec<(str, str)>;
+}
+
+/// Collects writes so they can be handed to the host after the code that made them has
+/// run. The island cannot write to `localStorage` itself: it answers blood-web with storage
+/// commands, and this layer is where those commands wait. Tests read the same log.
+pub layer Storage.Outbox(): Storage, StorageLog {
+    let pending: std.sync.Mutex<Vec<(str, str)>> = std.sync.Mutex.new([])
+
+    fn write(key: str, text: str) {
+        pending.with({ (mut writes: Vec<(str, str)>) -> () => writes.push((key.clone(), text.clone())) })
+    }
+
+    fn drain() -> Vec<(str, str)> {
+        pending.with({ (mut writes: Vec<(str, str)>) -> Vec<(str, str)> => std.mem.take(mut writes) })
+    }
+}

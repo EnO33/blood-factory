@@ -51,9 +51,11 @@ documentation.
 - [x] `app` (3/n): HUD read-outs (objective with progress, stock, rates per minute), pause,
       speed x1/x2/x4, selection panel (recipe, remove), level-complete notice
 
+- [x] `app` (4/n): automatic save to `localStorage` and restore on load
+
 ## Next
 
-- [ ] `app`: autosave, export and import
+- [ ] `app`: menu with export and import as text, and new game
 - [ ] `app`: tutorial, debug overlay
 - [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1
       save is the contract it will be tested against)

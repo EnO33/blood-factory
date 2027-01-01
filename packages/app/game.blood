@@ -24,6 +24,9 @@ pub struct State {
     pub notice_frames: u32
     /// Frames since the HUD was last redrawn.
     pub hud_age: u32
+    pub saving: Saving
+    /// The time of the last frame, on the frame clock.
+    pub now_ms: f64
     /// The WebGL context is lost: nothing can be drawn until it is restored.
     pub context_lost: bool
 }
@@ -41,6 +44,10 @@ pub enum Msg {
     Cancel(web.PointerEvent)
     /// A HUD button.
     Hud(factory.ui.Press)
+    /// The stored save arrived (`.None` when there is none).
+    Stored(Option<str>)
+    /// The page was hidden or shown again.
+    Visible(bool)
 }
 
 /// A new game on a standard map generated from a fresh seed.
@@ -57,6 +64,8 @@ pub fn new_game() -> State needs { Random } {
         notice: "",
         notice_frames: 0u32,
         hud_age: 0u32,
+        saving: Saving {},
+        now_ms: 0.0,
         context_lost: false,
     }
 }
@@ -66,16 +75,39 @@ pub fn first_state() -> State {
     provide { Random.Fixed(0) } { new_game() }
 }
 
-pub fn on_mount(mut s: State, env: web.Env, mut _cmds: web.Cmds<Msg>) {
+pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
     let (high, low) = env.seed
     provide { Random.Fixed(high ^ low) } {
         s = new_game()
     }
+    // The answer comes back as `Msg.Stored`; until then nothing is saved.
+    cmds.storage_get(SAVE_KEY)
 }
 
 pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame { e => .Frame(e) }
     sub.gpu_context { move e => .Context(move e) }
+    sub.storage(SAVE_KEY) { move text => .Stored(move text) }
+    sub.visible { shown => .Visible(shown) }
+}
+
+/// Hands the storage writes collected by `Storage.Outbox` to the host.
+priv fn flush(writes: Vec<(str, str)>, mut cmds: web.Cmds<Msg>) {
+    for i in 0..writes.len() { cmds.storage_set(writes[i].0, writes[i].1) }
+}
+
+/// The stored save arrived: continue that game, or keep the new one.
+priv fn stored(mut s: State, text: Option<str>) needs { Storage } {
+    match s.saving.load(text) {
+        .Nothing => {}
+        .Game(world) => {
+            s.camera = factory.render.Camera.centered(world.width(), world.height()).resized(s.camera.width, s.camera.height)
+            s.world = move world
+            s.history = factory.sim.History.new()
+            s.editor = factory.ui.Editor.new()
+        }
+        .Unreadable(why) => notify(mut s, "${why.message()} A new game was started."),
+    }
 }
 
 /// One frame: run the ticks it is worth, then draw. Returns whether the HUD is due a
@@ -95,6 +127,12 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
             "All five levels complete. Free play from here on."
         })
     }
+    s.now_ms = e.now_ms
+    let writes = provide { Clock.Frame(e.now_ms), Storage.Outbox() } {
+        s.saving.autosave(s.world, s.history.journal().len())
+        StorageLog.drain()
+    }
+    flush(writes, mut cmds)
     if !s.context_lost && e.vw > 0.0 && e.vh > 0.0 {
         let g = web.GpuBuffer.new()
         s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), s.editor.overlay(s.world), mut g)
@@ -180,6 +218,25 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Hud(p) => {
             press(mut s, p)
             true
+        }
+        .Stored(text) => {
+            let writes = provide { Storage.Outbox() } {
+                stored(mut s, text)
+                StorageLog.drain()
+            }
+            flush(writes, mut cmds)
+            true
+        }
+        .Visible(shown) => {
+            // A hidden page may be discarded by the browser at any moment: save first.
+            if !shown {
+                let writes = provide { Clock.Frame(s.now_ms), Storage.Outbox() } {
+                    s.saving.save(s.world, s.history.journal().len())
+                    StorageLog.drain()
+                }
+                flush(writes, mut cmds)
+            }
+            false
         }
     }
     if redraw { s.hud_age = 0u32 } else { cmds.skip_draw() }

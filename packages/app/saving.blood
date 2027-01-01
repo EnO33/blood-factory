@@ -1,0 +1,70 @@
+/// Saving: when the game is written to storage, and what happens when it is read back.
+namespace factory.app
+
+/// The `localStorage` key of the automatic save.
+pub const SAVE_KEY: str = "blood-factory.save"
+
+/// Where a save that could not be read is kept, so that the automatic save that follows
+/// does not destroy it.
+pub const BROKEN_KEY: str = "blood-factory.save.unreadable"
+
+/// Real time between two automatic saves, in milliseconds.
+pub const AUTOSAVE_MS: f64 = 5000.0
+
+/// What the island remembers about saving.
+@derive(Copy, Eq, Show)
+pub struct Saving {
+    /// The stored save has been read (or found missing). Nothing is written before that,
+    /// or a fresh game would overwrite the player's factory while it is still loading.
+    pub ready: bool = false
+    /// When the game was last written, on the frame clock.
+    priv at_ms: f64 = 0.0
+    /// The world tick at the last write: nothing new, nothing to save.
+    priv tick: u64 = 0
+    /// Player edits (journal entries) at the last write.
+    priv edits: u64 = 0
+}
+
+/// Writes the game now, if it is ready to be saved and has changed. `edits` is the number
+/// of player edits so far (the length of the journal).
+pub fn Saving.save(mut s: Saving, w: factory.sim.World, edits: u64) needs { Clock, Storage } {
+    if !s.ready || (w.tick() == s.tick && edits == s.edits) { return }
+    Storage.write(SAVE_KEY, factory.persistence.encode(w))
+    s.at_ms = Clock.now_ms()
+    s.tick = w.tick()
+    s.edits = edits
+}
+
+/// Writes the game if the player edited it since the last write, or if `AUTOSAVE_MS` have
+/// passed: an edit is never lost, and production is at most a few seconds behind.
+pub fn Saving.autosave(mut s: Saving, w: factory.sim.World, edits: u64) needs { Clock, Storage } {
+    if edits != s.edits || Clock.now_ms() - s.at_ms >= AUTOSAVE_MS { s.save(w, edits) }
+}
+
+/// What reading the stored save gave.
+pub enum Loaded {
+    /// There was no save: a new game starts.
+    Nothing
+    /// The save was read.
+    Game(factory.sim.World)
+    /// There was a save but it could not be read.
+    Unreadable(factory.persistence.LoadError)
+}
+
+/// Reads the stored text, marks the game ready to be saved, and puts an unreadable save
+/// aside under `BROKEN_KEY` before anything can overwrite it.
+pub fn Saving.load(mut s: Saving, stored: Option<str>) -> Loaded needs { Storage } {
+    s.ready = true
+    let .Some(text) = stored else { return .Nothing }
+    match factory.persistence.decode(text) {
+        .Ok(world) => {
+            s.tick = world.tick()
+            s.edits = 0
+            .Game(move world)
+        }
+        .Err(why) => {
+            Storage.write(BROKEN_KEY, text)
+            .Unreadable(move why)
+        }
+    }
+}
