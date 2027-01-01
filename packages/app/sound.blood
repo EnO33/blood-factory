@@ -1,0 +1,117 @@
+/// Sound effects: six short tones, synthesised in the module and handed to blood-web's
+/// audio adapter as raw samples. No audio file is downloaded.
+namespace factory.app
+
+/// A sound the game can play.
+@derive(Copy, Eq, Hash, Show)
+pub enum Sound {
+    /// A building was placed, turned or given a recipe.
+    Place
+    /// A building was removed.
+    Remove
+    /// An edit was taken back.
+    Undo
+    /// An edit was refused.
+    Refuse
+    /// A button of the HUD was pressed.
+    Press
+    /// A level was completed.
+    Level
+}
+
+/// Every sound, in the order of their sample ids.
+pub const SOUNDS: [Sound; 6] = [.Place, .Remove, .Undo, .Refuse, .Press, .Level]
+
+/// The id a sound's samples are loaded under.
+pub fn Sound.id(s: Sound) -> u32 {
+    match s {
+        .Place => 0u32,
+        .Remove => 1u32,
+        .Undo => 2u32,
+        .Refuse => 3u32,
+        .Press => 4u32,
+        .Level => 5u32,
+    }
+}
+
+/// Samples per second of the synthesised sounds. Half the usual rate is plenty for tones
+/// under 1.1 kHz and halves what is sent to the page.
+pub const SOUND_RATE: u32 = 24000u32
+
+/// One note of a sound: a pitch held for a time. A pitch of zero pads fixed-size tables.
+@derive(Copy)
+priv struct Note {
+    hz: f32
+    ms: u32
+}
+
+priv const REST: Note = Note { hz: 0.0, ms: 0u32 }
+
+/// The notes of a sound, in order.
+priv fn notes(s: Sound) -> [Note; 4] {
+    match s {
+        .Place => [Note { hz: 660.0, ms: 45u32 }, Note { hz: 880.0, ms: 60u32 }, REST, REST],
+        .Remove => [Note { hz: 392.0, ms: 50u32 }, Note { hz: 294.0, ms: 80u32 }, REST, REST],
+        .Undo => [Note { hz: 523.0, ms: 55u32 }, Note { hz: 392.0, ms: 75u32 }, REST, REST],
+        .Refuse => [Note { hz: 147.0, ms: 90u32 }, Note { hz: 123.0, ms: 130u32 }, REST, REST],
+        .Press => [Note { hz: 990.0, ms: 28u32 }, REST, REST, REST],
+        .Level => [Note { hz: 523.0, ms: 90u32 }, Note { hz: 659.0, ms: 90u32 }, Note { hz: 784.0, ms: 90u32 }, Note { hz: 1047.0, ms: 240u32 }],
+    }
+}
+
+/// How loud the loudest sample of a sound is, of a possible 1.
+priv const PEAK: f32 = 0.4
+
+/// The samples of a sound: one channel, `SOUND_RATE` per second, between -1 and 1. Each
+/// note is a sine with a little of its third harmonic, faded in over 2 ms and out to silence
+/// at its end, so nothing clicks.
+pub fn samples(s: Sound) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let table = notes(s)
+    for k in 0..table.len() {
+        let note = table[k]
+        let count = SOUND_RATE * note.ms / 1000u32
+        let fade_in = SOUND_RATE / 500u32
+        for i in 0..count {
+            let t = i.to_f32() / SOUND_RATE.to_f32()
+            let phase = 6.2831853 * note.hz * t
+            let left = 1.0 - i.to_f32() / count.to_f32()
+            let envelope = std.f32.min(i.to_f32() / fade_in.to_f32(), 1.0) * left * left
+            out.push((std.f32.sin(phase) + 0.25 * std.f32.sin(3.0 * phase)) * 0.8 * PEAK * envelope)
+        }
+    }
+    out
+}
+
+/// The game's sound: whether the player wants it, and whether the samples are in the page.
+@derive(Copy, Eq, Show)
+pub struct SoundBox {
+    pub on: bool = true
+    priv loaded: bool = false
+}
+
+/// The audio commands that play `sound`, or nothing when sound is off.
+///
+/// Browsers only let a page make sound after the player has touched it, so the samples
+/// are sent, and the audio unlocked, with the first sound that a touch causes (`touched`).
+/// A sound caused by anything else before that is dropped.
+pub fn SoundBox.cue(mut b: SoundBox, sound: Sound, touched: bool) -> Vec<u8> {
+    if !b.on || (!b.loaded && !touched) { return [] }
+    let audio = web.AudioBuffer.new()
+    if touched { audio.unlock() }
+    if !b.loaded {
+        for i in 0..SOUNDS.len() {
+            let pcm = samples(SOUNDS[i])
+            audio.load_pcm_f32(SOUNDS[i].id(), SOUND_RATE, 1u16, pcm.view_of())
+        }
+        b.loaded = true
+    }
+    // A sound is its own voice: playing it again restarts it instead of piling up.
+    audio.play(sound.id(), sound.id(), 1.0, 1.0, 0.0, false, 0.0)
+    audio.to_vec()
+}
+
+/// Forgets that the samples were sent: the page was reloaded or lost its audio.
+pub fn SoundBox.reset(mut b: SoundBox) {
+    b.loaded = false
+}

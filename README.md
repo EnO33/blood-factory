@@ -29,7 +29,7 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 | Undo | take back the last edit, a whole traced line at once |
 | Select an assembler | choose what it makes (wire, gear or circuit) or remove it |
 | Pause, x1 | stop time, or run it at x2 or x4 |
-| Menu (the three bars) | copy the save as text, paste a save to load it, start a new game, read the tutorial again, show the debug overlay |
+| Menu (the three bars) | copy the save as text, paste a save to load it, start a new game, switch language, turn the sound off, read the tutorial again, show the debug overlay |
 
 No application JavaScript is written by hand: the game is a freestanding WebAssembly module
 and the only JS in the page is blood-web's own runtime.
@@ -124,6 +124,6 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | how to add a machine, a recipe, a level or a save version, and how to update Blood |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | every measurement, with machine and method |
 | [docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md) | what Blood did well, what was missing, what broke, with reproductions |
-| [docs/adr/](docs/adr/) | one note per decision: toolchain pins, prototype go/no-go, tooling, simulation model, save format, browser floor, canvas and DOM, languages |
+| [docs/adr/](docs/adr/) | one note per decision: toolchain pins, prototype go/no-go, tooling, simulation model, save format, browser floor, canvas and DOM, languages, sound |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | what is done, what is not, how to resume |
 | [CHANGELOG.md](CHANGELOG.md) | what changed |

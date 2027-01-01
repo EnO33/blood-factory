@@ -95,6 +95,9 @@ fn ready() -> State {
     let cmds = web.Cmds.new<Msg>()
     on(mut s, .Frame(web.FrameEvent { dt_ms: 0.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
     s.camera = factory.render.Camera { x: 5.0, y: 10.0, zoom: 40.0, width: 400.0, height: 800.0 }
+    // Silent, so that tests which count commands to the host count what they are about.
+    // The sound tests turn it on.
+    s.sound.on = false
     s
 }
 
@@ -246,8 +249,9 @@ test "mounting asks for the stored save and nothing is written before the answer
     let s = first_state()
     let cmds = web.Cmds.new<Msg>()
     on_mount(mut s, web.Env { seed: (1, 2) }, mut cmds)
-    // Two reads: the save and the language preference.
-    assert cmds.host_count() == 2
+    // Three reads: the save, the language and the sound preference.
+    assert cmds.host_count() == 3
+    s.sound.on = false
     cmds.clear()
     // Frames pass, even a long time: one WebGL buffer per frame and no storage write.
     on(mut s, frame_at(0.0), mut cmds)
@@ -555,8 +559,7 @@ test "the French page speaks French until the player chooses otherwise" {
     let s = first_state()
     let cmds = web.Cmds.new<Msg>()
     on_mount(mut s, web.Env { seed: (1, 2), path: "/blood-factory/fr/" }, mut cmds)
-    // Two reads are asked for: the save and the language preference.
-    assert cmds.host_count() == 2 && hud(s).lang == .Fr
+    assert hud(s).lang == .Fr
     on(mut s, .StoredLang(.None), mut cmds)
     assert hud(s).lang == .Fr
     // A stored choice wins over the page; an unknown tag changes nothing.
@@ -577,4 +580,76 @@ test "choosing a language in the menu applies at once and is remembered" {
     on(mut s, .Hud(.ImportText("bonjour")), mut cmds)
     on(mut s, .Hud(.Import), mut cmds)
     assert hud(s).notice.contains("sauvegarde")
+}
+
+test "every sound is short, quiet enough and ends in silence" {
+    for i in 0..SOUNDS.len() {
+        let pcm = samples(SOUNDS[i])
+        // Between 20 ms and 600 ms.
+        assert pcm.len() >= (SOUND_RATE / 50u32).to_u64() && pcm.len() <= (SOUND_RATE * 6u32 / 10u32).to_u64()
+        let loudest: f32 = 0.0
+        for k in 0..pcm.len() { loudest = std.f32.max(loudest, std.f32.abs(pcm[k])) }
+        assert loudest > 0.1 && loudest <= 0.5
+        // It starts and ends at rest, so it cannot click.
+        assert std.f32.abs(pcm[0]) < 0.01 && std.f32.abs(pcm[pcm.len() - 1]) < 0.01
+        assert SOUNDS[i].id() == i.to_u32()
+    }
+}
+
+test "a message's sound: what its handler asked for, else an edit, else a click" {
+    assert sound_for(.Some(.Refuse), .Built) == .Some(.Refuse)
+    assert sound_for(.None, .Built) == .Some(.Place)
+    assert sound_for(.None, .Removed) == .Some(.Remove)
+    assert sound_for(.None, .Pressed) == .Some(.Press)
+    assert sound_for(.None, .Nothing) == .None
+}
+
+test "the samples are sent once, with the first sound a touch causes" {
+    let box = SoundBox {}
+    // Before any touch, a sound is dropped: the browser would not play it.
+    assert box.cue(.Level, false).is_empty()
+    let first = box.cue(.Place, true)
+    let second = box.cue(.Place, true)
+    let third = box.cue(.Level, false)
+    // The first carries every sound's samples (four bytes each); later ones only say play.
+    assert first.len() > 40000 && second.len() < 64 && third.len() < 64 && !third.is_empty()
+    box.on = false
+    assert box.cue(.Place, true).is_empty()
+}
+
+test "placing, refusing and pressing each make their sound, and none when sound is off" {
+    let s = ready()
+    s.sound.on = true
+    let cmds = web.Cmds.new<Msg>()
+    let (x, y) = bare_row(s)
+    let px = x.to_f32() * 40.0 + 20.0
+    let py = y.to_f32() * 40.0 + 20.0
+    on(mut s, .Hud(.Pick(.Build(.Storage))), mut cmds)
+    assert writes(mut cmds) == 1
+    on(mut s, .Down(finger(1i32, px, py)), mut cmds)
+    cmds.clear()
+    on(mut s, .Up(finger(1i32, px, py)), mut cmds)
+    assert s.world.building_count() == 1 && writes(mut cmds) == 1
+    // The same tile again is refused: another sound, and still one command.
+    on(mut s, .Hud(.Pick(.Build(.Furnace))), mut cmds)
+    on(mut s, .Down(finger(2i32, px, py)), mut cmds)
+    cmds.clear()
+    on(mut s, .Up(finger(2i32, px, py)), mut cmds)
+    assert s.world.building_count() == 1 && writes(mut cmds) == 1
+    // Turning the sound off is remembered (one storage write) and silences what follows.
+    on(mut s, .Hud(.Sound), mut cmds)
+    assert !hud(s).sound && writes(mut cmds) == 1
+    on(mut s, .Hud(.Undo), mut cmds)
+    assert s.world.building_count() == 0 && writes(mut cmds) == 0
+}
+
+test "the stored sound choice is applied on arrival" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .StoredSound(.Some("off")), mut cmds)
+    assert !hud(s).sound
+    on(mut s, .StoredSound(.Some("on")), mut cmds)
+    assert hud(s).sound
+    on(mut s, .StoredSound(.None), mut cmds)
+    assert hud(s).sound
 }

@@ -36,6 +36,8 @@ pub enum Press {
     TutorialNext
     /// Speak this language from now on.
     Language(factory.content.Lang)
+    /// Turn the sound on or off.
+    Sound
 }
 
 /// Number of tutorial cards.
@@ -123,6 +125,8 @@ pub struct Hud {
     pub tutorial: Option<u64>
     /// The language every text is written in.
     pub lang: factory.content.Lang
+    /// Whether sound is on.
+    pub sound: bool
 }
 
 /// The part of the HUD that is neither the world nor the editor: the state of the session.
@@ -135,6 +139,7 @@ pub struct Session {
     pub debug: Option<Debug>
     pub tutorial: Option<u64>
     pub lang: factory.content.Lang
+    pub sound: bool
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -169,6 +174,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         debug: session.debug,
         tutorial: session.tutorial,
         lang: session.lang,
+        sound: session.sound,
     }
 }
 
@@ -311,7 +317,7 @@ priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: fa
 }
 
 /// The menu: the save as text to copy, a box to paste one into, and new game.
-priv fn draw_menu(m: Menu, lang: factory.content.Lang, mut v: web.View<Press>) {
+priv fn draw_menu(m: Menu, lang: factory.content.Lang, sound: bool, mut v: web.View<Press>) {
     v.cls("div", "menu") { v =>
         v.cls("div", "dock__row") { v =>
             for i in 0..factory.content.LANGS.len() {
@@ -340,6 +346,8 @@ priv fn draw_menu(m: Menu, lang: factory.content.Lang, mut v: web.View<Press>) {
         }
         v.button("new", restart, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })
         v.cls_text("div", "menu__title", lang.pick("More", "Plus"))
+        let sound_label = if sound { lang.pick("Sound: on", "Son : activ\u{00e9}") } else { lang.pick("Sound: off", "Son : coup\u{00e9}") }
+        v.button("sound", sound_label, .Sound, class: "btn")
         v.button("help", lang.pick("How to play", "Comment jouer"), .Help, class: "btn")
         v.button("debug", lang.pick("Debug overlay", "Affichage technique"), .Debug, class: "btn")
         v.button("close", lang.pick("Back to the game", "Retour au jeu"), .Menu, class: "btn is-on")
@@ -389,7 +397,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         draw_stock(h, mut v)
         if h.debug is .Some(d) { draw_debug(d, h.lang, mut v) }
     }
-    if h.menu.open { draw_menu(h.menu, h.lang, mut v) }
+    if h.menu.open { draw_menu(h.menu, h.lang, h.sound, mut v) }
     if h.tutorial is .Some(step) { draw_tutorial(step, h.lang, mut v) }
     v.cls("div", "dock") { v =>
         // The notice floats just above the dock, however tall the dock is.

@@ -99,6 +99,9 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(after == 94.0, "game: dragging across six tiles built six conveyors (${(100.0 - after).to_i64()} plates spent)")
     b.screenshot("target/game-built.png")?
 
+    // Sound: the adapter is in the page, and building something started the audio.
+    r.check(b.holds("window.__bw_caps && window.__bw_caps.audio")?, "game: the audio adapter is loaded")
+
     // Undo takes the whole line back.
     b.tap(b.centre(dock_button("Undo"))?)?
     b.wait_for("${PLATES} === 100", 5000, "undo refunds the line")?

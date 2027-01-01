@@ -26,6 +26,9 @@ pub struct State {
     pub hud_age: u32
     pub saving: Saving
     pub menu: factory.ui.Menu
+    pub sound: SoundBox
+    /// The sound the message being handled calls for, if any.
+    pub cue: Option<Sound>
     /// The language of every text.
     pub lang: factory.content.Lang
     /// The debug overlay is on.
@@ -61,6 +64,8 @@ pub enum Msg {
     Stored(Option<str>)
     /// The stored language preference arrived (`.None` when the player never chose).
     StoredLang(Option<str>)
+    /// The stored sound preference arrived (`.None` when the player never chose).
+    StoredSound(Option<str>)
     /// The page was hidden or shown again.
     Visible(bool)
     /// The wall clock, read just after a frame was answered (debug overlay only).
@@ -86,6 +91,8 @@ pub fn new_game() -> State needs { Random } {
         hud_age: 0u32,
         saving: Saving {},
         menu: factory.ui.Menu {},
+        sound: SoundBox {},
+        cue: .None,
         lang: .En,
         debug: false,
         meter: Meter {},
@@ -114,7 +121,11 @@ pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
     // The answer comes back as `Msg.Stored`; until then nothing is saved.
     cmds.storage_get(SAVE_KEY)
     cmds.storage_get(LANG_KEY)
+    cmds.storage_get(SOUND_KEY)
 }
+
+/// Where the player's choice to play without sound is kept: `off`, or nothing.
+pub const SOUND_KEY: str = "blood-factory.sound"
 
 /// Where the player's choice of language is kept.
 pub const LANG_KEY: str = "blood-factory.lang"
@@ -137,6 +148,7 @@ pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.gpu_context { move e => .Context(move e) }
     sub.storage(SAVE_KEY) { move text => .Stored(move text) }
     sub.storage(LANG_KEY) { move code => .StoredLang(move code) }
+    sub.storage(SOUND_KEY) { move choice => .StoredSound(move choice) }
     sub.visible { shown => .Visible(shown) }
     sub.clock(METER_KEY) { e => .Clock(e) }
 }
@@ -208,6 +220,7 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
         } else {
             s.lang.pick("Every level is complete. Free play from here on.", "Tous les niveaux sont termin\u{00e9}s. Place au jeu libre.")
         })
+        s.cue = .Some(.Level)
     }
     s.now_ms = e.now_ms
     let writes = provide { Clock.Frame(e.now_ms), Storage.Outbox() } {
@@ -235,7 +248,10 @@ priv fn notify(mut s: State, text: str) {
 
 /// Shows why an edit was refused.
 priv fn tell(mut s: State, refused: Option<factory.sim.Rejected>) {
-    if refused is .Some(why) { notify(mut s, factory.ui.rejection_text(why, s.lang)) }
+    if refused is .Some(why) {
+        notify(mut s, factory.ui.rejection_text(why, s.lang))
+        s.cue = .Some(.Refuse)
+    }
 }
 
 /// Whether `speed` is one the game offers.
@@ -310,6 +326,7 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
             tell(mut s, refused)
         }
         .Undo => {
+            s.cue = .Some(.Undo)
             let refused = s.editor.undo(mut s.world, mut s.history)
             tell(mut s, refused)
         }
@@ -352,11 +369,21 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
             s.lang = lang
             cmds.storage_set(LANG_KEY, lang.code())
         }
+        .Sound => {
+            s.sound.on = !s.sound.on
+            cmds.storage_set(SOUND_KEY, if s.sound.on { "on" } else { "off" })
+        }
     }
 }
 
 /// Handles one message: updates the state and issues commands to the host.
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    // What this message is, for the sound it may call for: a touch, a HUD press, neither.
+    let touched = msg is .Down(_) || msg is .Up(_) || msg is .Hud(_)
+    let pressed = msg is .Hud(_)
+    let edits = s.history.journal().len()
+    let buildings = s.world.building_count()
+    s.cue = .None
     let redraw = match msg {
         .Frame(e) => frame(mut s, e, mut cmds),
         .Context(e) => {
@@ -384,6 +411,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             flush(writes, mut cmds)
             true
         }
+        .StoredSound(choice) => {
+            s.sound.on = choice != .Some("off")
+            true
+        }
         .StoredLang(code) => {
             // A choice the player made earlier wins over the page's language.
             if code is .Some(code) { s.lang = factory.content.Lang.from_code(code) ?? s.lang }
@@ -405,7 +436,42 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             false
         }
     }
+    let did: Did = if s.history.journal().len() > edits {
+        if s.world.building_count() < buildings { .Removed } else { .Built }
+    } else if pressed {
+        .Pressed
+    } else {
+        .Nothing
+    }
+    if sound_for(s.cue, did) is .Some(sound) {
+        let audio = s.sound.cue(sound, touched)
+        if !audio.is_empty() { cmds.audio(move audio) }
+    }
     if redraw { s.hud_age = 0u32 } else { cmds.skip_draw() }
+}
+
+/// What a message did, as far as sound goes.
+@derive(Copy, Eq, Show)
+pub enum Did {
+    /// An edit that left as many buildings or more: placed, turned, recipe chosen.
+    Built
+    /// An edit that left fewer buildings.
+    Removed
+    /// A HUD button that edited nothing.
+    Pressed
+    Nothing
+}
+
+/// The sound a message calls for: the one its handler asked for, else the sound of what
+/// it did.
+pub fn sound_for(asked: Option<Sound>, did: Did) -> Option<Sound> {
+    if asked.is_some() { return asked }
+    match did {
+        .Built => .Some(.Place),
+        .Removed => .Some(.Remove),
+        .Pressed => .Some(.Press),
+        .Nothing => .None,
+    }
 }
 
 priv fn debug_info(s: State) -> factory.ui.Debug {
@@ -429,6 +495,7 @@ pub fn hud(s: State) -> factory.ui.Hud {
         speed: s.pace.speed,
         notice: s.notice.clone(),
         lang: s.lang,
+        sound: s.sound.on,
         menu: s.menu.clone(),
         debug: if s.debug { .Some(debug_info(s)) } else { .None },
         tutorial: s.tutorial,
