@@ -100,9 +100,13 @@ ADR 10 changed what a frame costs, and only part of that could be measured here.
   page's suite went from 12 s to 23 s and the whole browser test from 17 s to 34 s, which
   makes it 64% of `verify` (52 s locally). The ground shader does four or five noise
   lookups for every pixel of a 1170 x 2532 canvas; a software renderer pays for each.
-- **Measured again after the land and the deposits moved into the shader:** the game
-  page's suite takes 52 s and the French page's 21 s on the software renderer; the
-  browser test is now most of `verify`. Deposits no longer cost a sprite per tile.
+- **Measured again after the land and the deposits moved into the shader:** at three
+  device pixels per CSS pixel the game page's suite takes 52 s and the French page's
+  21 s on the software renderer, and on the CI machine a wait timed out. The tests
+  therefore run at one device pixel per CSS pixel (`VIEW_DPR`), nine times fewer pixels:
+  9.4 s and 4.0 s, 16 s for the whole browser test, 47 s for `verify`. `VIEW_SCALE=3`
+  brings the phone's scale back for screenshots. Deposits no longer cost a sprite per
+  tile.
 - **Measured: sprites per frame.** One more per building (its shadow), one per working
   miner and assembler (the turning part), three per working furnace (glow, two puffs).
   A factory of a thousand buildings draws about 2 300 sprites instead of 1 100; the
