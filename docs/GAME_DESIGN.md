@@ -108,6 +108,12 @@ mistake never costs anything but time.
 | Express conveyor | 1 iron plate + 1 steel | A conveyor that carries 10 tiles per second instead of 4. Dragging it over conveyors replaces them, and the other way round. |
 | Sorter | 6 iron plates + 1 circuit | Takes from its back. The item the player chose (anything a recipe makes) goes straight on; everything else leaves by its right side, or its left if the right is full. With no side to send the rest to, it holds it and the belt stops. |
 | Drill | 4 steel + 1 motor | A miner that extracts two ores per second instead of one. |
+| Excavator | 4 frames + 2 engines | A miner that extracts four ores per second. |
+| Foundry | 8 steel + 8 bricks | A furnace twice as fast. |
+| Smelter | 10 concrete + 2 engines | A furnace four times as fast. |
+| Factory | 8 steel + 4 motors | An assembler twice as fast. |
+| Complex | 4 processors + 2 engines | An assembler four times as fast. |
+| Turbo conveyor | 1 steel + 1 circuit | A conveyor that carries 20 tiles per second. |
 | Dispenser | 8 iron plates | Puts one item per second from the stock onto the tile in front of it. The player chooses which item: anything a recipe makes. |
 
 A building that has stopped shows why. A mark in its corner on the map: amber with an
@@ -126,6 +132,26 @@ cannot give out raw ore, stone or coal: only what a recipe makes.
 
 A new game starts with 100 iron plates: two miners, a furnace, a storage and twenty conveyors
 cost 60.
+
+### Tiers
+
+Miners, furnaces, assemblers and conveyors come in three tiers. A better tier is the same
+building, only faster (`Kind.base`, `Kind.tier`, `Kind.speed`): it takes the same inputs,
+runs the same recipes and obeys the same rules.
+
+| | Tier 1 | Tier 2 (twice as fast) | Tier 3 (four times) |
+| --- | --- | --- | --- |
+| Mining | Miner | Drill | Excavator |
+| Smelting | Furnace | Foundry | Smelter |
+| Assembling | Assembler | Factory | Complex |
+| Carrying | Conveyor (4 tiles/s) | Express (10) | Turbo (20) |
+
+Building a tier over another of the same family replaces it where it stands, with the
+same facing and, for an assembler, the same recipe: the old one is refunded, the new one
+paid, in one undoable step, and nothing is removed if the new one cannot be paid.
+Conveyors are upgraded the same way by dragging. On the map a second tier has a dark
+steel casing with amber trim and two studs, a third a black casing with red trim and
+three; in the build bar the tiers of a machine sit side by side.
 
 ## Commands
 
@@ -263,8 +289,10 @@ is earned by finishing levels, and each thing arrives with the level that first 
 | 5 | Sorter | |
 | 7 | | Steel |
 | 8 | Dispenser, Express | Motor |
-| 9 | Drill | Frame, Module |
-| 10 | | Robot |
+| 9 | Drill, Foundry | Frame, Module |
+| 10 | Factory | Robot |
+| 11 | Turbo conveyor | |
+| 17 | Excavator, Smelter, Complex | |
 | 12 to 19 | | Concrete; Processor; Battery, Fuel; Solar panel; Engine, Hull; Booster, Capsule; Satellite; Rocket |
 | 21 to 25 | | Pipe, Cable; Lens, Laser; Generator, Antenna; Probe; Habitat, Station |
 

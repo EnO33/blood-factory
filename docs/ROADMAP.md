@@ -166,6 +166,8 @@ discover it.
 
 - [x] Milestones
 
+- [x] Three tiers of miners, furnaces, assemblers and conveyors, upgraded in place
+
 ## Not done
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been

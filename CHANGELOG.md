@@ -8,6 +8,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Machine tiers: foundry and smelter (furnaces twice and four times as fast), factory
+  and complex (assemblers), excavator (miner), turbo conveyor. Building a tier over a
+  machine of its family replaces it in place, keeping its facing and recipe.
 - Milestones: fourteen marks on what the factory has made and built, announced when
   passed and listed in the menu.
 - Nine items and recipes (pipe, cable, lens, laser, generator, antenna, habitat,

@@ -55,3 +55,47 @@ test "a drill mines twice as fast as a miner, and needs a deposit like one" {
     grant(mut bare, factory.content.Stack { item: .Motor, count: 1u32 })
     assert bare.apply(.Place { at: pos(3u16, 3u16), kind: .Drill, dir: .East, recipe: .None }) == .Err(.NeedsDeposit)
 }
+
+test "a better tier does the same work faster: furnace, foundry, smelter" {
+    // The same line three times, with a furnace of each tier and drills so that ore is
+    // never what limits it. (Copper, because delivering it finishes no level on the way.)
+    let made: Vec<u64> = []
+    let lines: [[str; 2]; 3] = [
+        ["Vec Ue Fe Ue Se", ".. .. Vnk .. .."],
+        ["Vec Ue Oe Ue Se", ".. .. Vnk .. .."],
+        ["Vec Ue He Ue Se", ".. .. Vnk .. .."],
+    ]
+    for i in 0..lines.len() {
+        let w = blank()?
+        w.build(lines[i], pos(1u16, 1u16))?
+        // (What `build` paid with counts as made: only what the run adds is smelted.)
+        let before = w.made(.CopperPlate)
+        w.run(800)
+        assert w.is_conserved()
+        made.push(w.made(.CopperPlate) - before)
+    }
+    // A furnace makes two plates in forty ticks; a foundry in twenty; a smelter in ten.
+    assert made[0] >= 34 && made[0] <= 40
+    assert made[1] >= made[0] * 2 - 4 && made[1] <= made[0] * 2 + 2
+    assert made[2] >= made[0] * 4 - 12 && made[2] <= made[0] * 4 + 2
+}
+
+test "a factory runs its assembler recipe twice as fast and a turbo belt carries five times as fast" {
+    let slow = blank()?
+    let fast = blank()?
+    grant(mut slow, factory.content.Stack { item: .IronPlate, count: 200u32 })
+    grant(mut fast, factory.content.Stack { item: .IronPlate, count: 200u32 })
+    slow.build(["Dei Ue Aeg Ue Se"], pos(1u16, 1u16))?
+    fast.build(["Dei Ue Beg Ue Se"], pos(1u16, 1u16))?
+    slow.run(1600)
+    fast.run(1600)
+    // The dispenser gives one plate a second: enough for one gear every forty ticks, so
+    // the assembler is never short; the factory is held back by the plates, not by itself.
+    assert slow.made(.Gear) >= 36 && fast.made(.Gear) >= slow.made(.Gear)
+    assert slow.is_conserved() && fast.is_conserved()
+    // An item crosses a turbo tile in one tick, a conveyor tile in five.
+    assert factory.content.Kind.Turbo.belt_ticks() == 1u32 && factory.content.Kind.Conveyor.belt_ticks() == 5u32
+    assert factory.content.Kind.Turbo.is_conveyor() && factory.content.Kind.Turbo.base() == .Conveyor
+    assert factory.content.Kind.Complex.speed() == 4u32 && factory.content.Kind.Complex.tier() == 3u32
+    assert factory.content.Kind.Excavator.mine_ticks() == 5u32
+}

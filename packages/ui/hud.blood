@@ -297,7 +297,7 @@ pub fn contents_text(c: factory.sim.Cell, lang: factory.content.Lang) -> str {
 pub fn status_text(kind: factory.content.Kind, status: factory.sim.Status, lang: factory.content.Lang) -> str {
     match status {
         .Working => match kind {
-            .Miner | .Drill | .Furnace | .Assembler | .Dispenser => lang.pick("Working.", "En marche."),
+            .Miner | .Drill | .Excavator | .Furnace | .Foundry | .Smelter | .Assembler | .Factory | .Complex | .Dispenser => lang.pick("Working.", "En marche."),
             _ => "",
         },
         .Starved => if kind == .Dispenser {
@@ -453,7 +453,7 @@ priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, level: u
             v.button("remove", lang.pick("Remove", "Retirer"), .Remove, class: "btn btn--danger btn--small")
         }
         v.cls_text("div", "panel__text", c.kind.summary(lang))
-        if c.kind == .Assembler && c.recipe is .Some(r) { draw_recipe(r.spec(), lang, mut v) }
+        if c.kind.base() == .Assembler && c.recipe is .Some(r) { draw_recipe(r.spec(), lang, mut v) }
         let held = contents_text(c, lang)
         if !held.is_empty() { v.cls_text("div", "panel__text", held) }
         let state = status_text(c.kind, status, lang)
@@ -761,8 +761,10 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         }
         // More buildings than fit across a phone: this row scrolls sideways.
         v.cls("div", "dock__row dock__row--scroll") { v =>
-            for i in 0..factory.content.KIND_COUNT {
-                let kind = factory.content.KINDS[i]
+            // Unlocked buildings, family by family, so the tiers of a machine sit together.
+            for n in 0..factory.content.KIND_COUNT {
+                let kind = factory.content.BAR_ORDER[n]
+                let i = kind.index()
                 if !kind.unlocked(h.level) { continue }
                 let key = "build-${i}"
                 let name = kind.name(h.lang)

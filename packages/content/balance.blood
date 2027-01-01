@@ -10,10 +10,10 @@ pub const BELT_TICKS: u32 = 5u32
 /// Ticks an item takes to cross an express conveyor: 10 tiles per second.
 pub const EXPRESS_TICKS: u32 = 2u32
 
-/// Ticks a miner needs to extract one ore.
-/// Ticks a drill takes to extract one ore: half a miner's.
-pub const DRILL_TICKS: u32 = 10u32
+/// Ticks an item takes to cross a turbo conveyor.
+pub const TURBO_TICKS: u32 = 1u32
 
+/// Ticks a miner needs to extract one ore.
 pub const MINER_TICKS: u32 = 20u32
 
 /// A machine accepts an input item until it holds this many crafts' worth of it.

@@ -271,3 +271,25 @@ test "dragging the express conveyor over conveyors upgrades them in one undoable
     assert e.undo(mut w2, mut h2) == .None
     assert w2.stock(.Steel) == 10u32 && (w2.cell_at(factory.sim.pos(tx.to_u16(), ty.to_u16())) ?? factory.sim.Cell { kind: .Storage, dir: .North }).kind == .Conveyor
 }
+
+test "building a better tier over a machine replaces it where it stands, recipe and facing kept" {
+    let w = factory.sim.World.standard(5)
+    let h = factory.sim.History.new()
+    assert w.build(["Asw"], factory.sim.pos(3u16, 3u16)).is_ok()
+    let e = Editor.new()
+    e.pick(.Build(.Factory))
+    // Not enough steel and motors yet: the assembler stays.
+    let short = tap(mut e, factory.sim.pos(3u16, 3u16), mut w, mut h)
+    assert short == .Some(.CannotAfford)
+    assert (w.cell_at(factory.sim.pos(3u16, 3u16)) ?? factory.sim.Cell { kind: .Storage, dir: .North }).kind == .Assembler
+    // With the cost in stock (a factory drawn elsewhere and removed leaves it there).
+    assert w.build(["Bng"], factory.sim.pos(8u16, 8u16)).is_ok()
+    assert w.apply(.Remove { at: factory.sim.pos(8u16, 8u16) }).is_ok()
+    assert tap(mut e, factory.sim.pos(3u16, 3u16), mut w, mut h) == .None
+    let now = w.cell_at(factory.sim.pos(3u16, 3u16)) ?? factory.sim.Cell { kind: .Storage, dir: .North }
+    assert now.kind == .Factory && now.dir == .South && now.recipe == .Some(.Wire)
+    // One undo puts the assembler back as it was.
+    let _ = h.undo(mut w)
+    let back = w.cell_at(factory.sim.pos(3u16, 3u16)) ?? factory.sim.Cell { kind: .Storage, dir: .North }
+    assert back.kind == .Assembler && back.recipe == .Some(.Wire)
+}

@@ -15,6 +15,11 @@ pub fn Kind.unlocked_at(k: Kind) -> u64 {
         // A sorter is built with a circuit, a drill with steel and a motor.
         .Sorter => 4,
         .Drill => 8,
+        // The second tiers come with steel and motors, the third with engines.
+        .Foundry => 8,
+        .Factory => 9,
+        .Turbo => 10,
+        .Excavator | .Smelter | .Complex => 16,
         .Dispenser | .Express => 7,
     }
 }
