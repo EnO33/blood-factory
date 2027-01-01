@@ -1,0 +1,176 @@
+/// Relief: how high each sprite stands at each point, and the normals that follow.
+///
+/// The colour atlas says what a surface is made of. This says which way it faces, so that
+/// the sprite shader can light it: a second atlas, cell for cell like the first, holding a
+/// surface normal in its colour and how shiny the surface is in its alpha. The normals
+/// are not painted: each sprite has a height map, and the normal at a pixel is the slope
+/// between its neighbours.
+namespace factory.render
+
+/// Signed distance from (`x`, `y`) to the outline of a rounded rectangle (negative inside).
+priv fn slab_edge(x: f32, y: f32, cx: f32, cy: f32, hw: f32, hh: f32, round: f32) -> f32 {
+    let dx = std.f32.max(std.f32.abs(x - cx) - (hw - round), 0.0)
+    let dy = std.f32.max(std.f32.abs(y - cy) - (hh - round), 0.0)
+    let outside = std.f32.hypot(dx, dy) - round
+    if outside > -round { return outside }
+    // Deep inside: the distance to the nearest straight side.
+    std.f32.max(std.f32.abs(x - cx) - hw, std.f32.abs(y - cy) - hh)
+}
+
+/// A plateau with a sloping edge: 0 outside the outline (`edge` is the signed distance to
+/// it), 1 once `slope` inside, rounded at both ends of the slope.
+priv fn plateau(edge: f32, slope: f32) -> f32 {
+    let t = std.f32.clamp(0.0 - edge / slope, 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// A machine's casing: the body, a lid raised on it, a bolt in each corner.
+priv fn casing_height(x: f32, y: f32) -> f32 {
+    let h = 0.42 * plateau(slab_edge(x, y, 0.0, 0.0, 0.82, 0.82, 0.19), 0.12)
+    h += 0.16 * plateau(slab_edge(x, y, 0.0, 0.06, 0.62, 0.56, 0.13), 0.07)
+    let bolts: [(f32, f32); 4] = [(-0.66, -0.66), (0.66, -0.66), (-0.66, 0.66), (0.66, 0.66)]
+    for i in 0..bolts.len() {
+        let (bx, by) = bolts[i]
+        h += 0.07 * plateau(std.f32.hypot(x - bx, y - by) - 0.07, 0.05)
+    }
+    h
+}
+
+/// A conveyor: two rails standing over a ribbed bed.
+priv fn belt_height(x: f32, y: f32) -> f32 {
+    let side = std.f32.abs(x)
+    if side > 0.84 { return 0.0 }
+    let rails = 0.42 * plateau(std.f32.abs(side - 0.73) - 0.085, 0.04)
+    let bed = if side < 0.66 { 0.16 + 0.007 * std.f32.cos(y * std.f32.PI * 16.0) } else { 0.1 }
+    std.f32.max(rails, bed)
+}
+
+/// A crate: a lid of planks with gaps between them, and straps standing proud of it.
+priv fn crate_height(x: f32, y: f32, straps: bool) -> f32 {
+    let lid = 0.46 * plateau(slab_edge(x, y, 0.0, 0.0, 0.84, 0.84, 0.1), 0.08)
+    let across = (x + 1.0) * 2.5
+    let gap = if across - std.f32.floor(across) < 0.06 { 0.05 } else { 0.0 }
+    let band = if straps {
+        std.f32.max(plateau(slab_edge(x, y, 0.0, 0.0, 0.84, 0.09, 0.02), 0.03), plateau(slab_edge(x, y, 0.0, 0.0, 0.09, 0.84, 0.02), 0.03))
+    } else {
+        plateau(slab_edge(x, y, 0.0, 0.42, 0.84, 0.08, 0.02), 0.03)
+    }
+    lid - gap * plateau(slab_edge(x, y, 0.0, 0.0, 0.8, 0.8, 0.1), 0.02) + 0.06 * band * plateau(slab_edge(x, y, 0.0, 0.0, 0.84, 0.84, 0.1), 0.02)
+}
+
+/// How high sprite `s` stands at (`x`, `y`) of its cell, from 0 (the ground) to about 0.7.
+/// Sprites with no relief (marks, tools, lights, shadows, scenery, odd-shaped items) are
+/// flat: they are lit as they were painted.
+pub fn height(s: Sprite, x: f32, y: f32) -> f32 {
+    match s {
+        .Miner | .MinerBusy => casing_height(x, y) - 0.3 * plateau(std.f32.hypot(x, y) - 0.5, 0.09),
+        .Furnace | .FurnaceLit => casing_height(x, y) - 0.34 * plateau(slab_edge(x, y, 0.0, 0.18, 0.52, 0.44, 0.2), 0.1),
+        .Assembler | .AssemblerBusy => casing_height(x, y) - 0.22 * plateau(std.f32.hypot(x, y) - 0.5, 0.07),
+        .Conveyor | .Express => belt_height(x, y),
+        .Splitter | .Merger => {
+            // The belt, a cover across it, and the painted plate on the cover.
+            let cover = 0.3 * plateau(slab_edge(x, y, 0.0, 0.0, 1.0, 0.5, 0.02), 0.05)
+            std.f32.max(belt_height(x, y), cover) + 0.14 * plateau(slab_edge(x, y, 0.0, 0.0, 0.5, 0.5, 0.14), 0.06)
+        }
+        .Storage => crate_height(x, y, true),
+        .Dispenser => crate_height(x, y, false) - 0.3 * plateau(slab_edge(x, y, 0.0, -0.5, 0.46, 0.36, 0.06), 0.06),
+        .Cog => {
+            let away = std.f32.hypot(x, y)
+            0.3 * plateau(away - 0.38, 0.07) - 0.16 * plateau(away - 0.13, 0.05)
+        }
+        .ItemIronOre | .ItemCopperOre | .ItemCoal | .ItemStone | .ItemSand | .ItemSulfur => {
+            // A dome, cut into flat faces for rock.
+            let dome = std.f32.sqrt(std.f32.max(1.0 - (x * x + y * y) / 0.3, 0.0))
+            if s == .ItemSand { 0.4 * dome } else { 0.4 * std.f32.floor(dome * 4.0 + 0.5) / 4.0 }
+        }
+        .ItemIronPlate | .ItemCopperPlate | .ItemBrick | .ItemGlass | .ItemConcrete => {
+            0.3 * plateau(slab_edge(x, y, 0.0, 0.0, 0.56, 0.38, 0.08), 0.1)
+        }
+        _ => 0.0,
+    }
+}
+
+/// How shiny sprite `s` is at (`x`, `y`), from 0 (wood, rubber, rock) to 1 (polished).
+pub fn shine(s: Sprite, x: f32, y: f32) -> f32 {
+    match s {
+        .Miner | .MinerBusy | .Furnace | .FurnaceLit | .Assembler | .AssemblerBusy => 0.45,
+        // The rails shine, the rubber does not.
+        .Conveyor | .Express | .Splitter | .Merger => if std.f32.abs(x) > 0.64 { 0.7 } else { 0.06 },
+        .Cog | .ItemIronPlate | .ItemCopperPlate | .ItemGlass => 0.85,
+        .ItemIronOre | .ItemCopperOre | .ItemCoal | .ItemSulfur => 0.5,
+        _ => 0.0,
+    }
+}
+
+/// How steep a slope of the height map looks: the heights are in cells, and a cell is a
+/// tile, so a machine half a tile high would hide its neighbours. This flattens it.
+priv const STEEPNESS: f32 = 1.5
+
+/// Paints the atlas of normals, cell for cell like `paint_atlas`: red and green are the
+/// normal's x and y (to the right and down the cell) from -1 to 1 stored as 0 to 255, blue
+/// its z (towards the viewer), alpha how shiny the surface is.
+pub fn paint_normals() -> Vec<u8> {
+    let width = ATLAS_COLS * CELL_PX
+    let height_px = ATLAS_ROWS * CELL_PX
+    // Everything starts flat and dull: a normal pointing at the viewer.
+    let out = Vec.filled((width * height_px * 4u32).to_u64(), 0u8)
+    for i in 0..(out.len() / 4) {
+        out[i * 4] = 128u8
+        out[i * 4 + 1] = 128u8
+        out[i * 4 + 2] = 255u8
+    }
+    let side = CELL_PX.to_u64()
+    let heights: Vec<f32> = Vec.filled(side * side, 0.0f32)
+    for i in 0..SPRITES.len() {
+        let s = SPRITES[i]
+        if height(s, 0.0, 0.0) == 0.0 && height(s, 0.7, 0.0) == 0.0 && height(s, 0.0, 0.3) == 0.0 { continue }
+        for py in 0..side {
+            for px in 0..side {
+                let x = (px.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
+                let y = (py.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
+                heights[py * side + px] = height(s, x, y)
+            }
+        }
+        let left = (s.cell() % ATLAS_COLS * CELL_PX).to_u64()
+        let top = (s.cell() / ATLAS_COLS * CELL_PX).to_u64()
+        // The slope between a pixel's neighbours, over the two pixels that separate them.
+        // A sliding sprite's top row continues from its bottom row.
+        let span = 4.0 / CELL_PX.to_f32()
+        for py in 0..side {
+            for px in 0..side {
+                let west = if px == 0 { px } else { px - 1 }
+                let east = if px + 1 == side { px } else { px + 1 }
+                let north = if py == 0 { if s.slides() { side - 1 } else { py } } else { py - 1 }
+                let south = if py + 1 == side { if s.slides() { 0 } else { py } } else { py + 1 }
+                let dx = (heights[py * side + east] - heights[py * side + west]) / span * STEEPNESS
+                let dy = (heights[south * side + px] - heights[north * side + px]) / span * STEEPNESS
+                let length = std.f32.sqrt(dx * dx + dy * dy + 1.0)
+                let at = ((top + py) * width.to_u64() + left + px) * 4
+                out[at] = ((0.0 - dx / length) * 127.0 + 128.0).to_u8()
+                out[at + 1] = ((0.0 - dy / length) * 127.0 + 128.0).to_u8()
+                out[at + 2] = (1.0 / length * 127.0 + 128.0).to_u8()
+                let x = (px.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
+                let y = (py.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
+                out[at + 3] = (shine(s, x, y) * 255.0).to_u8()
+            }
+        }
+    }
+    out
+}
+
+/// How many sizes of each atlas are kept: full, half and quarter.
+pub const ATLAS_LEVELS: u32 = 3u32
+
+/// Which size of the atlases suits a tile drawn `pixels` device pixels wide: 0 is the
+/// full size. The WebGL adapter makes no mipmaps, and a picture drawn several times
+/// smaller than it was painted shimmers as the camera moves; every tile is drawn at the
+/// same scale, so one size can be chosen for the whole frame.
+pub fn atlas_level(pixels: f32) -> u32 {
+    if pixels > CELL_PX.to_f32() * 0.7 {
+        0u32
+    } else if pixels > CELL_PX.to_f32() * 0.35 {
+        1u32
+    } else {
+        2u32
+    }
+}

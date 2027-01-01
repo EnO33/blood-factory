@@ -103,7 +103,17 @@ and after each (`docs/shots/`, taken by `blood run factory.tools.main -- shots`)
    the turning cog (brushed brass), and the items that are mined (lumps broken into
    faces) or rolled (brushed plates).*
 2. **Relief.** An atlas of normals made from height maps, lit in the sprite shader by
-   one fixed light, the normals turned with the sprite. *Not started.*
+   one fixed light, the normals turned with the sprite. *Done.* Each sprite with relief
+   has a height map (`packages/render/relief.blood`): a casing with a raised lid, bolts
+   and a well or a mouth sunk into it; rails over a ribbed bed; a crate's planks, gaps
+   and straps; domes and plates for items. The normal at a pixel is the slope between
+   its neighbours, stored cell for cell like the colour atlas, with how shiny the
+   surface is in the alpha. The shader turns the normal with the sprite (and through the
+   bend of a belt that turns), lights it with the light that lights the land, and adds a
+   glint on what shines. A surface that faces the viewer keeps exactly the tone it was
+   painted in, so flat sprites are unchanged. `Renderer.relief` turns it off.
+   Both atlases are uploaded at three sizes and the frame binds the one that suits how
+   large a tile is on the screen: the answer to the missing mipmaps.
 3. **Dynamic lights.** Furnaces and assemblers light the ground and the machines next
    to them. *Not started.*
 4. **Post-processing.** Bloom on light sources only, tone mapping, colour grading (cold
@@ -116,8 +126,9 @@ What was checked before starting, because the later steps depend on it:
   in six, and fine detail such as the rubber's ribs can shimmer when zoomed out. The
   ribs are kept faint for that reason. The fix that needs no JavaScript is to upload the
   atlas at several sizes (`halved` already makes them) and bind the one that suits the
-  zoom for the whole frame, since every tile is drawn at the same scale. It belongs
-  with step 2, which adds a second atlas with the same problem.
+  zoom for the whole frame, since every tile is drawn at the same scale. Step 2 did
+  this (`atlas_level`). Whether it is enough to stop the shimmer can only be judged on
+  a moving picture, which the still screenshots of the tests are not.
 - **Render targets exist** (`create_fbo`, `bind_fbo`), so step 4 is possible; they are
   eight bits a channel, so bloom has to be built from a buffer that holds only lights.
 - **Uniform arrays exist** (`uniform_4fv`), which step 3 needs for a list of lights.

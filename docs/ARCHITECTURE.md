@@ -181,6 +181,10 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
 - **Instance format.** Eight floats per sprite: x, y, size, angle, atlas cell, opacity,
   how far the picture has slid along itself (a running belt), and whether it is bent
   round a corner of its cell (a belt that turns).
+- **Relief.** A second atlas holds a normal and a shininess for every pixel of the first
+  (`paint_normals`, from the height maps in `relief.blood`). The sprite shader lights
+  each pixel by its normal, turned with the sprite. Both atlases exist at three sizes;
+  `atlas_level` picks one per frame from the zoom.
 - **Deposits** are drawn by the ground shader, not as sprites. `ore_pixels` turns the
   map's ores into an image of one pixel per tile; the renderer sends it once per map
   (it remembers the map's seed and size) and again after a lost context.
