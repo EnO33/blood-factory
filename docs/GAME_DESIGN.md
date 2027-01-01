@@ -69,6 +69,15 @@ command that undoes it, or is rejected with a reason and changes nothing.
 | Turn | faces the building another way | Turn back | off the map; tile empty; already facing that way |
 | Set recipe | changes what an assembler makes; its contents go to the stock | Set the previous recipe | off the map; tile empty; not an assembler; not an assembler recipe; already that recipe |
 
+One player gesture can carry several commands, for example every conveyor of a dragged line.
+They are applied together and **undone together**; commands that are rejected are skipped.
+The last 64 gestures can be undone. Undo restores buildings, their facing and their recipe;
+it does not bring back the items a removed building was carrying (they went to the stock),
+and it can be refused if the stock can no longer pay for a building it must put back.
+
+Every command that changed the world is also written to a journal with its tick. Replaying
+a journal on the world it started from reproduces the session exactly, undo included.
+
 A conveyor takes items from **one** side: the first of back, left, right that has a building
 pushing into it. To join two lines, use a merger.
 

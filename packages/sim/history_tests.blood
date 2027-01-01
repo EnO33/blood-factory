@@ -1,0 +1,117 @@
+namespace factory.sim
+
+test "a player action is undone as a whole" {
+    let w = blank()?
+    let h = History.new()
+    let before = w.clone()
+    let line: [Command; 3] = [
+        place(.Conveyor, pos(2u16, 2u16), .East),
+        place(.Conveyor, pos(3u16, 2u16), .East),
+        place(.Conveyor, pos(4u16, 2u16), .East),
+    ]
+    assert h.perform(mut w, line) == Outcome { applied: 3, refused: .None }
+    assert w.building_count() == 3 && h.can_undo()
+    assert h.undo(mut w) == Outcome { applied: 3, refused: .None }
+    assert w == before && !h.can_undo()
+    assert h.undo(mut w) == Outcome { applied: 0, refused: .None }
+    // Three placements and three removals were journaled.
+    assert h.journal().len() == 6
+}
+
+test "rejected commands are skipped and reported, not journaled" {
+    let w = blank()?
+    let h = History.new()
+    let cmds: [Command; 3] = [
+        place(.Conveyor, pos(2u16, 2u16), .East),
+        place(.Miner, pos(3u16, 2u16), .East),
+        place(.Conveyor, pos(200u16, 2u16), .East),
+    ]
+    assert h.perform(mut w, cmds) == Outcome { applied: 1, refused: .Some(.NeedsDeposit) }
+    assert h.journal().len() == 1
+    // An action that changes nothing leaves nothing to undo.
+    let again: [Command; 1] = [place(.Conveyor, pos(2u16, 2u16), .East)]
+    assert h.perform(mut w, again) == Outcome { applied: 0, refused: .Some(.Occupied) }
+    assert h.undo(mut w).applied == 1 && !h.can_undo()
+}
+
+test "undo after the factory ran restores the layout and conserves items" {
+    let w = built(["Mei Ce Ce Ce Se"])?
+    let h = History.new()
+    w.run(200)
+    let remove: [Command; 1] = [.Remove { at: pos(3u16, 1u16) }]
+    assert h.perform(mut w, remove).applied == 1
+    w.run(100)
+    assert h.undo(mut w).applied == 1
+    assert cell(w, 3u16, 1u16).kind == .Conveyor && cell(w, 3u16, 1u16).dir == .East
+    w.run(400)
+    assert w.delivered(.IronOre) > 10u32 && w.is_conserved()
+}
+
+test "an undo that cannot be paid for is reported" {
+    let w = blank()?
+    let h = History.new()
+    let at = pos(5u16, 5u16)
+    let build: [Command; 1] = [place(.Furnace, at, .North)]
+    assert h.perform(mut w, build).applied == 1
+    let remove: [Command; 1] = [.Remove { at }]
+    assert h.perform(mut w, remove).applied == 1
+    // Spend the refund, then undo the removal: the furnace can no longer be paid for.
+    w.used[factory.content.Item.IronPlate.index()] += w.stock(.IronPlate).to_u64()
+    w.stock[factory.content.Item.IronPlate.index()] = 0u32
+    assert h.undo(mut w) == Outcome { applied: 0, refused: .Some(.CannotAfford) }
+    assert w.cell_at(at) == .None && w.is_conserved()
+}
+
+test "only the most recent actions can be undone" {
+    let w = blank()?
+    let h = History.new()
+    for i in 0..(UNDO_LIMIT + 6) {
+        let one: [Command; 1] = [place(.Conveyor, pos((i % 30).to_u16(), (i / 30).to_u16()), .East)]
+        assert h.perform(mut w, one).applied == 1
+    }
+    let undone: u64 = 0
+    while h.can_undo() { undone += h.undo(mut w).applied }
+    assert undone == UNDO_LIMIT && w.building_count() == 6
+}
+
+test "replaying the journal reproduces the session exactly" (seed: u64, mut random: std.Tape) {
+    let start = stress_world(100u32)?
+    start.stock[factory.content.Item.CopperPlate.index()] += 40u32
+    start.made[factory.content.Item.CopperPlate.index()] += 40
+    let live = start.clone()
+    let h = History.new()
+    for _ in 0..60u64 {
+        if random.pick(5) == 0 {
+            let _ = h.undo(mut live)
+        } else {
+            let group: Vec<Command> = []
+            for _ in 0..(1 + random.pick(3)) { group.push(any_command(mut random)) }
+            let _ = h.perform(mut live, group)
+        }
+        live.run(random.pick(25))
+    }
+    let again = replay(start.clone(), h.journal(), live.tick())
+    assert again == live
+    // Stopping a replay early gives the session as it was at that tick, not the end state.
+    if live.tick() > 40 {
+        let early = replay(start.clone(), h.journal(), live.tick() - 40)
+        assert early.tick() == live.tick() - 40
+    }
+    let _ = seed
+}
+
+test "the same seed and commands give the same world, another seed a different one" {
+    let script: [Command; 4] = [
+        place(.Conveyor, pos(1u16, 1u16), .East),
+        place(.Conveyor, pos(2u16, 1u16), .East),
+        place(.Storage, pos(3u16, 1u16), .East),
+        place(.Furnace, pos(1u16, 3u16), .South),
+    ]
+    let journal: Vec<Entry> = []
+    for i in 0..script.len() { journal.push(Entry { tick: i * 10, command: script[i] }) }
+    let a = replay(World.new(MapConfig { seed: 5 })?, journal, 500)
+    let b = replay(World.new(MapConfig { seed: 5 })?, journal, 500)
+    let c = replay(World.new(MapConfig { seed: 6 })?, journal, 500)
+    assert a == b && a.tick() == 500
+    assert a != c
+}
