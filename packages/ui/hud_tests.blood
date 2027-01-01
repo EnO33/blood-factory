@@ -23,3 +23,25 @@ test "the French tutorial names buildings the way their buttons do" {
 test "durations are shown in milliseconds with two decimals" {
     assert millis_text(0u32) == "0.00" && millis_text(1250u32) == "1.25"
 }
+
+test "a recipe reads as inputs, an arrow and the output" {
+    assert recipe_text(factory.content.Recipe.Steel.spec(), .En) == "2 Iron plate + 1 Coal \u{2192} 1 Steel"
+    assert recipe_text(factory.content.Recipe.Wire.spec(), .Fr) == "1 Plaque de cuivre \u{2192} 2 Fil"
+}
+
+test "the panel lists what a machine holds and says why it stopped" {
+    let c = factory.sim.Cell { kind: .Assembler, dir: .East, recipe: .Some(.Steel) }
+    assert contents_text(c, .En) == ""
+    c.inv[factory.content.Item.IronPlate.index()] = 2u8
+    c.inv[factory.content.Item.Coal.index()] = 1u8
+    assert contents_text(c, .En) == "Holds: 1 Coal, 2 Iron plate"
+    assert contents_text(c, .Fr) == "Contient : 1 Charbon, 2 Plaque de fer"
+    // Belts and storages have nothing to say; every stopped building does, in both languages.
+    assert status_text(.Conveyor, .Working, .En) == "" && status_text(.Storage, .Working, .Fr) == ""
+    assert status_text(.Furnace, .Working, .En) == "Working."
+    let kinds: [factory.content.Kind; 4] = [.Miner, .Furnace, .Assembler, .Dispenser]
+    for i in 0..kinds.len() {
+        assert status_text(kinds[i], .Starved, .En).starts_with("Stopped") && status_text(kinds[i], .Blocked, .Fr).len() > 20
+    }
+    assert status_text(.Dispenser, .Starved, .En) != status_text(.Assembler, .Starved, .En)
+}

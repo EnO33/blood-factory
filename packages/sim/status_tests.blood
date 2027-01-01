@@ -1,0 +1,49 @@
+namespace factory.sim
+
+fn status_at(w: World, x: u16, y: u16) -> Status { w.status(cell(w, x, y)) }
+
+test "belts and storages have nothing to report" {
+    let w = built(["Ce Pe Ge Se"])?
+    w.run(50)
+    for x in 1..5u16 { assert status_at(w, x, 1u16) == .Working }
+}
+
+test "a miner with nowhere to push its ore is blocked" {
+    let w = built(["Mei .. Mei Ce Se"])?
+    w.run(19)
+    assert status_at(w, 1u16, 1u16) == .Working
+    w.run(40)
+    assert status_at(w, 1u16, 1u16) == .Blocked && status_at(w, 3u16, 1u16) == .Working
+}
+
+test "a machine is starved until it is fed, works, and is blocked when its output is full" {
+    // Ore and coal reach the furnace, but nothing takes the plates.
+    let w = built([
+        "Mei Ce Fe ..",
+        ".. .. Cn ..",
+        ".. .. Mnk ..",
+    ])?
+    assert status_at(w, 3u16, 1u16) == .Starved
+    w.run(120)
+    assert status_at(w, 3u16, 1u16) == .Working
+    w.run(2000)
+    assert status_at(w, 3u16, 1u16) == .Blocked && cell(w, 3u16, 1u16).inv[factory.content.Item.IronPlate.index()] > 0u8
+    // The miners behind it are blocked too, once the belts are full.
+    assert status_at(w, 1u16, 1u16) == .Blocked
+}
+
+test "an assembler without its inputs is starved, whatever else it holds" {
+    let w = built(["Mei Ce Aeg Se"])?
+    w.run(400)
+    // Iron ore is not an input of gears: it never enters, and the assembler waits.
+    assert status_at(w, 3u16, 1u16) == .Starved
+}
+
+test "a dispenser is starved when the stock has none of its item, blocked when nothing takes it" {
+    let w = blank()?
+    w.build(["Deg Se .. Deg"], pos(1u16, 1u16))?
+    assert status_at(w, 1u16, 1u16) == .Starved && status_at(w, 4u16, 1u16) == .Starved
+    grant(mut w, factory.content.Stack { item: .Gear, count: 50u32 })
+    w.run(60)
+    assert status_at(w, 1u16, 1u16) == .Working && status_at(w, 4u16, 1u16) == .Blocked
+}

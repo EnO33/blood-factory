@@ -89,6 +89,8 @@ discover it.
 - [x] Levels 6 to 10 (bricks, steel, motors, frames and modules, robots); the played
       solution now covers all ten and ends on tick 12 810
 
+- [x] Status marks on stopped buildings and details in the selection panel
+
 ## Not done
 
 Things a reader might assume were done and were not:
@@ -116,7 +118,6 @@ Things a reader might assume were done and were not:
 Not promised, roughly in order of value:
 
 - A map size choice for new games (the simulation is ready for it).
-- A hint on a machine that is starved or blocked, drawn on the map.
 - More recipes and a sixth level; `CONTRIBUTING.md` says how.
 - Sound, if blood-web offers a way to play it without hand-written JavaScript (not
   investigated).

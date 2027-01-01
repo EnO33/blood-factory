@@ -111,8 +111,9 @@ pub struct Hud {
     pub stock: [u32; 15]
     /// Items delivered to storage over the last minute, by item.
     pub rates: [u32; 15]
-    /// The selected building, if any.
+    /// The selected building, if any, and what it is doing.
     pub selected: Option<factory.sim.Cell>
+    pub status: factory.sim.Status
     /// A short message for the player, or empty.
     pub notice: str
     pub menu: Menu
@@ -157,8 +158,12 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         .Some(at) => w.cell_at(at),
         .None => .None,
     }
+    let status: factory.sim.Status = match selected {
+        .Some(c) => w.status(c),
+        .None => .Working,
+    }
     Hud {
-        tool: e.tool, dir: e.dir, level, goals, stock, rates, selected,
+        tool: e.tool, dir: e.dir, level, goals, stock, rates, selected, status,
         can_undo: session.can_undo, paused: session.paused, speed: session.speed, notice: session.notice.clone(),
         menu: session.menu.clone(),
         debug: session.debug,
@@ -188,6 +193,48 @@ pub fn rejection_text(r: factory.sim.Rejected, lang: factory.content.Lang) -> st
         .NotAnAssembler => lang.pick("This building has nothing to choose.", "Ce b\u{00e2}timent n'a rien \u{00e0} choisir."),
         .NotAnAssemblerRecipe => lang.pick("This building cannot make that.", "Ce b\u{00e2}timent ne peut pas fabriquer \u{00e7}a."),
         .NoChange => lang.pick("Already set that way.", "C'est d\u{00e9}j\u{00e0} r\u{00e9}gl\u{00e9} ainsi."),
+    }
+}
+
+/// A recipe on one line: `2 Iron plate + 1 Coal \u{2192} 1 Steel`.
+pub fn recipe_text(spec: factory.content.RecipeSpec, lang: factory.content.Lang) -> str {
+    let out = ""
+    for i in 0..spec.inputs.len() {
+        if spec.inputs[i].count == 0u32 { continue }
+        if !out.is_empty() { out.push(" + ") }
+        out.push("${spec.inputs[i].count} ${spec.inputs[i].item.name(lang)}")
+    }
+    out.push(" \u{2192} ${spec.output.count} ${spec.output.item.name(lang)}")
+    out
+}
+
+/// What a building holds, on one line, or empty when it holds nothing.
+pub fn contents_text(c: factory.sim.Cell, lang: factory.content.Lang) -> str {
+    let out = ""
+    for i in 0..factory.content.ITEM_COUNT {
+        if c.inv[i] == 0u8 { continue }
+        out.push(if out.is_empty() { lang.pick("Holds: ", "Contient : ") } else { ", " })
+        out.push("${c.inv[i]} ${factory.content.ITEMS[i].name(lang)}")
+    }
+    out
+}
+
+/// One sentence on what a building is doing, or empty when there is nothing to say.
+pub fn status_text(kind: factory.content.Kind, status: factory.sim.Status, lang: factory.content.Lang) -> str {
+    match status {
+        .Working => match kind {
+            .Miner | .Furnace | .Assembler | .Dispenser => lang.pick("Working.", "En marche."),
+            _ => "",
+        },
+        .Starved => if kind == .Dispenser {
+            lang.pick("Stopped: the stock has none of this.", "\u{00c0} l'arr\u{00ea}t : le stock n'en contient pas.")
+        } else {
+            lang.pick("Stopped: waiting for what it needs.", "\u{00c0} l'arr\u{00ea}t : en attente de ce qu'il lui faut.")
+        },
+        .Blocked => lang.pick(
+            "Stopped: nothing in front takes what it has, or what is there is full.",
+            "\u{00c0} l'arr\u{00ea}t : rien devant ne prend ce qu'il a, ou c'est plein.",
+        ),
     }
 }
 
@@ -240,10 +287,15 @@ priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
 }
 
 /// The panel of the selected building: what it is, and what can be done to it.
-priv fn draw_selection(c: factory.sim.Cell, lang: factory.content.Lang, mut v: web.View<Press>) {
+priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls("div", "panel") { v =>
         v.cls_text("div", "panel__title", "${c.kind.name(lang)} ${dir_arrow(c.dir)}")
         v.cls_text("div", "panel__text", c.kind.summary(lang))
+        if c.kind == .Assembler && c.recipe is .Some(r) { v.cls_text("div", "panel__text", recipe_text(r.spec(), lang)) }
+        let held = contents_text(c, lang)
+        if !held.is_empty() { v.cls_text("div", "panel__text", held) }
+        let state = status_text(c.kind, status, lang)
+        if !state.is_empty() { v.cls_text("div", if status == .Working { "panel__state" } else { "panel__state panel__state--stopped" }, state) }
         v.cls("div", "panel__row") { v =>
             if c.kind.has_choice() {
                 for i in 0..factory.content.RECIPE_COUNT {
@@ -339,11 +391,10 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
     }
     if h.menu.open { draw_menu(h.menu, h.lang, mut v) }
     if h.tutorial is .Some(step) { draw_tutorial(step, h.lang, mut v) }
-    if !h.notice.is_empty() {
-        v.cls_text("div", "notice", h.notice)
-    }
     v.cls("div", "dock") { v =>
-        if h.selected is .Some(c) { draw_selection(c, h.lang, mut v) }
+        // The notice floats just above the dock, however tall the dock is.
+        if !h.notice.is_empty() { v.cls_text("div", "notice", h.notice) }
+        if h.selected is .Some(c) { draw_selection(c, h.status, h.lang, mut v) }
         v.cls("div", "dock__row") { v =>
             let lang = h.lang
             v.button("inspect", lang.pick("Select", "Choisir"), .Pick(.Inspect), class: on_class("btn btn--tool", h.tool == .Inspect))
