@@ -16,4 +16,6 @@ All notable changes to this project are recorded here. The format follows
 - `packages/tools`: build and timed verification written in Blood; CI runs it as one step.
 - `packages/content`: items, recipes, building costs, levels and balance constants as typed
   tables, documented in `docs/GAME_DESIGN.md`.
+- `packages/sim` (first part): grid geometry, seeded map generation for any map size from
+  16 to 1024 tiles per side, and the world state. ADR 4 and `docs/ARCHITECTURE.md`.
 - `docs/PERFORMANCE.md`: measured install, build, test and CI times, and what was optimised.

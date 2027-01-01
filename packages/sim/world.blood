@@ -1,0 +1,74 @@
+/// The world: the whole state of one game.
+namespace factory.sim
+
+/// One building and everything it holds. A tile has at most one.
+@derive(Copy, Eq, Show)
+pub struct Cell {
+    pub kind: factory.content.Kind
+    /// The way the building faces: its output side.
+    pub dir: Dir
+}
+
+/// The state of one game. Fields are private: the world changes only through commands and
+/// ticks, which keep its invariants.
+pub struct World {
+    priv config: MapConfig
+    priv tick: u64
+    /// Per tile: 0 is bare ground, otherwise `Ore.index() + 1`.
+    priv ores: Vec<u8>
+    /// Per tile: the building standing there.
+    priv cells: Vec<Option<Cell>>
+    /// Items available to pay for buildings, by `Item.index()`.
+    priv stock: [u32; 8]
+}
+
+/// A new game on a map generated from `config`, or why the map is not supported.
+pub fn World.new(config: MapConfig) -> Result<World, BadMap> {
+    config.validate()?
+    let tiles = (config.width * config.height).to_u64()
+    let stock: [u32; 8] = [0u32; 8]
+    for i in 0..factory.content.STARTING_STOCK.len() {
+        let s = factory.content.STARTING_STOCK[i]
+        stock[s.item.index()] += s.count
+    }
+    .Ok(World {
+        config,
+        tick: 0,
+        ores: generate_ores(config),
+        cells: Vec.filled(tiles, .None),
+        stock,
+    })
+}
+
+pub fn World.width(w: World) -> u32 { w.config.width }
+pub fn World.height(w: World) -> u32 { w.config.height }
+pub fn World.seed(w: World) -> u64 { w.config.seed }
+pub fn World.config(w: World) -> MapConfig { w.config }
+
+/// Simulation steps taken since the game began.
+pub fn World.tick(w: World) -> u64 { w.tick }
+
+/// Whether `p` is a tile of this map.
+pub fn World.contains(w: World, p: Pos) -> bool {
+    p.x.to_u32() < w.config.width && p.y.to_u32() < w.config.height
+}
+
+/// Index of `p` in the per-tile arrays, or `.None` when `p` is off the map.
+pub fn World.index_of(w: World, p: Pos) -> Option<u64> {
+    if w.contains(p) { .Some((p.y.to_u32() * w.config.width + p.x.to_u32()).to_u64()) } else { .None }
+}
+
+/// The ore deposit under `p`, if any.
+pub fn World.ore_at(w: World, p: Pos) -> Option<factory.content.Ore> {
+    let at = w.index_of(p)?
+    if w.ores[at] == 0u8 { .None } else { factory.content.Ore.from_index((w.ores[at] - 1u8).to_u64()) }
+}
+
+/// The building on `p`, if any.
+pub fn World.cell_at(w: World, p: Pos) -> Option<Cell> {
+    let at = w.index_of(p)?
+    w.cells[at]
+}
+
+/// How many of `item` the player has in stock.
+pub fn World.stock(w: World, item: factory.content.Item) -> u32 { w.stock[item.index()] }

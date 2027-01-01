@@ -1,0 +1,115 @@
+/// Map generation: ore deposits from a seed, with integer arithmetic only.
+namespace factory.sim
+
+/// Smallest supported map side: the three starting deposits need this much room.
+pub const MIN_MAP_SIDE: u32 = 16u32
+
+/// Size and seed of a map. The size is a parameter, not a constant of the game.
+@derive(Copy, Eq, Show)
+pub struct MapConfig {
+    pub width: u32 = factory.content.MAP_SIDE
+    pub height: u32 = factory.content.MAP_SIDE
+    pub seed: u64 = 0
+}
+
+/// Why a `MapConfig` was refused.
+@derive(Copy, Eq, Show)
+pub enum BadMap {
+    /// A side is below `MIN_MAP_SIDE`.
+    TooSmall
+    /// A side is above `factory.content.MAX_MAP_SIDE`.
+    TooLarge
+}
+
+/// Checks that both sides are within the supported range.
+pub fn MapConfig.validate(c: MapConfig) -> Result<(), BadMap> {
+    if c.width < MIN_MAP_SIDE || c.height < MIN_MAP_SIDE { return .Err(.TooSmall) }
+    if c.width > factory.content.MAX_MAP_SIDE || c.height > factory.content.MAX_MAP_SIDE { return .Err(.TooLarge) }
+    .Ok(())
+}
+
+/// The deterministic stream every random choice of the simulation draws from: word `n` of
+/// SplitMix64 seeded with `seed`. SplitMix64 is a published algorithm, so a seed means the
+/// same map on every platform and in every later version (a test pins its first outputs).
+pub struct Stream {
+    priv seed: u64
+    priv n: u64
+}
+
+pub fn Stream.new(seed: u64) -> Stream { Stream { seed, n: 0 } }
+
+/// The next 64-bit word.
+pub fn Stream.next(mut s: Stream) -> u64 {
+    let word = std.rand.splitmix_word(s.seed, s.n)
+    s.n += 1
+    word
+}
+
+/// A value in `0..bound`. The modulo bias is below 2^-32 for the small bounds used here.
+pub fn Stream.below(mut s: Stream, bound: u32) -> u32 requires bound > 0u32 {
+    (s.next() % bound.to_u64()).to_u32()
+}
+
+/// Ore codes stored per tile: 0 is bare ground, otherwise `Ore.index() + 1`.
+priv fn ore_code(ore: factory.content.Ore) -> u8 { (ore.index() + 1).to_u8() }
+
+/// Paints one roughly round deposit centred on (`cx`, `cy`). The rim is ragged: rim tiles
+/// are kept with probability one half. Existing deposits are never overwritten.
+priv fn stamp(mut ores: Vec<u8>, c: MapConfig, cx: u32, cy: u32, radius: u32, code: u8, mut rng: Stream) {
+    let span = 2u32 * radius + 1u32
+    let inner = if radius > 0u32 { (radius - 1u32) * (radius - 1u32) } else { 0u32 }
+    for oy in 0..span {
+        for ox in 0..span {
+            // Coordinates are offset by `radius` so they stay unsigned.
+            let x = cx + ox
+            let y = cy + oy
+            if x < radius || y < radius { continue }
+            let tx = x - radius
+            let ty = y - radius
+            if tx >= c.width || ty >= c.height { continue }
+            let dx = if ox > radius { ox - radius } else { radius - ox }
+            let dy = if oy > radius { oy - radius } else { radius - oy }
+            let d2 = dx * dx + dy * dy
+            if d2 > radius * radius { continue }
+            let keep = d2 <= inner || rng.below(2u32) == 0u32
+            let at = (ty * c.width + tx).to_u64()
+            if keep && ores[at] == 0u8 { ores[at] = code }
+        }
+    }
+}
+
+/// Generates the ore layer for `c`: one deposit of each ore near the centre, so a new game
+/// always starts with all three in view, then more of each scattered over the map in
+/// proportion to its area.
+pub fn generate_ores(c: MapConfig) -> Vec<u8> {
+    let ores = Vec.filled((c.width * c.height).to_u64(), 0u8)
+    let rng = Stream.new(c.seed)
+    let cx = c.width / 2u32
+    let cy = c.height / 2u32
+    let spread = std.num.min(c.width, c.height) / 8u32
+    let jitter = std.num.max(spread / 4u32, 1u32)
+
+    // Starting deposits: iron to the west, copper to the east, coal to the south.
+    let anchors: [(factory.content.Ore, u32, u32); 3] = [
+        (.Iron, cx - spread, cy - spread / 2u32),
+        (.Copper, cx + spread, cy - spread / 2u32),
+        (.Coal, cx, cy + spread),
+    ]
+    for i in 0..anchors.len() {
+        let (ore, ax, ay) = anchors[i]
+        let x = ax + rng.below(2u32 * jitter + 1u32) - jitter
+        let y = ay + rng.below(2u32 * jitter + 1u32) - jitter
+        stamp(mut ores, c, x, y, 3u32, ore_code(ore), mut rng)
+    }
+
+    let extra = c.width * c.height / 1024u32
+    for _ in 0..extra {
+        for i in 0..factory.content.ORES.len() {
+            let x = rng.below(c.width)
+            let y = rng.below(c.height)
+            let radius = 2u32 + rng.below(3u32)
+            stamp(mut ores, c, x, y, radius, ore_code(factory.content.ORES[i]), mut rng)
+        }
+    }
+    ores
+}

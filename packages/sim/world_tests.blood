@@ -1,0 +1,89 @@
+namespace factory.sim
+
+fn new_world(width: u32, height: u32, seed: u64) -> World fails { BadMap } {
+    World.new(MapConfig { width, height, seed })?
+}
+
+test "directions turn clockwise and step one tile" {
+    assert Dir.North.toward(.Right) == .East && Dir.West.toward(.Right) == .North
+    assert Dir.North.toward(.Left) == .West && Dir.East.toward(.Back) == .West
+    for i in 0..4u64 {
+        let d = DIRS[i]
+        assert d.index() == i && Dir.from_index(i) == .Some(d)
+        assert d.toward(.Front) == d
+        assert d.toward(.Right).toward(.Left) == d && d.toward(.Back).toward(.Back) == d
+        let back = d.toward(.Back)
+        assert d.dx() + back.dx() == 0i32 && d.dy() + back.dy() == 0i32
+        assert d.dx() * d.dx() + d.dy() * d.dy() == 1i32
+        for k in 0..4u64 {
+            assert SIDES[k].index() == k && d.side_of(d.toward(SIDES[k])) == SIDES[k]
+        }
+    }
+    assert Dir.from_index(4) == .None
+}
+
+test "the random stream is SplitMix64" {
+    // First outputs of SplitMix64 for seed 0 (reference implementation by Sebastiano Vigna).
+    let s = Stream.new(0)
+    assert s.next() == 0xe220a8397b1dcdaf
+    assert s.next() == 0x6e789e6aa1b965f4
+    assert s.next() == 0x06c45d188009454f
+}
+
+test "map size is configurable and validated" {
+    assert World.new(MapConfig { width: 15u32, height: 64u32, seed: 1 }).is_err()
+    assert World.new(MapConfig { width: 64u32, height: 2000u32, seed: 1 }).is_err()
+    let w = new_world(200u32, 120u32, 7)?
+    assert w.width() == 200u32 && w.height() == 120u32 && w.seed() == 7
+    assert w.contains(pos(199u16, 119u16)) && !w.contains(pos(200u16, 0u16)) && !w.contains(pos(0u16, 120u16))
+    assert w.ore_at(pos(500u16, 500u16)) == .None && w.cell_at(pos(500u16, 500u16)) == .None
+}
+
+test "the default map is 64 by 64" {
+    let w = new_world(MapConfig {}.width, MapConfig {}.height, 0)?
+    assert w.width() == 64u32 && w.height() == 64u32
+}
+
+fn count_ore(w: World, ore: factory.content.Ore, x0: u32, y0: u32, x1: u32, y1: u32) -> u64 {
+    let n: u64 = 0
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if w.ore_at(pos(x.to_u16(), y.to_u16())) == .Some(ore) { n += 1 }
+        }
+    }
+    n
+}
+
+test "the same seed gives the same map and another seed a different one" {
+    let a = generate_ores(MapConfig { seed: 42 })
+    let b = generate_ores(MapConfig { seed: 42 })
+    let c = generate_ores(MapConfig { seed: 43 })
+    assert a.view_of().eq(b.view_of())
+    assert !a.view_of().eq(c.view_of())
+}
+
+test "every seed and size puts all three ores near the centre" (seed: u64, mut random: std.Tape) {
+    let width = 16u32 + random.pick(240).to_u32()
+    let height = 16u32 + random.pick(240).to_u32()
+    let w = new_world(width, height, seed)?
+    let reach = std.num.min(width, height) / 4u32 + 4u32
+    let cx = width / 2u32
+    let cy = height / 2u32
+    let x0 = if cx > reach { cx - reach } else { 0u32 }
+    let y0 = if cy > reach { cy - reach } else { 0u32 }
+    let x1 = std.num.min(cx + reach, width)
+    let y1 = std.num.min(cy + reach, height)
+    for i in 0..factory.content.ORES.len() {
+        assert count_ore(w, factory.content.ORES[i], x0, y0, x1, y1) >= 8
+    }
+}
+
+test "a new game starts empty with the starting stock" {
+    let w = new_world(64u32, 64u32, 1)?
+    assert w.tick() == 0
+    assert w.stock(.IronPlate) == factory.content.STARTING_STOCK[0].count
+    assert w.stock(.Circuit) == 0u32
+    for y in 0..64u16 {
+        for x in 0..64u16 { assert w.cell_at(pos(x, y)) == .None }
+    }
+}

@@ -1,0 +1,12 @@
+/// The simulation: a deterministic, fixed-step, integer-only model of the factory.
+/// Pure (`caps: []`): no DOM, no clock, no storage, no ambient randomness. Everything it
+/// does is a function of the map seed and the commands it is given.
+Package {
+    name: "factory.sim"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "factory.content" }
+    ]
+}

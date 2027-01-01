@@ -1,0 +1,87 @@
+/// Grid geometry: directions and tile positions.
+namespace factory.sim
+
+/// A facing. `y` grows downwards, as on screen, so north is `-y`.
+/// The order is clockwise and is the index used by the save format.
+@derive(Copy, Eq, Hash, Show)
+pub enum Dir {
+    North
+    East
+    South
+    West
+}
+
+/// Every direction, clockwise from north.
+pub const DIRS: [Dir; 4] = [.North, .East, .South, .West]
+
+/// Position of `d` in `DIRS`.
+pub fn Dir.index(d: Dir) -> u64 {
+    match d {
+        .North => 0,
+        .East => 1,
+        .South => 2,
+        .West => 3,
+    }
+}
+
+/// The direction at `index`, or `.None` when out of range.
+pub fn Dir.from_index(index: u64) -> Option<Dir> {
+    if index < 4 { .Some(DIRS[index]) } else { .None }
+}
+
+/// A side of a building relative to the way it faces. The order is clockwise from the front.
+@derive(Copy, Eq, Hash, Show)
+pub enum Side {
+    Front
+    Right
+    Back
+    Left
+}
+
+/// Every side, clockwise from the front.
+pub const SIDES: [Side; 4] = [.Front, .Right, .Back, .Left]
+
+/// Quarter turns clockwise from the front to `s`.
+pub fn Side.index(s: Side) -> u64 {
+    match s {
+        .Front => 0,
+        .Right => 1,
+        .Back => 2,
+        .Left => 3,
+    }
+}
+
+/// The absolute direction of side `s` of something facing `d`:
+/// `Dir.North.toward(.Right) == .East`.
+pub fn Dir.toward(d: Dir, s: Side) -> Dir { DIRS[(d.index() + s.index()) % 4] }
+
+/// Which side of something facing `d` looks in absolute direction `to`.
+pub fn Dir.side_of(d: Dir, to: Dir) -> Side { SIDES[(to.index() + 4 - d.index()) % 4] }
+
+/// Step along x when moving one tile in direction `d`.
+pub fn Dir.dx(d: Dir) -> i32 {
+    match d {
+        .East => 1i32,
+        .West => -1i32,
+        _ => 0i32,
+    }
+}
+
+/// Step along y when moving one tile in direction `d`.
+pub fn Dir.dy(d: Dir) -> i32 {
+    match d {
+        .South => 1i32,
+        .North => -1i32,
+        _ => 0i32,
+    }
+}
+
+/// A tile position. Not every `Pos` is on a given map: check with `World.contains`.
+@derive(Copy, Eq, Hash, Show)
+pub struct Pos {
+    pub x: u16
+    pub y: u16
+}
+
+/// Shorthand for `Pos { x, y }`.
+pub fn pos(x: u16, y: u16) -> Pos { Pos { x, y } }
