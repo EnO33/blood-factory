@@ -40,6 +40,10 @@ pub enum Press {
     Sound
     /// Choose the side of the map for the next new game.
     MapSide(u32)
+    /// Show or hide the hint of the objective.
+    Hint
+    /// Close the card that announces a completed level.
+    Continue
 }
 
 /// Number of tutorial cards.
@@ -132,6 +136,10 @@ pub struct Hud {
     /// Whether sound is on.
     pub sound: bool
     pub stats: Stats
+    /// Whether the objective shows its hint.
+    pub hint: bool
+    /// The level that was just completed and is being announced, if any.
+    pub completed: Option<u64>
 }
 
 /// The figures of the game so far, for the menu.
@@ -161,6 +169,8 @@ pub struct Session {
     pub tutorial: Option<u64>
     pub lang: factory.content.Lang
     pub sound: bool
+    pub hint: bool
+    pub completed: Option<u64>
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -199,6 +209,8 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         tutorial: session.tutorial,
         lang: session.lang,
         sound: session.sound,
+        hint: session.hint,
+        completed: session.completed,
     }
 }
 
@@ -317,8 +329,13 @@ priv fn draw_goal(h: Hud, mut v: web.View<Press>) {
         } else {
             factory.content.level_title(h.level, h.lang)
         }
-        v.cls_text("div", "goal__title", title)
-        v.cls_text("div", "goal__hint", factory.content.level_hint(h.level, h.lang))
+        // Tapping the objective folds its hint away, to see more of the map.
+        v.on_click(.Hint)
+        v.cls("div", "goal__head") { v =>
+            v.cls_text("span", "goal__title", title)
+            v.cls_text("span", "goal__fold", if h.hint { "\u{25be}" } else { "\u{25b8}" })
+        }
+        if h.hint { v.cls_text("div", "goal__hint", factory.content.level_hint(h.level, h.lang)) }
         for i in 0..h.goals.len() {
             let g = h.goals[i]
             let class = on_class("goal__row", g.have >= g.need)
@@ -481,6 +498,67 @@ priv fn draw_tutorial(step: u64, lang: factory.content.Lang, mut v: web.View<Pre
     }
 }
 
+/// A stack as a count and the item's picture: `60` and an iron plate.
+priv fn draw_stack(s: factory.content.Stack, prefix: str, mut v: web.View<Press>) {
+    v.cls("span", "stack") { v =>
+        v.cls_text("span", "stack__count", "${prefix}${s.count}")
+        icon(mut v, factory.render.item_sprite(s.item))
+    }
+}
+
+/// The card that announces a completed level: the reward, and what comes next.
+priv fn draw_completed(done: u64, lang: factory.content.Lang, mut v: web.View<Press>) {
+    if done >= factory.content.LEVEL_COUNT { return }
+    v.cls("div", "card") { v =>
+        v.cls_text("div", "card__title", "${lang.pick("Level", "Niveau")} ${done + 1} ${lang.pick("complete", "termin\u{00e9}")}")
+        let reward = factory.content.LEVELS[done].reward
+        if reward[0].count > 0u32 {
+            v.cls("div", "card__row") { v =>
+                v.cls_text("span", "card__label", lang.pick("Reward", "R\u{00e9}compense"))
+                for i in 0..reward.len() {
+                    if reward[i].count > 0u32 { draw_stack(reward[i], "+", mut v) }
+                }
+            }
+        }
+        let next = done + 1
+        if next < factory.content.LEVEL_COUNT {
+            v.cls_text("div", "card__next", "${lang.pick("Next", "Ensuite")} : ${factory.content.level_title(next, lang)}")
+            v.cls("div", "card__row") { v =>
+                let goals = factory.content.LEVELS[next].goals
+                for i in 0..goals.len() {
+                    if goals[i].count > 0u32 { draw_stack(goals[i], "", mut v) }
+                }
+            }
+            v.cls_text("div", "card__text", factory.content.level_hint(next, lang))
+        } else {
+            v.cls_text("div", "card__next", factory.content.level_title(next, lang))
+            v.cls_text("div", "card__text", factory.content.level_hint(next, lang))
+        }
+        v.button("continue", lang.pick("Continue", "Continuer"), .Continue, class: "btn is-on")
+    }
+}
+
+/// A button of the tool row: a picture above its name.
+priv fn tool_button(mut v: web.View<Press>, key: str, sprite: factory.render.Sprite, name: str, press: Press, class: str) {
+    // A button marked off cannot be pressed.
+    v.el("button", key: key, class: class, label: name, disabled: class.ends_with("is-off")) { v =>
+        v.attr("type", "button")
+        v.on_click(press.clone())
+        icon(mut v, sprite)
+        v.cls_text("span", "btn__name", name)
+    }
+}
+
+/// The class that turns the facing arrow, which is painted pointing up, to `d`.
+pub fn facing_class(d: factory.sim.Dir) -> str {
+    match d {
+        .North => "faces-north",
+        .East => "faces-east",
+        .South => "faces-south",
+        .West => "faces-west",
+    }
+}
+
 /// Draws the whole HUD: objective and stock at the top, selection panel, notice, and the
 /// dock with the tools on its first row and the buildings on its second.
 pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
@@ -491,6 +569,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
     }
     if h.menu.open { draw_menu(h.menu, h.stats, h.lang, h.sound, mut v) }
     if h.tutorial is .Some(step) { draw_tutorial(step, h.lang, mut v) }
+    if h.completed is .Some(done) { draw_completed(done, h.lang, mut v) }
     v.cls("div", "dock") { v =>
         // The notice floats just above the dock, however tall the dock is.
         if !h.notice.is_empty() { v.cls_text("div", "notice", h.notice) }
@@ -501,13 +580,16 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         }
         v.cls("div", "dock__row") { v =>
             let lang = h.lang
-            v.button("inspect", lang.pick("Select", "Choisir"), .Pick(.Inspect), class: on_class("btn btn--tool", h.tool == .Inspect))
-            v.button("erase", lang.pick("Erase", "Effacer"), .Pick(.Erase), class: on_class("btn btn--tool", h.tool == .Erase))
-            let turn = lang.pick("Turn", "Sens")
-            v.button("rotate", "${turn} ${dir_arrow(h.dir)}", .Rotate, class: "btn btn--tool", label: turn)
-            v.button("undo", lang.pick("Undo", "Annuler"), .Undo, class: "btn btn--tool", disabled: !h.can_undo)
-            let pause = if h.paused { lang.pick("Play", "Jouer") } else { lang.pick("Pause", "Pause") }
-            v.button("pause", pause, .Pause, class: on_class("btn btn--tool", h.paused))
+            tool_button(mut v, "inspect", .ToolSelect, lang.pick("Select", "Choisir"), .Pick(.Inspect), on_class("btn btn--tool", h.tool == .Inspect))
+            tool_button(mut v, "erase", .ToolErase, lang.pick("Erase", "Effacer"), .Pick(.Erase), on_class("btn btn--tool", h.tool == .Erase))
+            // The arrow is turned to the way new buildings will face.
+            tool_button(mut v, "rotate", .ToolFacing, lang.pick("Turn", "Sens"), .Rotate, "btn btn--tool ${facing_class(h.dir)}")
+            tool_button(mut v, "undo", .ToolUndo, lang.pick("Undo", "Annuler"), .Undo, if h.can_undo { "btn btn--tool" } else { "btn btn--tool is-off" })
+            if h.paused {
+                tool_button(mut v, "pause", .ToolPlay, lang.pick("Play", "Jouer"), .Pause, "btn btn--tool is-on")
+            } else {
+                tool_button(mut v, "pause", .ToolPause, lang.pick("Pause", "Pause"), .Pause, "btn btn--tool")
+            }
             v.button("speed", "x${h.speed}", .Speed, class: "btn btn--tool", label: lang.pick("Speed", "Vitesse"))
             v.button("menu", "\u{2630}", .Menu, class: on_class("btn btn--icon", h.menu.open), label: "Menu")
         }

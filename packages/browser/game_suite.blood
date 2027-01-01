@@ -93,6 +93,17 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(last.x > 0.0 && last.x < 390.0, "game: the last building can be scrolled into view")
     let _ = b.eval(r#"document.querySelector(".dock__row--scroll").scrollLeft = 0"#)?
     b.tap(b.centre(dock_button("Conveyor"))?)?
+    // The tool row: every tool has a picture, undo cannot be pressed yet, and the facing
+    // arrow turns with the direction (east, then south).
+    let tools = b.number(r#"document.querySelectorAll(".btn--tool .ico").length"#)?
+    let undo_off = b.holds(r#"[...document.querySelectorAll(".btn--tool")].find(e => e.textContent.includes("Undo")).disabled"#)?
+    r.check(tools == 5.0 && undo_off, "game: the five tools have pictures and undo is off until there is something to undo")
+    b.tap(b.centre(dock_button("Turn"))?)?
+    b.wait_for(r#"document.querySelector(".faces-south")"#, 5000, "the facing arrow turns south")?
+    for _ in 0..3u32 { b.tap(b.centre(dock_button("Turn"))?)? }
+    b.wait_for(r#"document.querySelector(".faces-east")"#, 5000, "the facing arrow is back east")?
+    r.check(true, "game: the facing arrow turns with the direction")
+
     // Icons: the sprite sheet is loaded, and the building in hand is described before it is placed.
     let sheet = b.text(r#"getComputedStyle(document.querySelector(".btn--build .ico")).backgroundImage"#)?
     let drawn = b.number(r#"new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i.naturalWidth); i.onerror = () => resolve(0); i.src = getComputedStyle(document.querySelector(".btn--build .ico")).backgroundImage.slice(5, -2); })"#)?
@@ -201,6 +212,9 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.phase("game page")
 }
 
+/// A save in which level 1 is one tick from complete: twenty iron plates delivered.
+priv const ALMOST_LEVEL_TWO: str = r#"{"format":"blood-factory-save","version":3,"width":64,"height":64,"seed":7,"tick":100,"level":0,"stock":[0,0,0,120,0,0,0,0,0,0,0,0,0,0,0],"delivered":[0,0,0,20,0,0,0,0,0,0,0,0,0,0,0],"used":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"cells":[],"view":null}"#
+
 /// The French page at `/fr/`, and the language buttons of the menu.
 pub fn test_french(mut b: Browser, mut r: Report, site: str)
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
@@ -227,5 +241,27 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     b.goto("${site}/fr/")?
     b.wait_for(r#"document.querySelector(".goal__title")?.textContent.includes("Level 1")"#, 20000, "the stored choice wins over the page")?
     r.check(true, "french: a stored choice wins over the page's language")
+
+    // The objective folds: a tap hides its hint, another brings it back.
+    b.tap(b.centre(r#"document.querySelector(".goal__title")"#)?)?
+    b.wait_for(r#"!document.querySelector(".goal__hint")"#, 5000, "the hint folds away")?
+    b.tap(b.centre(r#"document.querySelector(".goal__title")"#)?)?
+    b.wait_for(r#"document.querySelector(".goal__hint")"#, 5000, "the hint comes back")?
+    r.check(true, "hud: tapping the objective folds and unfolds its hint")
+
+    // A completed level is announced by a card. A save one tick from the end of level 1
+    // is pasted in: twenty plates delivered, nothing built.
+    b.tap(b.centre(dock_button("\u{2630}"))?)?
+    b.wait_for(r#"document.querySelectorAll(".menu textarea").length === 2"#, 5000, "menu opens for the level card")?
+    b.tap(b.centre(r#"document.querySelectorAll(".menu textarea")[1]"#)?)?
+    let _ = b.send("Input.insertText", "{\"text\":${quoted(ALMOST_LEVEL_TWO)}}")?
+    b.tap(b.centre(menu_button("Load"))?)?
+    b.wait_for(r#"document.querySelector(".card")"#, 5000, "the level card")?
+    let card = b.text(text_of(".card"))?
+    r.check(card.contains("Level 1 complete") && card.contains("Copper") && card.contains("+40"), "hud: a completed level shows its reward and what comes next")
+    b.screenshot("target/game-card.png")?
+    b.tap(b.centre(r#"document.querySelector(".card button")"#)?)?
+    b.wait_for(r#"!document.querySelector(".card") && document.querySelector(".goal__title").textContent.includes("Level 2")"#, 5000, "the card closes on level 2")?
+    r.check(true, "hud: continuing closes the card on the next level")
     r.phase("French page")
 }

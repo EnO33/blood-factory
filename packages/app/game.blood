@@ -27,6 +27,10 @@ pub struct State {
     pub saving: Saving
     pub menu: factory.ui.Menu
     pub sound: SoundBox
+    /// Whether the objective shows its hint.
+    pub hint: bool
+    /// The level just completed, while its card is on screen.
+    pub completed: Option<u64>
     /// The camera still has to be set for the start of this game, once the size of the
     /// screen is known.
     pub unframed: bool
@@ -95,6 +99,8 @@ pub fn new_game() -> State needs { Random } {
         saving: Saving {},
         menu: factory.ui.Menu {},
         sound: SoundBox {},
+        hint: true,
+        completed: .None,
         unframed: true,
         cue: .None,
         lang: .En,
@@ -232,11 +238,9 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
     if expired { s.notice = "" }
     let completed = s.world.level() > level
     if completed {
-        notify(mut s, if s.world.level() < factory.content.LEVEL_COUNT {
-            s.lang.pick("Level ${level + 1} complete. The reward is in your stock.", "Niveau ${level + 1} termin\u{00e9}. La r\u{00e9}compense est dans votre stock.")
-        } else {
-            s.lang.pick("Every level is complete. Free play from here on.", "Tous les niveaux sont termin\u{00e9}s. Place au jeu libre.")
-        })
+        // Announce it with a card, and unfold the hint of the level that starts.
+        s.completed = .Some(level)
+        s.hint = true
         s.cue = .Some(.Level)
     }
     s.now_ms = e.now_ms
@@ -396,6 +400,8 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
                 if factory.content.MAP_SIDES[i] == side { s.menu.side = side }
             }
         }
+        .Hint => s.hint = !s.hint,
+        .Continue => s.completed = .None,
         .Sound => {
             s.sound.on = !s.sound.on
             cmds.storage_set(SOUND_KEY, if s.sound.on { "on" } else { "off" })
@@ -523,6 +529,8 @@ pub fn hud(s: State) -> factory.ui.Hud {
         notice: s.notice.clone(),
         lang: s.lang,
         sound: s.sound.on,
+        hint: s.hint,
+        completed: s.completed,
         menu: s.menu.clone(),
         debug: if s.debug { .Some(debug_info(s)) } else { .None },
         tutorial: s.tutorial,

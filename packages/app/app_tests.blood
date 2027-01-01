@@ -213,7 +213,10 @@ test "the HUD shows the level's goals and says so when a level is completed" {
         if s.world.level() == 1 { break }
     }
     assert s.world.level() == 1
-    assert hud(s).notice.contains("Level 1 complete")
+    // The completed level is announced by a card until the player continues.
+    assert hud(s).completed == .Some(0) && hud(s).hint
+    on(mut s, .Hud(.Continue), mut cmds)
+    assert hud(s).completed == .None
     assert hud(s).level == 1 && hud(s).goals[0].item == .CopperPlate
     assert hud(s).rates[factory.content.Item.IronPlate.index()] > 0u32
 }
@@ -706,4 +709,23 @@ test "the menu's figures follow the game" {
     on(mut s, frame_at(100.0), mut cmds)
     on(mut s, frame_at(160.0), mut cmds)
     assert hud(s).stats.ticks == s.world.tick() && s.world.tick() > 0
+}
+
+test "the objective's hint folds away and comes back with the next level" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    assert hud(s).hint
+    on(mut s, .Hud(.Hint), mut cmds)
+    assert !hud(s).hint
+    on(mut s, .Hud(.Hint), mut cmds)
+    on(mut s, .Hud(.Hint), mut cmds)
+    assert !hud(s).hint
+    // Completing a level unfolds the hint of the one that starts.
+    assert s.world.build(["Mei Ce Fe Ce Se", ".. .. Cn .. ..", ".. .. Mnk .. .."], factory.sim.pos(1u16, 1u16)).is_ok()
+    s.pace.speed = 4u32
+    for _ in 0..400u32 {
+        on(mut s, .Frame(web.FrameEvent { dt_ms: 33.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+        if s.world.level() == 1 { break }
+    }
+    assert hud(s).hint && hud(s).completed == .Some(0)
 }
