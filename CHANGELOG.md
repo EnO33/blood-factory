@@ -9,7 +9,7 @@ All notable changes to this project are recorded here. The format follows
 ### Added
 
 - Workspace pinned to Blood 0.0.29 and blood-web `98c9d05`.
-- Go/no-go prototype at `/proto/`: 1 000 and 10 000 animated WebGL2 sprites, pan and pinch,
+- Go/no-go prototype at `/proto/`: 1 000 to 50 000 animated WebGL2 sprites, pan and pinch,
   FPS counter, sprite count saved to `localStorage`.
 - Static site builder with GitHub Pages sub-path support.
 - CI (check, lint, test, build, headless browser test) and GitHub Pages deployment.
