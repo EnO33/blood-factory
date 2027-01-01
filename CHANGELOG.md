@@ -25,4 +25,11 @@ All notable changes to this project are recorded here. The format follows
   per-minute delivery rates. Factories can be built from text layouts for tests.
 - `packages/bench` and `tools/wasm-bench.ts`: tick benchmarks, native and in WebAssembly.
   `verify` fails when a tick at 10 000 objects exceeds 8 ms.
+- `verify` runs every property test with 200 seeds.
 - `docs/PERFORMANCE.md`: measured install, build, test and CI times, and what was optimised.
+
+### Fixed
+
+- Map generation: on maps smaller than 32 tiles per side two starting deposits could
+  overlap, leaving one with fewer than 8 tiles. Found by running the property test with
+  300 seeds.
