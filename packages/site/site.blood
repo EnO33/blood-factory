@@ -39,7 +39,7 @@ priv fn add_proto_page(mut site: web.build.Site, css_url: str, gpu_url: str, was
 
 /// The game's page in one language. The island reads the language from the page's address
 /// (`factory.app.page_lang`): English at the root, the others in a folder named by their tag.
-priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_url: str, adapters: [str], wasm_url: str, shell: Shell) {
+priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, styles: [str], adapters: [str], wasm_url: str, shell: Shell) {
     let scripts: Vec<web.Head.Tag> = []
     for i in 0..adapters.len() { scripts.push(web.Head.Tag.script(adapters[i])) }
     // Opened from the home screen of an iPhone, the page fills the screen like an app.
@@ -57,7 +57,7 @@ priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_
         viewport: GAME_VIEWPORT,
         color_scheme: "dark",
         theme_color: "#0e1014",
-        styles: [css_url.clone()],
+        styles: styles.to_vec(),
         preload: wasm_url,
         icons: web.Icons { png32: shell.icon_32.clone(), apple: shell.icon_180.clone() },
         manifest: shell.manifest.clone(),
@@ -79,6 +79,19 @@ priv struct Shell {
 /// The game's icon as a PNG, `size` pixels square, painted by the renderer's own code.
 priv fn icon_png(size: u32) -> Vec<u8> fails { image.Error } {
     image.png_encode(image.Image { w: size, h: size, pixels: factory.render.paint_icon(size) })?
+}
+
+/// Writes the sprite atlas out as an image, with the style sheet that shows its cells as
+/// icons in the HUD, and returns the address of the style sheet.
+priv fn add_icon_sheet(mut site: web.build.Site) -> str fails { image.Error } {
+    let sheet = image.png_encode(image.Image {
+        w: factory.render.ATLAS_COLS * factory.render.CELL_PX,
+        h: factory.render.ATLAS_ROWS * factory.render.CELL_PX,
+        pixels: factory.render.paint_atlas_straight(),
+    })?
+    let sheet_url = site.add_asset_bytes("sprites.png", move sheet)
+    let css: [u8] = factory.ui.icon_css(sheet_url)
+    site.add_asset_bytes("icons.css", css.to_vec())
 }
 
 /// Adds the icons and the manifest to the site and returns their addresses.
@@ -145,8 +158,14 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
             return false
         }
     }
+    let icons_url = add_icon_sheet(mut site) catch {
+        _ => {
+            std.sys.Stdio.eprintln("site: cannot encode the sprite sheet")
+            return false
+        }
+    }
     for i in 0..factory.content.LANGS.len() {
-        add_game_page(mut site, factory.content.LANGS[i], css_url, [gpu_url.clone(), audio_url.clone()], game_url, shell)
+        add_game_page(mut site, factory.content.LANGS[i], [css_url.clone(), icons_url.clone()], [gpu_url.clone(), audio_url.clone()], game_url, shell)
     }
     add_proto_page(mut site, css_url, gpu_url, proto_url)
 

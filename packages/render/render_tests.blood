@@ -209,3 +209,22 @@ test "the icon is opaque and shows the machine on a dark ground" {
     }
     assert corner < 120u32 && brightest > 500u32
 }
+
+test "the straight-alpha atlas keeps opaque and clear pixels and brightens the soft edges" {
+    let pre = paint_atlas()
+    let straight = paint_atlas_straight()
+    assert pre.len() == straight.len()
+    let softened: u64 = 0
+    for i in 0..(pre.len() / 4) {
+        let alpha = pre[i * 4 + 3]
+        assert straight[i * 4 + 3] == alpha
+        if alpha == 0u8 || alpha == 255u8 {
+            assert straight[i * 4] == pre[i * 4] && straight[i * 4 + 1] == pre[i * 4 + 1]
+        } else {
+            // Dividing by the alpha can only raise a channel.
+            assert straight[i * 4] >= pre[i * 4] && straight[i * 4 + 2] >= pre[i * 4 + 2]
+            softened += 1
+        }
+    }
+    assert softened > 1000
+}
