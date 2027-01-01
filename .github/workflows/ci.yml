@@ -23,6 +23,8 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-blood
+        with:
+          save-cache: ${{ github.event_name == 'push' }}
 
       # One Blood program runs check, lint, test, the site build and the headless browser
       # test, and writes per-step timings to the job summary. Run the same thing locally.
