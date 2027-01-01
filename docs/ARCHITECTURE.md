@@ -41,6 +41,7 @@ graph TD
 | `proto` | merged | none | Rendering prototype kept as a stress test (ADR 2). |
 | `site` | merged | `Fs`, `Stdio`, `Env` | Native program that assembles the static site. |
 | `tools` | merged | `Process`, `Fs`, `Stdio`, `Env`, `Clock` | Native program: build and timed verification. |
+| `browser` | merged | `Process`, `Fs`, `Stdio`, `Env`, `Clock`, `Net`, `Random`, `Scheduler` | Native program: serves a built site and tests it in headless Chromium (ADR 3). |
 
 `caps: []` means the compiler refuses any attempt by that package to reach files, network,
 clock, randomness or processes. Everything that ships to the browser has no capabilities.

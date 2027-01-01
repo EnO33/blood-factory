@@ -5,6 +5,7 @@ Workspace {
     members: [
         "packages/app",
         "packages/bench",
+        "packages/browser",
         "packages/content",
         "packages/persistence",
         "packages/sim",
@@ -13,5 +14,9 @@ Workspace {
         "packages/site",
         "packages/tools",
         "packages/ui",
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
     ]
 }

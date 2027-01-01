@@ -61,11 +61,13 @@ documentation.
 - [x] `persistence`: save format version 2 (adds the camera and the speed) with the
       migration from version 1 and golden saves of both versions
 
+- [x] Tooling: the headless browser test is a Blood program (`packages/browser`); Bun is
+      only used to time the benchmark module — ADR 3
+
 ## Next
 
 - [ ] Performance budgets measured and recorded
 - [ ] Documentation complete
-- [ ] Tooling: try porting the headless browser driver from Bun to Blood (ADR 3)
 - [ ] Decide the browser floor: building without WASM SIMD keeps Safari 15.0-16.3 working
       and costs no tick time, but makes the benchmark module 54% larger
 

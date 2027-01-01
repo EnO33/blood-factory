@@ -1,0 +1,153 @@
+/// The game at `/`: the island mounts, draws the map, and can be played by touch.
+namespace factory.browser
+
+/// JavaScript for the player's iron plate count, the first stock chip.
+priv const PLATES: str = r#"parseInt(document.querySelector(".chip__count")?.textContent ?? "-1", 10)"#
+
+/// JavaScript for the HUD button whose label contains `label`.
+priv fn dock_button(label: str) -> str {
+    "[...document.querySelectorAll(\".dock button\")].find(e => e.textContent.includes(${quoted(label)}))"
+}
+
+/// JavaScript for the menu button whose label contains `label`, scrolled into view.
+priv fn menu_button(label: str) -> str {
+    "(() => { const b = [...document.querySelectorAll(\".menu button\")].find(e => e.textContent.includes(${quoted(label)})); b.scrollIntoView(); return b; })()"
+}
+
+/// JavaScript for the text of the first element matching `selector`, or empty.
+pub fn text_of(selector: str) -> str {
+    "document.querySelector(${quoted(selector)})?.textContent ?? \"\""
+}
+
+/// JavaScript counting distinct colours in the WebGL canvas. The drawing buffer is cleared
+/// once a frame has been shown, so the pixels are read inside an animation-frame callback,
+/// which runs after the island's own callback for that frame.
+priv const DISTINCT_COLOURS: str = r#"new Promise((resolve) => requestAnimationFrame(() => {
+    const c = document.getElementById('stage');
+    const gl = c.getContext("webgl2");
+    const px = new Uint8Array(c.width * c.height * 4);
+    gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const seen = new Set();
+    for (let i = 0; i < px.length; i += 4 * 7) seen.add((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]);
+    resolve(seen.size);
+}))"#
+
+/// Checks that the canvas backing store is the viewport times the device pixel ratio.
+pub fn check_canvas(mut b: Browser, mut r: Report, page: str)
+    needs { std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
+    fails { Stuck } {
+    let width = b.number(r#"document.getElementById('stage').width"#)?
+    let height = b.number(r#"document.getElementById('stage').height"#)?
+    let fits = width == (VIEW_WIDTH * VIEW_DPR).to_f64() && height == (VIEW_HEIGHT * VIEW_DPR).to_f64()
+    r.check(fits, "${page}: canvas backing store is ${width.to_i64()}x${height.to_i64()} (viewport x DPR)")
+    let gpu = b.text(r#"document.getElementById('stage').dataset.bwGpu ?? """#)?
+    r.check(gpu != "none", "${page}: WebGL2 is available")
+}
+
+pub fn test_game(mut b: Browser, mut r: Report, site: str)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
+    fails { Stuck } {
+    b.goto("${site}/")?
+    b.wait_for(r#"document.getElementById('stage')"#, 20000, "game island mount")?
+    // The first frames create the WebGL context and size the canvas.
+    b.wait_for("document.getElementById('stage').width === ${VIEW_WIDTH * VIEW_DPR}", 20000, "game canvas sized to the viewport")?
+    check_canvas(mut b, mut r, "game")?
+    std.time.sleep(std.time.millis(300))
+    b.screenshot("target/game.png")?
+
+    // A new player is shown the tutorial: read it through.
+    b.wait_for(r#"document.querySelector(".tutorial")"#, 5000, "tutorial for a new player")?
+    let cards = b.text(text_of(".tutorial__count"))?
+    for _ in 0..4u32 {
+        let next = b.centre(r#"document.querySelector(".tutorial button")"#)?
+        b.tap(next)?
+        std.time.sleep(std.time.millis(60))
+    }
+    b.wait_for(r#"!document.querySelector(".tutorial")"#, 5000, "tutorial closes after its last card")?
+    r.check(cards == "1 / 4", "game: a new player reads the four tutorial cards")
+    let colours = b.number(DISTINCT_COLOURS)?
+    r.check(colours > 8.0, "game: the map is drawn (${colours.to_i64()} distinct colours on screen)")
+
+    // Build with real touch events: pick the conveyor, drag a line across the top of the map.
+    let start = b.number(PLATES)?
+    r.check(start == 100.0, "game: a new game starts with ${start.to_i64()} iron plates")
+    r.check(b.text(text_of(".goal__title"))?.contains("Level 1"), "game: the first objective is shown")
+    r.check(b.text(text_of(".goal__count"))? == "0/20", "game: the objective shows its progress")
+    let fits = b.holds(r#"[...document.querySelectorAll(".dock button")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44; })"#)?
+    r.check(fits, "game: every HUD button fits the 390px viewport and is at least 44px tall")
+    let conveyor = b.centre(dock_button("Conveyor"))?
+    b.tap(conveyor)?
+    b.drag(Point { x: 40.0, y: 300.0 }, Point { x: 200.0, y: 300.0 }, 12u32)?
+    b.wait_for("${PLATES} < 100", 5000, "conveyors paid for")?
+    let after = b.number(PLATES)?
+    r.check(after == 94.0, "game: dragging across six tiles built six conveyors (${(100.0 - after).to_i64()} plates spent)")
+    b.screenshot("target/game-built.png")?
+
+    // Undo takes the whole line back.
+    b.tap(b.centre(dock_button("Undo"))?)?
+    b.wait_for("${PLATES} === 100", 5000, "undo refunds the line")?
+    r.check(true, "game: one undo removes the whole line")
+
+    // A refused edit tells the player why: a storage, then a furnace on the same tile. (The
+    // map is random, so the test must not depend on where the deposits are.)
+    b.tap(b.centre(dock_button("Storage"))?)?
+    b.tap(Point { x: 40.0, y: 300.0 })?
+    b.wait_for("${PLATES} === 92", 5000, "storage placed")?
+    b.tap(b.centre(dock_button("Furnace"))?)?
+    b.tap(Point { x: 40.0, y: 300.0 })?
+    b.wait_for(r#"document.querySelector(".notice")?.textContent.includes("already a building")"#, 5000, "notice for an occupied tile")?
+    r.check(true, "game: a refused edit shows a notice")
+
+    // Two fingers zoom; nothing may be built by it.
+    b.pinch(Point { x: 195.0, y: 300.0 }, 80.0, 220.0)?
+    r.check(b.number(PLATES)? == 92.0, "game: pinching builds nothing")
+
+    // Pause and speed.
+    b.tap(b.centre(dock_button("Pause"))?)?
+    b.wait_for(r#"[...document.querySelectorAll(".dock button")].some(e => e.textContent === "Play")"#, 5000, "paused")?
+    b.tap(b.centre(dock_button("x1"))?)?
+    b.wait_for(r#"[...document.querySelectorAll(".dock button")].some(e => e.textContent === "x2")"#, 5000, "speed x2")?
+    r.check(true, "game: pause and speed buttons respond")
+    b.screenshot("target/game-hud.png")?
+
+    // Saving: an edit is written to localStorage at once, and a reload continues the game.
+    b.tap(conveyor)?
+    b.drag(Point { x: 60.0, y: 400.0 }, Point { x: 60.0, y: 480.0 }, 8u32)?
+    b.wait_for(r#"(localStorage.getItem("blood-factory.save") ?? "").includes('"cells":[[')"#, 5000, "the edit is saved")?
+    let left = b.number(PLATES)?
+    r.check(left < 92.0, "game: the edit was saved to localStorage (${(92.0 - left).to_i64()} conveyors)")
+    b.goto("${site}/")?
+    b.wait_for("${PLATES} === ${left.to_i64()}", 20000, "the saved game is restored after a reload")?
+    r.check(true, "game: a reload continues the saved game")
+    r.check(!b.holds(r#"document.querySelector(".tutorial")"#)?, "game: a returning player is not shown the tutorial")
+
+    // Export and import as text, through the menu.
+    let menu = b.centre(dock_button("\u{2630}"))?
+    b.tap(menu)?
+    b.wait_for(r#"document.querySelector(".menu")"#, 5000, "menu opens")?
+    let exported = b.text(r#"document.querySelector(".menu textarea").value"#)?
+    r.check(exported.starts_with("{\"format\":\"blood-factory-save\""), "game: the menu shows the save as text (${exported.len()} characters)")
+    b.tap(b.centre(menu_button("Back to the game"))?)?
+    b.wait_for(r#"!document.querySelector(".menu")"#, 5000, "menu closes")?
+    // Change the game, then paste the exported text back.
+    b.tap(b.centre(dock_button("Conveyor"))?)?
+    b.tap(Point { x: 200.0, y: 560.0 })?
+    b.wait_for("${PLATES} === ${left.to_i64() - 1}", 5000, "one more conveyor")?
+    b.tap(menu)?
+    b.wait_for(r#"document.querySelectorAll(".menu textarea").length === 2"#, 5000, "menu opens again")?
+    b.tap(b.centre(r#"document.querySelectorAll(".menu textarea")[1]"#)?)?
+    let _ = b.send("Input.insertText", "{\"text\":${quoted(exported)}}")?
+    b.tap(b.centre(menu_button("Load"))?)?
+    b.wait_for("!document.querySelector(\".menu\") && ${PLATES} === ${left.to_i64()}", 5000, "the pasted save is loaded")?
+    r.check(true, "game: a pasted save replaces the game")
+
+    // Debug overlay: frame rate, frame time, buildings and sprites.
+    b.tap(menu)?
+    b.wait_for(r#"document.querySelector(".menu")"#, 5000, "menu opens for debug")?
+    b.tap(b.centre(menu_button("Debug"))?)?
+    b.wait_for(r#"/\d+ FPS/.test(document.querySelector(".debug")?.textContent ?? "") && /frame \d/.test(document.querySelector(".debug").textContent)"#, 8000, "debug overlay with a measured frame time")?
+    let overlay = b.text(r#"[...document.querySelectorAll(".debug__line")].map(e => e.textContent).join(", ")"#)?
+    r.check(overlay.contains("buildings") && overlay.contains("sprites"), "game: the debug overlay shows its numbers (${overlay})")
+    b.screenshot("target/game-debug.png")?
+    r.phase("game page")
+}

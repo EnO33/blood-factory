@@ -5,7 +5,21 @@ test "verify runs the static checks before any build" {
     assert steps[0].name == "check" && steps[1].name == "lint" && steps[2].name == "test"
     assert steps[3].name == "property tests" && steps[3].argv.contains(PROPERTY_SEEDS)
     assert steps[steps.len() - 1].name == "browser test"
-    assert steps[steps.len() - 1].argv.contains("tools/browser-test.ts")
+}
+
+test "the browser test runs against a server of the built site" {
+    let steps = browser_steps("blood", "out", "/blood-factory")
+    assert steps[0].argv == ["blood", "build", "factory.browser.main", "-o", "./target/browser-test"]
+    // The same program serves the site and tests it; the port is known only once it listens.
+    assert steps[1].server == ["./target/browser-test", "serve", "out", "/blood-factory"]
+    assert steps[1].argv == ["./target/browser-test", "test", "http://127.0.0.1:{port}/blood-factory"]
+}
+
+test "a server's port is read once its line is complete" {
+    assert port_in("") == .None
+    assert port_in("PORT 80") == .None
+    assert port_in("PORT 8080\n") == .Some("8080")
+    assert port_in("starting\nPORT 41234\nmore\n") == .Some("41234")
 }
 
 test "every island is built for freestanding wasm32" {
