@@ -167,6 +167,10 @@ full size, 16.5 MB in all, once, when the page opens; the time that takes in a b
 not measured. Per frame the sprite shader reads one more texture and does one
 normalisation and one power per pixel of a sprite; its cost on a phone is not measured.
 
+**Lamps (ADR 10, step 3).** Every pixel of the ground and of every sprite now loops over
+eight lamps (a comparison each when they are out, a distance and a square when lit).
+Its cost on a phone is not measured; the low setting sends none.
+
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 

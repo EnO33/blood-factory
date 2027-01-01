@@ -115,7 +115,15 @@ and after each (`docs/shots/`, taken by `blood run factory.tools.main -- shots`)
    Both atlases are uploaded at three sizes and the frame binds the one that suits how
    large a tile is on the screen: the answer to the missing mipmaps.
 3. **Dynamic lights.** Furnaces and assemblers light the ground and the machines next
-   to them. *Not started.*
+   to them. *Done.* `lamps` lists what is at work in and just round the view: a working
+   furnace is a warm lamp that flickers and reaches a little over three tiles, a
+   working assembler a cooler, smaller one. At most eight go to the shaders, the nearest
+   to the middle of the view, as two uniform arrays. The ground shader adds each lamp's
+   colour to the land by distance; the sprite shader lights each pixel by its normal
+   and the direction of the lamp, so a crate beside a furnace is warm on that side and
+   a belt's rails catch it. The additive glow sprites stay: they are the source seen
+   through the air, the lamps are what it does to surfaces. The low setting has no
+   lamps.
 4. **Post-processing.** Bloom on light sources only, tone mapping, colour grading (cold
    shadows, warm lights). *Not started.*
 

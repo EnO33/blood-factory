@@ -65,6 +65,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Dynamic lights: working furnaces and assemblers light the land and the machines beside
+  them.
 - Relief: sprites are lit by normals made from height maps, with a glint on metal. The
   atlases are kept at three sizes and the one that suits the zoom is used.
 - Materials for the rest: worn casings on the miner and the assembler, crates of veined

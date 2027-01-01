@@ -745,3 +745,58 @@ test "height maps: a casing stands over the ground, its well is lower than its l
     // What has no relief is flat everywhere.
     assert height(.Shadow, 0.1, 0.2) == 0.0 && height(.ItemRocket, 0.0, 0.0) == 0.0
 }
+
+test "a working furnace and a working assembler are lamps; nothing idle is" {
+    let w = scene([
+        "Mei Ce Fe Aeg Se",
+        ".. .. Cn .. ..",
+        ".. .. Mnk .. ..",
+    ])?
+    // Nothing is burning yet.
+    assert lamps(w, above(w), 0.0).is_empty()
+    w.run(120)
+    let burning = lamps(w, above(w), 0.0)
+    // The furnace is at (4, 8): a warm lamp in the middle of its tile, reaching three
+    // tiles and more.
+    assert burning.len() >= 1
+    let fire = burning[0]
+    assert fire.x == 4.5 && fire.y == 8.5 && fire.reach > 3.0 && fire.power > 0.5 && fire.power < 1.1
+    assert fire.tint.0 > fire.tint.1 && fire.tint.1 > fire.tint.2
+    // It flickers: its power is not the same a moment later.
+    assert lamps(w, above(w), 0.5)[0].power != fire.power
+    // Later the assembler works too: a cooler, smaller lamp.
+    w.run(200)
+    let both = lamps(w, above(w), 0.0)
+    let cool = 0u32
+    for i in 0..both.len() {
+        if both[i].tint.2 > both[i].tint.0 {
+            cool += 1u32
+            assert both[i].x == 5.5 && both[i].reach < fire.reach && both[i].power < 0.6
+        }
+    }
+    assert cool == 1u32
+}
+
+test "a frame lights with at most eight lamps, the nearest to the middle of the view" {
+    let w = factory.sim.stress_world(600u32)?
+    w.run(600)
+    let camera = Camera { x: 20.0, y: 20.0, zoom: 12.0, width: 400.0, height: 800.0 }.clamped(w.width(), w.height())
+    let lit = lamps(w, camera, 0.0)
+    assert lit.len() == MAX_LAMPS
+    // They come nearest first.
+    for i in 1..lit.len() {
+        let before = std.f32.hypot(lit[i - 1].x - camera.x, lit[i - 1].y - camera.y)
+        let after = std.f32.hypot(lit[i].x - camera.x, lit[i].y - camera.y)
+        assert before <= after
+    }
+    // The low setting has none: its frame is the same size, with the lamps put out.
+    let r = Renderer.new()
+    let warm = web.GpuBuffer.new()
+    r.frame(w, camera, 2.0, 0.0, Overlay {}, mut warm)
+    r.fine = false
+    let fine = web.GpuBuffer.new()
+    r.frame(w, camera, 2.0, 0.0, Overlay {}, mut fine)
+    let plain = web.GpuBuffer.new()
+    r.frame(w, camera, 2.0, 0.0, Overlay {}, mut plain)
+    assert fine.encoded_len() == plain.encoded_len()
+}
