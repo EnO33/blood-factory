@@ -159,3 +159,31 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     b.screenshot("target/game-debug.png")?
     r.phase("game page")
 }
+
+/// The French page at `/fr/`, and the language buttons of the menu.
+pub fn test_french(mut b: Browser, mut r: Report, site: str)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
+    fails { Stuck } {
+    b.goto("${site}/fr/")?
+    b.wait_for(r#"document.querySelector(".goal__title")"#, 20000, "French page mount")?
+    r.check(b.text("document.documentElement.lang")? == "fr", "french: the page declares its language")
+    let title = b.text(text_of(".goal__title"))?
+    r.check(title.contains("Niveau 1"), "french: the objective is in French (${title})")
+    let bar = b.text(r#"[...document.querySelectorAll(".btn__name")].map(e => e.textContent).join(" ")"#)?
+    r.check(bar.contains("Mine") && bar.contains("Tapis") && bar.contains("Four"), "french: the build bar is in French (${bar})")
+    let fits = b.holds(r#"[...document.querySelectorAll(".dock button")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44 && e.scrollWidth <= e.clientWidth + 1; })"#)?
+    r.check(fits, "french: every HUD button fits and no label is cut")
+    b.screenshot("target/game-fr.png")?
+
+    // The menu switches language at once and remembers the choice.
+    b.tap(b.centre(dock_button("\u{2630}"))?)?
+    b.wait_for(r#"document.querySelector(".menu")"#, 5000, "menu opens in French")?
+    b.screenshot("target/game-fr-menu.png")?
+    b.tap(b.centre(menu_button("English"))?)?
+    b.wait_for(r#"document.querySelector(".goal__title").textContent.includes("Level 1")"#, 5000, "the game switches to English")?
+    r.check(b.text(r#"localStorage.getItem("blood-factory.lang")"#)? == "en", "french: the chosen language is remembered")
+    b.goto("${site}/fr/")?
+    b.wait_for(r#"document.querySelector(".goal__title")?.textContent.includes("Level 1")"#, 20000, "the stored choice wins over the page")?
+    r.check(true, "french: a stored choice wins over the page's language")
+    r.phase("French page")
+}

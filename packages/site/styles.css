@@ -162,7 +162,7 @@ html, body {
   pointer-events: none;
 }
 
-.btn--tool { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 13px; }
+.btn--tool { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 13px; white-space: nowrap; }
 .btn--danger { border-color: var(--warn); color: var(--warn); }
 
 .top {

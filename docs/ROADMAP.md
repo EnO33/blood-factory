@@ -79,6 +79,9 @@ discover it.
 - [x] Documentation complete: README, ARCHITECTURE, GAME_DESIGN, CONTRIBUTING, BLOOD_NOTES,
       PERFORMANCE, seven ADRs, CHANGELOG
 
+- [x] French: every text in English and French, a page per language (`/fr/`), language
+      buttons in the menu, the choice remembered — ADR 8
+
 ## Not done
 
 Things a reader might assume were done and were not:

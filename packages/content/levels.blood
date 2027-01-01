@@ -39,25 +39,25 @@ pub const LEVELS: [LevelSpec; 5] = [
 ]
 
 /// Title of level `index` (0-based); free play past the last level.
-pub fn level_title(index: u64) -> str {
+pub fn level_title(index: u64, lang: Lang) -> str {
     match index {
-        0 => "First plates",
-        1 => "Copper",
-        2 => "Parts",
-        3 => "Circuits",
-        4 => "Full production",
-        _ => "Free play",
+        0 => lang.pick("First plates", "Premi\u{00e8}res plaques"),
+        1 => lang.pick("Copper", "Cuivre"),
+        2 => lang.pick("Parts", "Pi\u{00e8}ces"),
+        3 => lang.pick("Circuits", "Circuits"),
+        4 => lang.pick("Full production", "Pleine production"),
+        _ => lang.pick("Free play", "Jeu libre"),
     }
 }
 
 /// One sentence shown with the objective of level `index` (0-based).
-pub fn level_hint(index: u64) -> str {
+pub fn level_hint(index: u64, lang: Lang) -> str {
     match index {
-        0 => "Feed a furnace with iron ore and coal, and send the plates to a storage.",
-        1 => "Copper ore smelts the same way. Keep the iron line running.",
-        2 => "Assemblers turn plates into gears and wire. Tap one to choose its recipe.",
-        3 => "A circuit needs one iron plate and three wires: feed both into one assembler.",
-        4 => "Scale up: split your plate lines to feed several assemblers at once.",
-        _ => "All objectives met. Build whatever you like.",
+        0 => lang.pick("Feed a furnace with iron ore and coal, and send the plates to a storage.", "Alimentez un four en minerai de fer et en charbon, puis envoyez les plaques dans un entrep\u{00f4}t."),
+        1 => lang.pick("Copper ore smelts the same way. Keep the iron line running.", "Le minerai de cuivre se fond de la m\u{00ea}me fa\u{00e7}on. Gardez la ligne de fer en marche."),
+        2 => lang.pick("Assemblers turn plates into gears and wire. Tap one to choose its recipe.", "Les ateliers transforment les plaques en engrenages et en fil. Touchez-en un pour choisir sa recette."),
+        3 => lang.pick("A circuit needs one iron plate and three wires: feed both into one assembler.", "Un circuit demande une plaque de fer et trois fils : amenez les deux au m\u{00ea}me atelier."),
+        4 => lang.pick("Scale up: split your plate lines to feed several assemblers at once.", "Voyez plus grand : divisez vos lignes de plaques pour alimenter plusieurs ateliers."),
+        _ => lang.pick("All objectives met. Build whatever you like.", "Tous les objectifs sont atteints. Construisez ce que vous voulez."),
     }
 }

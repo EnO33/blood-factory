@@ -139,6 +139,13 @@ times a second.
 **The HUD is DOM.** `packages/ui/hud.blood` draws it as blood-web views with its own message
 type (`Press`), which the island lifts into its own with `View.scope`.
 
+## Languages
+
+See [ADR 8](adr/0008-languages.md). `factory.content.Lang` is `En` or `Fr`, and every text
+is written in both where it is used (`lang.pick("Undo", "Annuler")`), so none can be
+missing. The island starts in the language of its page (`/` or `/fr/`), and a choice made
+in the menu is stored and wins from then on. `sim` has no text at all.
+
 ## Rendering
 
 A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter replays.

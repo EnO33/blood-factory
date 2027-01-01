@@ -143,8 +143,11 @@ test "every error has a sentence for the player" {
         .Unreadable { detail: "expected a number" }, .NotASave, .TooNew { version: 9u32 }, .Malformed,
         .Impossible { why: .Deposit },
     ]
-    for i in 0..errors.len() { assert errors[i].message().len() > 10 }
-    assert errors[2].message().contains("9")
+    for i in 0..errors.len() {
+        assert errors[i].message(.En).len() > 10 && errors[i].message(.Fr).len() > 10
+        assert errors[i].message(.En) != errors[i].message(.Fr)
+    }
+    assert errors[2].message(.En).contains("9") && errors[2].message(.Fr).contains("9")
 }
 
 test "arbitrary text never traps the decoder" (seed: u64, mut random: std.Tape) {

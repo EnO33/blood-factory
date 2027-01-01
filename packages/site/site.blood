@@ -36,10 +36,16 @@ priv fn add_proto_page(mut site: web.build.Site, css_url: str, gpu_url: str, was
     }
 }
 
-priv fn add_game_page(mut site: web.build.Site, css_url: str, gpu_url: str, wasm_url: str) {
+/// The game's page in one language. The island reads the language from the page's address
+/// (`factory.app.page_lang`): English at the root, the others in a folder named by their tag.
+priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_url: str, gpu_url: str, wasm_url: str) {
     let head = web.Head {
         title: "Blood Factory",
-        description: "A small factory game for iPhone Safari, written in Blood.",
+        description: lang.pick(
+            "A small factory game for iPhone Safari, written in Blood.",
+            "Un petit jeu d'usine pour Safari sur iPhone, \u{00e9}crit en Blood.",
+        ),
+        lang: lang.code(),
         viewport: GAME_VIEWPORT,
         color_scheme: "dark",
         theme_color: "#0e1014",
@@ -47,7 +53,8 @@ priv fn add_game_page(mut site: web.build.Site, css_url: str, gpu_url: str, wasm
         preload: wasm_url,
         more: [web.Head.Tag.script(gpu_url)],
     }
-    site.add_page("/", head) { v =>
+    let path = if lang == .En { "/" } else { "/${lang.code()}" }
+    site.add_page(path, head) { v =>
         v.mount(factory.app.app(), src: wasm_url, class: "island", client_only: true)
     }
 }
@@ -76,7 +83,9 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
     let gpu_url = site.add_asset("blood-gpu.js", GPU_ADAPTER)?
     let proto_url = site.add_asset("proto.wasm", PROTO_WASM)?
     let game_url = site.add_asset("game.wasm", GAME_WASM)?
-    add_game_page(mut site, css_url, gpu_url, game_url)
+    for i in 0..factory.content.LANGS.len() {
+        add_game_page(mut site, factory.content.LANGS[i], css_url, gpu_url, game_url)
+    }
     add_proto_page(mut site, css_url, gpu_url, proto_url)
 
     let rep = site.build()?

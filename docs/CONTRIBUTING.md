@@ -32,6 +32,8 @@ Rules the code keeps:
 - Everything the player can do to the world is a `Command` with an inverse. Nothing else
   changes a `World` between ticks.
 - Errors are values (`Result`, `fails`). Nothing a player can type, tap or paste may trap.
+- Every text the player reads is written in every language, with `lang.pick(en, fr)`, at
+  the place it is used. Keep building names to ten characters: they label the build bar.
 - Numbers in `PERFORMANCE.md` are measurements, with the machine and the method. No
   estimates, and no claim about a device nobody held.
 
@@ -124,6 +126,16 @@ Example: a crusher that turns ore into more ore.
 3. Saves store the level index. A save that was in free play when the game had fewer
    levels holds the index of the new level and continues with it. No migration is needed.
 4. `docs/GAME_DESIGN.md`: the level table.
+
+## Add a language
+
+1. `packages/content/lang.blood`: add the variant to `Lang`, to `LANGS`, and to `code`
+   and `own_name`. Give `pick` one more parameter and one more arm.
+2. `blood check --all-errors` now lists every text in the game. Translate each.
+3. The site builder makes one page per entry of `LANGS`, and the menu one button; nothing
+   to do there.
+4. `packages/browser/game_suite.blood` (`test_french`) shows how to check a language in
+   the browser: labels must fit their buttons.
 
 ## Add a save format version
 

@@ -34,15 +34,34 @@ pub enum Press {
     Help
     /// Go to the next tutorial card, or close the tutorial after the last.
     TutorialNext
+    /// Speak this language from now on.
+    Language(factory.content.Lang)
 }
 
-/// The tutorial: four short cards shown to a new player, and again from the menu.
-pub const TUTORIAL: [str; 4] = [
-    "The dotted tiles are ore deposits: blue-grey iron, orange copper, black coal. Your goal is at the top of the screen.",
-    "Pick Miner and tap a deposit. Pick Conveyor and drag to trace a line from the miner. Turn sets the way new buildings face.",
-    "A furnace needs ore and coal. Bring each to a different side of it, and send the plates from its front to a Storage.",
-    "Two fingers move the map, a pinch zooms. Undo takes back your last edit. The game saves itself; the menu keeps a copy as text.",
-]
+/// Number of tutorial cards.
+pub const TUTORIAL_CARDS: u64 = 4
+
+/// The tutorial: short cards shown to a new player, and again from the menu.
+pub fn tutorial_card(step: u64, lang: factory.content.Lang) -> str {
+    match step {
+        0 => lang.pick(
+            "The dotted tiles are ore deposits: blue-grey iron, orange copper, black coal. Your goal is at the top of the screen.",
+            "Les cases \u{00e0} points sont des gisements : fer gris-bleu, cuivre orange, charbon noir. Votre objectif est en haut de l'\u{00e9}cran.",
+        ),
+        1 => lang.pick(
+            "Pick Miner and tap a deposit. Pick Conveyor and drag to trace a line from the miner. Turn sets the way new buildings face.",
+            "Choisissez Mine et touchez un gisement. Choisissez Tapis et glissez pour tracer une ligne depuis la mine. Sens r\u{00e8}gle l'orientation des nouveaux b\u{00e2}timents.",
+        ),
+        2 => lang.pick(
+            "A furnace needs ore and coal. Bring each to a different side of it, and send the plates from its front to a Storage.",
+            "Un four a besoin de minerai et de charbon. Amenez chacun par un c\u{00f4}t\u{00e9} diff\u{00e9}rent, et envoyez les plaques qui sortent devant vers un Entrep\u{00f4}t.",
+        ),
+        _ => lang.pick(
+            "Two fingers move the map, a pinch zooms. Undo takes back your last edit. The game saves itself; the menu keeps a copy as text.",
+            "Deux doigts d\u{00e9}placent la carte, un pincement zoome. Annuler d\u{00e9}fait votre derni\u{00e8}re action. Le jeu se sauvegarde tout seul ; le menu en garde une copie en texte.",
+        ),
+    }
+}
 
 /// What the debug overlay shows.
 @derive(Copy, Eq, Show)
@@ -99,8 +118,10 @@ pub struct Hud {
     pub menu: Menu
     /// The debug overlay's numbers, when it is on.
     pub debug: Option<Debug>
-    /// The tutorial card on screen, if any: an index into `TUTORIAL`.
+    /// The tutorial card on screen, if any.
     pub tutorial: Option<u64>
+    /// The language every text is written in.
+    pub lang: factory.content.Lang
 }
 
 /// The part of the HUD that is neither the world nor the editor: the state of the session.
@@ -112,6 +133,7 @@ pub struct Session {
     pub menu: Menu
     pub debug: Option<Debug>
     pub tutorial: Option<u64>
+    pub lang: factory.content.Lang
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -141,6 +163,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         menu: session.menu.clone(),
         debug: session.debug,
         tutorial: session.tutorial,
+        lang: session.lang,
     }
 }
 
@@ -155,16 +178,16 @@ pub fn dir_arrow(d: factory.sim.Dir) -> str {
 }
 
 /// One sentence telling the player why an edit was refused.
-pub fn rejection_text(r: factory.sim.Rejected) -> str {
+pub fn rejection_text(r: factory.sim.Rejected, lang: factory.content.Lang) -> str {
     match r {
-        .OffMap => "That is off the map.",
-        .Occupied => "There is already a building here.",
-        .Vacant => "Nothing to change here.",
-        .NeedsDeposit => "A miner must stand on an ore deposit.",
-        .CannotAfford => "Not enough in stock to build this.",
-        .NotAnAssembler => "Only assemblers have a recipe.",
-        .NotAnAssemblerRecipe => "An assembler cannot make that.",
-        .NoChange => "Already set that way.",
+        .OffMap => lang.pick("That is off the map.", "C'est en dehors de la carte."),
+        .Occupied => lang.pick("There is already a building here.", "Il y a d\u{00e9}j\u{00e0} un b\u{00e2}timent ici."),
+        .Vacant => lang.pick("Nothing to change here.", "Rien \u{00e0} modifier ici."),
+        .NeedsDeposit => lang.pick("A miner must stand on an ore deposit.", "Une mine doit \u{00ea}tre pos\u{00e9}e sur un gisement."),
+        .CannotAfford => lang.pick("Not enough in stock to build this.", "Pas assez de stock pour construire \u{00e7}a."),
+        .NotAnAssembler => lang.pick("Only assemblers have a recipe.", "Seuls les ateliers ont une recette."),
+        .NotAnAssemblerRecipe => lang.pick("An assembler cannot make that.", "Un atelier ne peut pas fabriquer \u{00e7}a."),
+        .NoChange => lang.pick("Already set that way.", "C'est d\u{00e9}j\u{00e0} r\u{00e9}gl\u{00e9} ainsi."),
     }
 }
 
@@ -183,17 +206,17 @@ priv fn cost_text(kind: factory.content.Kind) -> str {
 priv fn draw_goal(h: Hud, mut v: web.View<Press>) {
     v.cls("div", "goal") { v =>
         let title = if h.level < factory.content.LEVEL_COUNT {
-            "Level ${h.level + 1} \u{00b7} ${factory.content.level_title(h.level)}"
+            "${h.lang.pick("Level", "Niveau")} ${h.level + 1} \u{00b7} ${factory.content.level_title(h.level, h.lang)}"
         } else {
-            factory.content.level_title(h.level)
+            factory.content.level_title(h.level, h.lang)
         }
         v.cls_text("div", "goal__title", title)
-        v.cls_text("div", "goal__hint", factory.content.level_hint(h.level))
+        v.cls_text("div", "goal__hint", factory.content.level_hint(h.level, h.lang))
         for i in 0..h.goals.len() {
             let g = h.goals[i]
             let class = on_class("goal__row", g.have >= g.need)
             v.cls("div", class) { v =>
-                v.cls_text("span", "goal__item", g.item.name())
+                v.cls_text("span", "goal__item", g.item.name(h.lang))
                 v.cls_text("span", "goal__count", "${g.have}/${g.need}")
             }
         }
@@ -208,7 +231,7 @@ priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
             if h.stock[i] == 0u32 && h.rates[i] == 0u32 && item != .IronPlate { continue }
             let key = "stock-${i}"
             v.el("span", key: key, class: "chip") { v =>
-                v.cls_text("span", "chip__name", item.name())
+                v.cls_text("span", "chip__name", item.name(h.lang))
                 v.cls_text("span", "chip__count", "${h.stock[i]}")
                 if h.rates[i] > 0u32 { v.cls_text("span", "chip__rate", "+${h.rates[i]}/min") }
             }
@@ -217,40 +240,57 @@ priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
 }
 
 /// The panel of the selected building: what it is, and what can be done to it.
-priv fn draw_selection(c: factory.sim.Cell, mut v: web.View<Press>) {
+priv fn draw_selection(c: factory.sim.Cell, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls("div", "panel") { v =>
-        v.cls_text("div", "panel__title", "${c.kind.name()} ${dir_arrow(c.dir)}")
-        v.cls_text("div", "panel__text", c.kind.summary())
+        v.cls_text("div", "panel__title", "${c.kind.name(lang)} ${dir_arrow(c.dir)}")
+        v.cls_text("div", "panel__text", c.kind.summary(lang))
         v.cls("div", "dock__row") { v =>
             if c.kind == .Assembler {
                 for i in 0..factory.content.RECIPE_COUNT {
                     let spec = factory.content.RECIPES[i]
                     if spec.machine != .Assembler { continue }
                     let key = "recipe-${i}"
-                    v.button(key, spec.recipe.name(), .Recipe(spec.recipe), class: on_class("btn", c.recipe == .Some(spec.recipe)))
+                    v.button(key, spec.recipe.name(lang), .Recipe(spec.recipe), class: on_class("btn", c.recipe == .Some(spec.recipe)))
                 }
             }
-            v.button("remove", "Remove", .Remove, class: "btn btn--danger")
+            v.button("remove", lang.pick("Remove", "Retirer"), .Remove, class: "btn btn--danger")
         }
     }
 }
 
 /// The menu: the save as text to copy, a box to paste one into, and new game.
-priv fn draw_menu(m: Menu, mut v: web.View<Press>) {
+priv fn draw_menu(m: Menu, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls("div", "menu") { v =>
-        v.cls_text("div", "menu__title", "Save")
-        v.cls_text("div", "menu__text", "The game saves itself. This is the same save as text: copy it to keep it or move it to another device.")
-        v.field("export", "Save text", m.export, kind: .Area, class: "menu__box", readonly: true) { move text => .ImportText(text) }
-        v.button("copy", "Copy the save", .CopySave, class: "btn")
-        v.cls_text("div", "menu__title", "Load")
-        v.field("import", "Paste a save here", m.import, kind: .Area, class: "menu__box menu__box--input", placeholder: "Paste a save here") { move text => .ImportText(text) }
-        v.button("import-go", "Load this save", .Import, class: "btn", disabled: m.import.is_empty())
-        v.cls_text("div", "menu__title", "New game")
-        v.button("new", if m.armed { "Tap again to erase this factory" } else { "Start a new game" }, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })
-        v.cls_text("div", "menu__title", "More")
-        v.button("help", "How to play", .Help, class: "btn")
-        v.button("debug", "Debug overlay", .Debug, class: "btn")
-        v.button("close", "Back to the game", .Menu, class: "btn is-on")
+        v.cls("div", "dock__row") { v =>
+            for i in 0..factory.content.LANGS.len() {
+                let other = factory.content.LANGS[i]
+                let key = "lang-${other.code()}"
+                v.button(key, other.own_name(), .Language(other), class: on_class("btn btn--tool", other == lang))
+            }
+        }
+        v.cls_text("div", "menu__title", lang.pick("Save", "Sauvegarde"))
+        v.cls_text("div", "menu__text", lang.pick(
+            "The game saves itself. This is the same save as text: copy it to keep it or move it to another device.",
+            "Le jeu se sauvegarde tout seul. Voici la m\u{00ea}me sauvegarde en texte : copiez-la pour la garder ou la passer sur un autre appareil.",
+        ))
+        let export_label = lang.pick("Save text", "Texte de la sauvegarde")
+        v.field("export", export_label, m.export, kind: .Area, class: "menu__box", readonly: true) { move text => .ImportText(text) }
+        v.button("copy", lang.pick("Copy the save", "Copier la sauvegarde"), .CopySave, class: "btn")
+        v.cls_text("div", "menu__title", lang.pick("Load", "Charger"))
+        let paste_here = lang.pick("Paste a save here", "Collez une sauvegarde ici")
+        v.field("import", paste_here, m.import, kind: .Area, class: "menu__box menu__box--input", placeholder: paste_here) { move text => .ImportText(text) }
+        v.button("import-go", lang.pick("Load this save", "Charger cette sauvegarde"), .Import, class: "btn", disabled: m.import.is_empty())
+        v.cls_text("div", "menu__title", lang.pick("New game", "Nouvelle partie"))
+        let restart = if m.armed {
+            lang.pick("Tap again to erase this factory", "Touchez encore pour effacer cette usine")
+        } else {
+            lang.pick("Start a new game", "Commencer une nouvelle partie")
+        }
+        v.button("new", restart, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })
+        v.cls_text("div", "menu__title", lang.pick("More", "Plus"))
+        v.button("help", lang.pick("How to play", "Comment jouer"), .Help, class: "btn")
+        v.button("debug", lang.pick("Debug overlay", "Affichage technique"), .Debug, class: "btn")
+        v.button("close", lang.pick("Back to the game", "Retour au jeu"), .Menu, class: "btn is-on")
     }
 }
 
@@ -261,30 +301,31 @@ pub fn millis_text(us: u32) -> str {
 }
 
 /// The debug overlay: frame rate, time per frame and per tick, and object counts.
-priv fn draw_debug(d: Debug, mut v: web.View<Press>) {
+priv fn draw_debug(d: Debug, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls("div", "debug") { v =>
         v.cls_text("div", "debug__line", "${d.fps} FPS")
         v.cls_text("div", "debug__line", match d.frame_us {
-            .Some(us) => "frame ${millis_text(us)} ms",
-            .None => "frame: measuring",
+            .Some(us) => "${lang.pick("frame", "image")} ${millis_text(us)} ms",
+            .None => lang.pick("frame: measuring", "image : mesure en cours"),
         })
         v.cls_text("div", "debug__line", match d.tick_us {
             .Some(us) => "tick ~${millis_text(us)} ms",
-            .None => "tick: no estimate",
+            .None => lang.pick("tick: no estimate", "tick : pas d'estimation"),
         })
-        v.cls_text("div", "debug__line", "${d.buildings} buildings")
+        v.cls_text("div", "debug__line", "${d.buildings} ${lang.pick("buildings", "b\u{00e2}timents")}")
         v.cls_text("div", "debug__line", "${d.sprites} sprites")
-        v.cls_text("div", "debug__line", "tick ${d.tick}, map ${d.map_width}x${d.map_height}")
+        v.cls_text("div", "debug__line", "tick ${d.tick}, ${lang.pick("map", "carte")} ${d.map_width}x${d.map_height}")
     }
 }
 
 /// One tutorial card with its button.
-priv fn draw_tutorial(step: u64, mut v: web.View<Press>) {
-    if step >= TUTORIAL.len() { return }
+priv fn draw_tutorial(step: u64, lang: factory.content.Lang, mut v: web.View<Press>) {
+    if step >= TUTORIAL_CARDS { return }
     v.cls("div", "tutorial") { v =>
-        v.cls_text("div", "tutorial__count", "${step + 1} / ${TUTORIAL.len()}")
-        v.cls_text("div", "tutorial__text", TUTORIAL[step])
-        v.button("tutorial-next", if step + 1 < TUTORIAL.len() { "Next" } else { "Start building" }, .TutorialNext, class: "btn is-on")
+        v.cls_text("div", "tutorial__count", "${step + 1} / ${TUTORIAL_CARDS}")
+        v.cls_text("div", "tutorial__text", tutorial_card(step, lang))
+        let next = if step + 1 < TUTORIAL_CARDS { lang.pick("Next", "Suivant") } else { lang.pick("Start building", "Construire") }
+        v.button("tutorial-next", next, .TutorialNext, class: "btn is-on")
     }
 }
 
@@ -294,29 +335,32 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
     v.cls("div", "top") { v =>
         draw_goal(h, mut v)
         draw_stock(h, mut v)
-        if h.debug is .Some(d) { draw_debug(d, mut v) }
+        if h.debug is .Some(d) { draw_debug(d, h.lang, mut v) }
     }
-    if h.menu.open { draw_menu(h.menu, mut v) }
-    if h.tutorial is .Some(step) { draw_tutorial(step, mut v) }
+    if h.menu.open { draw_menu(h.menu, h.lang, mut v) }
+    if h.tutorial is .Some(step) { draw_tutorial(step, h.lang, mut v) }
     if !h.notice.is_empty() {
         v.cls_text("div", "notice", h.notice)
     }
     v.cls("div", "dock") { v =>
-        if h.selected is .Some(c) { draw_selection(c, mut v) }
+        if h.selected is .Some(c) { draw_selection(c, h.lang, mut v) }
         v.cls("div", "dock__row") { v =>
-            v.button("inspect", "Select", .Pick(.Inspect), class: on_class("btn btn--tool", h.tool == .Inspect))
-            v.button("erase", "Erase", .Pick(.Erase), class: on_class("btn btn--tool", h.tool == .Erase))
-            v.button("rotate", "Turn ${dir_arrow(h.dir)}", .Rotate, class: "btn btn--tool", label: "Turn")
-            v.button("undo", "Undo", .Undo, class: "btn btn--tool", disabled: !h.can_undo)
-            v.button("pause", if h.paused { "Play" } else { "Pause" }, .Pause, class: on_class("btn btn--tool", h.paused))
-            v.button("speed", "x${h.speed}", .Speed, class: "btn btn--tool", label: "Speed")
+            let lang = h.lang
+            v.button("inspect", lang.pick("Select", "Choisir"), .Pick(.Inspect), class: on_class("btn btn--tool", h.tool == .Inspect))
+            v.button("erase", lang.pick("Erase", "Effacer"), .Pick(.Erase), class: on_class("btn btn--tool", h.tool == .Erase))
+            let turn = lang.pick("Turn", "Sens")
+            v.button("rotate", "${turn} ${dir_arrow(h.dir)}", .Rotate, class: "btn btn--tool", label: turn)
+            v.button("undo", lang.pick("Undo", "Annuler"), .Undo, class: "btn btn--tool", disabled: !h.can_undo)
+            let pause = if h.paused { lang.pick("Play", "Jouer") } else { lang.pick("Pause", "Pause") }
+            v.button("pause", pause, .Pause, class: on_class("btn btn--tool", h.paused))
+            v.button("speed", "x${h.speed}", .Speed, class: "btn btn--tool", label: lang.pick("Speed", "Vitesse"))
             v.button("menu", "\u{2630}", .Menu, class: on_class("btn btn--icon", h.menu.open), label: "Menu")
         }
         v.cls("div", "dock__row") { v =>
             for i in 0..factory.content.KIND_COUNT {
                 let kind = factory.content.KINDS[i]
                 let key = "build-${i}"
-                let name = kind.name()
+                let name = kind.name(h.lang)
                 let class = on_class("btn btn--build", h.tool == .Build(kind))
                 v.el("button", key: key, class: class, label: name) { v =>
                     v.attr("type", "button")

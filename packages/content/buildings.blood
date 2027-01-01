@@ -38,28 +38,28 @@ pub fn Kind.from_index(index: u64) -> Option<Kind> {
 }
 
 /// Display name.
-pub fn Kind.name(k: Kind) -> str {
+pub fn Kind.name(k: Kind, lang: Lang) -> str {
     match k {
-        .Miner => "Miner",
-        .Conveyor => "Conveyor",
-        .Splitter => "Splitter",
-        .Merger => "Merger",
-        .Furnace => "Furnace",
-        .Assembler => "Assembler",
-        .Storage => "Storage",
+        .Miner => lang.pick("Miner", "Mine"),
+        .Conveyor => lang.pick("Conveyor", "Tapis"),
+        .Splitter => lang.pick("Splitter", "Diviseur"),
+        .Merger => lang.pick("Merger", "Fusion"),
+        .Furnace => lang.pick("Furnace", "Four"),
+        .Assembler => lang.pick("Assembler", "Atelier"),
+        .Storage => lang.pick("Storage", "Entrep\u{00f4}t"),
     }
 }
 
 /// One line for the build bar and the tutorial.
-pub fn Kind.summary(k: Kind) -> str {
+pub fn Kind.summary(k: Kind, lang: Lang) -> str {
     match k {
-        .Miner => "Extracts ore from the deposit it stands on.",
-        .Conveyor => "Carries items forward. Takes from one side only.",
-        .Splitter => "Shares its input between the front, left and right.",
-        .Merger => "Joins the back, left and right inputs into one output.",
-        .Furnace => "Smelts ore into plates, burning coal.",
-        .Assembler => "Crafts wire, gears or circuits from plates.",
-        .Storage => "Delivers everything it receives to your stock.",
+        .Miner => lang.pick("Extracts ore from the deposit it stands on.", "Extrait le minerai du gisement sur lequel elle est pos\u{00e9}e."),
+        .Conveyor => lang.pick("Carries items forward. Takes from one side only.", "Transporte les objets vers l'avant. N'accepte qu'un seul c\u{00f4}t\u{00e9}."),
+        .Splitter => lang.pick("Shares its input between the front, left and right.", "Partage ce qu'il re\u{00e7}oit entre l'avant, la gauche et la droite."),
+        .Merger => lang.pick("Joins the back, left and right inputs into one output.", "R\u{00e9}unit l'arri\u{00e8}re, la gauche et la droite en une seule sortie."),
+        .Furnace => lang.pick("Smelts ore into plates, burning coal.", "Fond le minerai en plaques en br\u{00fb}lant du charbon."),
+        .Assembler => lang.pick("Crafts wire, gears or circuits from plates.", "Fabrique du fil, des engrenages ou des circuits \u{00e0} partir de plaques."),
+        .Storage => lang.pick("Delivers everything it receives to your stock.", "Ajoute tout ce qu'il re\u{00e7}oit \u{00e0} votre stock."),
     }
 }
 

@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The game speaks French as well as English: `/fr/` opens in French, and the menu switches
+  language at any time and remembers the choice.
 - The browser test reports which files the game page downloads and their size.
 - Documentation completed: `docs/CONTRIBUTING.md`, ADR 6 (browser floor) and ADR 7 (WebGL
   world, DOM interface), the game's site weight and today's verification timings in
