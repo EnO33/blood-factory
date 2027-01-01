@@ -74,9 +74,22 @@ substitute their own:
 | --- | --- | --- | --- |
 | `Clock` | `Clock.Frame(now)`: the time of the frame being handled | the same, with a chosen time | autosave cadence, the FPS meter |
 | `Random` | `Random.Fixed(seed)` with the host's seed | `Random.Fixed(n)` | the seed of a new game |
+| `Storage` | `Storage.Outbox()`: collects writes, which the island turns into `localStorage` commands | the same; tests read the log through `StorageLog` | the automatic save |
 
 `on` itself is stored by blood-web as a plain function value, which cannot declare `needs`;
 it therefore `provide`s the layers around the code that uses them.
+
+**Saving.** `Saving` decides when the game is written (`packages/app/saving.blood`):
+
+- nothing is written until the stored save has been read, so a fresh game can never
+  overwrite the player's factory while it is loading;
+- a player edit is written with the next frame, production every 5 seconds of real time,
+  and everything at once when the page is hidden (a hidden tab may be discarded);
+- a stored save that cannot be read is copied to a second key before the new game can
+  overwrite it, and the player is told why it was refused.
+
+Reading is asynchronous: the island asks for the key on mount and the text arrives later as
+a message.
 
 **Pacing.** `Pace` turns frame time into whole ticks (20 per second times the speed), keeps
 the remainder, and caps a frame at 8 ticks: a tab that slept drops its backlog instead of

@@ -9,8 +9,8 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 
 - **Play:** https://eno33.github.io/blood-factory/
 - **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today the five levels can be played
-  by touch; saving and the tutorial are not there yet, so a reload starts a new game. The
-  go/no-go rendering prototype stays at `/proto/`.
+  by touch and the game saves itself; export, import and the tutorial are not there yet.
+  The go/no-go rendering prototype stays at `/proto/`.
 
 ## How to play
 

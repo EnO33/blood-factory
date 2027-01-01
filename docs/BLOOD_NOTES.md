@@ -122,6 +122,26 @@ v.el("button", key: "build-${i}") { v => .. }
 Binding it first works: `let key = "build-${i}"` then `key: key`. The diagnostic names a
 local the source does not contain (`__fmt0`), which takes a moment to decode.
 
+### A helper cannot provide services to the closure it is given
+
+The natural way to avoid repeating a `provide` block is a helper that takes the body:
+
+```blood
+priv fn with_effects(now: f64, mut cmds: web.Cmds<Msg>, body: () -> ()) {
+    let writes = provide { Clock.Frame(now), Storage.Outbox() } { body(); StorageLog.drain() }
+    ..
+}
+
+with_effects(e.now_ms, mut cmds) { s.saving.autosave(s.world) }
+// service_wiring: this call needs `Storage`, which the enclosing definition does not hold
+```
+
+A closure literal is checked against the services of the function it is written in, not
+those of the function that calls it (the effects guide says so: "inline callback literals
+inherit the caller's ambient `needs`"). So the `provide` block has to be written out at each
+of the three places the island needs it. Consistent, but it rules out the
+"run this under these layers" helper.
+
 ### `??` does not take a `Result`
 
 `a ?? b` works on an `Option` and on a call that `fails`, but not on a `Result<T, E>` value:

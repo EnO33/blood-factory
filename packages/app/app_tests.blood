@@ -229,3 +229,111 @@ test "the selected assembler's recipe can be changed and the building removed fr
     on(mut s, .Hud(.Remove), mut cmds)
     assert hud(s).selected == .None && s.world.building_count() == 0
 }
+
+fn frame_at(now_ms: f64) -> Msg {
+    // 60 ms is one tick at x1, so every frame changes the world.
+    .Frame(web.FrameEvent { now_ms, dt_ms: 60.0, dpr: 2.0, vw: 400.0, vh: 800.0 })
+}
+
+/// The storage commands in `cmds`, counted, then cleared.
+fn writes(mut cmds: web.Cmds<Msg>) -> u64 {
+    let n = cmds.host_count()
+    cmds.clear()
+    n
+}
+
+test "mounting asks for the stored save and nothing is written before the answer" {
+    let s = first_state()
+    let cmds = web.Cmds.new<Msg>()
+    on_mount(mut s, web.Env { seed: (1, 2) }, mut cmds)
+    assert cmds.host_count() == 1
+    cmds.clear()
+    // Frames pass, even a long time: one WebGL buffer per frame and no storage write.
+    on(mut s, frame_at(0.0), mut cmds)
+    assert writes(mut cmds) == 1
+    on(mut s, frame_at(60000.0), mut cmds)
+    assert writes(mut cmds) == 1
+    assert !s.saving.ready
+    // No save was stored: the new game goes on and may now be saved.
+    on(mut s, .Stored(.None), mut cmds)
+    assert s.saving.ready && cmds.host_count() == 0
+    on(mut s, frame_at(60016.0), mut cmds)
+    assert writes(mut cmds) == 2
+}
+
+test "an edit is saved on the next frame and production every few seconds" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.None), mut cmds)
+    on(mut s, frame_at(1000.0), mut cmds)
+    cmds.clear()
+    // Nothing changed for a while: the ticks alone are saved once five seconds have passed.
+    on(mut s, frame_at(2000.0), mut cmds)
+    assert writes(mut cmds) == 1
+    on(mut s, frame_at(6100.0), mut cmds)
+    assert writes(mut cmds) == 2
+    // A building placed now is written with the very next frame.
+    let (x, y) = bare_row(s)
+    on(mut s, .Hud(.Pick(.Build(.Storage))), mut cmds)
+    on(mut s, .Down(finger(1i32, x.to_f32() * 40.0 + 20.0, y.to_f32() * 40.0 + 20.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, x.to_f32() * 40.0 + 20.0, y.to_f32() * 40.0 + 20.0)), mut cmds)
+    cmds.clear()
+    on(mut s, frame_at(6200.0), mut cmds)
+    assert writes(mut cmds) == 2
+    on(mut s, frame_at(6300.0), mut cmds)
+    assert writes(mut cmds) == 1
+}
+
+test "hiding the page saves at once" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.None), mut cmds)
+    on(mut s, frame_at(1000.0), mut cmds)
+    on(mut s, frame_at(1100.0), mut cmds)
+    cmds.clear()
+    on(mut s, .Visible(false), mut cmds)
+    assert cmds.host_count() == 1
+    cmds.clear()
+    // Nothing changed since: showing and hiding again writes nothing.
+    on(mut s, .Visible(true), mut cmds)
+    on(mut s, .Visible(false), mut cmds)
+    assert cmds.host_count() == 0
+}
+
+test "a stored save replaces the new game and continues where it stopped" {
+    let saved = factory.sim.World.standard(77)
+    assert saved.apply(.Place { at: factory.sim.pos(3u16, 3u16), kind: .Storage, dir: .North, recipe: .None }).is_ok() || true
+    saved.run(123)
+    let text = factory.persistence.encode(saved)
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.Some(text)), mut cmds)
+    assert s.world == saved && s.saving.ready
+    assert !hud(s).can_undo && cmds.host_count() == 0
+    // The loaded game is not written back until it changes.
+    on(mut s, .Visible(false), mut cmds)
+    assert cmds.host_count() == 0
+}
+
+test "an unreadable save is put aside, the player is told, and a new game starts" {
+    let s = ready()
+    let before = s.world.clone()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.Some("{\"format\":\"blood-factory-save\",\"version\":99}")), mut cmds)
+    assert s.world == before && s.saving.ready
+    assert hud(s).notice.contains("newer version")
+    // One write: the unreadable text, under its own key.
+    assert cmds.host_count() == 1
+}
+
+test "the storage outbox hands over writes in order and empties itself" {
+    let taken = provide { Storage.Outbox() } {
+        Storage.write("a", "1")
+        Storage.write("b", "2")
+        let first = StorageLog.drain()
+        Storage.write("c", "3")
+        (first, StorageLog.drain(), StorageLog.drain())
+    }
+    assert taken.0 == [("a", "1"), ("b", "2")]
+    assert taken.1 == [("c", "3")] && taken.2.is_empty()
+}

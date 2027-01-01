@@ -76,5 +76,15 @@ export async function testGame({ browser, url, check, phase }: Suite) {
   await browser.waitFor(`[...document.querySelectorAll(".dock button")].some(e => e.textContent === "x2")`, 5000, "speed x2");
   check(true, "game: pause and speed buttons respond");
   await browser.screenshot("target/game-hud.png");
+
+  // Saving: an edit is written to localStorage at once, and a reload continues the game.
+  await browser.tap(conveyor.x, conveyor.y);
+  await browser.drag({ x: 60, y: 400 }, { x: 60, y: 480 }, 8);
+  await browser.waitFor(`(localStorage.getItem("blood-factory.save") ?? "").includes('"cells":[[')`, 5000, "the edit is saved");
+  const spent = 100 - (await plates());
+  check(spent > 0, `game: the edit was saved to localStorage (${spent} conveyors)`);
+  await browser.goto(url("/"));
+  await browser.waitFor(`!!document.querySelector(".chip__count") && parseInt(document.querySelector(".chip__count").textContent, 10) === ${100 - spent}`, 20000, "the saved game is restored after a reload");
+  check(true, "game: a reload continues the saved game");
   phase("game page");
 }
