@@ -1,8 +1,9 @@
-/// Repository tooling: `tools build`, `tools verify` and `tools bench`.
+/// Repository tooling: `tools build`, `tools verify`, `tools browser` and `tools bench`.
 ///
 /// Run from the repository root:
 ///   blood run factory.tools.main -- build --base /blood-factory
 ///   blood run factory.tools.main -- verify --base /blood-factory
+///   blood run factory.tools.main -- browser --base /blood-factory
 ///   blood run factory.tools.main -- bench
 namespace factory.tools
 
@@ -15,7 +16,7 @@ priv const GPU_ADAPTER_SHA256: str = "5e7b269369fcbdc30424961f2622d3a1d42ec6fd5b
 @derive(cli.Command)
 @cli.Command(name: "tools")
 pub struct Args {
-    @cli.Command(positional: true, help: "build: islands and site; verify: check, lint, test, tick budget, build, browser test; bench: native and WASM tick benchmarks")
+    @cli.Command(positional: true, help: "build: islands and site; verify: check, lint, test, tick budget, build, browser test; browser: build and browser test; bench: native and WASM tick benchmarks")
     task: str,
     @cli.Command(help: "Output directory", default: "dist")
     out: str,
@@ -30,6 +31,16 @@ pub struct Step {
     /// When not empty, the step fails unless its output contains this text. `blood lint`
     /// exits 0 on advice-only findings, so its success is read from what it prints.
     pub must_print: str = ""
+    /// When not empty, a command started before the step and stopped after it. It prints
+    /// `PORT <n>` once it listens, and `{port}` in `argv` stands for that number.
+    pub server: Vec<str> = []
+}
+
+/// The port in what a server has printed so far, once its `PORT <n>` line is complete.
+pub fn port_in(printed: str) -> Option<str> {
+    let parts = printed.split("PORT ")
+    if parts.len() < 2 || !parts[1].contains("\n") { return .None }
+    .Some(parts[1].split("\n")[0].trim().clone())
 }
 
 /// Seeds tried per property test in `verify`. Eight, the default, let an overlap between
@@ -99,8 +110,22 @@ pub fn verify_steps(blood: str, out: str, base: str) -> Vec<Step> {
     ]
     for step in move bench_steps(blood, true) { steps.push(move step) }
     for step in move build_steps(blood, out, base) { steps.push(move step) }
-    steps.push(Step { name: "browser test", argv: ["bun", "tools/browser-test.ts", out.clone(), base.clone()] })
+    for step in move browser_steps(blood, out, base) { steps.push(move step) }
     steps
+}
+
+/// The headless browser test of a built site: the test program serves `out` at `base` on a
+/// free port and runs its suites against that address.
+pub fn browser_steps(blood: str, out: str, base: str) -> Vec<Step> {
+    let program = "./target/browser-test"
+    [
+        Step { name: "build browser test", argv: [blood.clone(), "build", "factory.browser.main", "-o", program.clone()] },
+        Step {
+            name: "browser test",
+            argv: [program.clone(), "test", "http://127.0.0.1:{port}${base}"],
+            server: [program.clone(), "serve", out.clone(), base.clone()],
+        },
+    ]
 }
 
 /// A step that ran: its name and wall time.
@@ -136,10 +161,44 @@ priv struct StepFailed {
     name: str
 }
 
+/// Starts a step's server and waits for its port.
+priv fn start_server(step: Step) -> (std.sys.IoChild, str) needs { std.sys.Process, std.sys.Stdio } fails { StepFailed } {
+    std.sys.Stdio.eprintln("$ ${std.text.join(step.server, " ")} &")
+    let cmd = std.sys.command(step.server[0])
+    for i in 1..step.server.len() { std.sys.arg(mut cmd, step.server[i]) }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
+        std.sys.IoError { .. } => fail StepFailed { name: step.name.clone() }
+    }
+    let printed = std.bytes.Bytes.new()
+    // 100 reads of at most 100 ms.
+    for _ in 0..100u32 {
+        // A read that times out has nothing new: look again.
+        let _ = child.read_stdout_within(mut printed, 100000000) catch { std.sys.IoError { .. } => 0 }
+        if port_in(std.text.from_utf8_lossy(printed.view_of())) is .Some(port) { return (child, port) }
+    }
+    child.abort()
+    std.sys.Stdio.eprintln("tools: the server of '${step.name}' did not print its port")
+    fail StepFailed { name: step.name.clone() }
+}
+
 priv fn run_step(step: Step) -> Timing needs { std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { StepFailed } {
-    std.sys.Stdio.eprintln("$$ ${std.text.join(step.argv, " ")}")
-    let cmd = std.sys.command(step.argv[0])
-    for i in 1..step.argv.len() { std.sys.arg(mut cmd, step.argv[i]) }
+    if step.server.is_empty() { return run_command(step, "")? }
+    let (server, port) = start_server(step)?
+    let outcome: Result<Timing, StepFailed> = try { .Ok(run_command(step, port)?) } catch { failed => .Err(failed) }
+    server.abort()
+    match outcome {
+        .Ok(timing) => timing,
+        .Err(failed) => fail failed,
+    }
+}
+
+/// Runs a step's command, with `{port}` in its arguments standing for `port`.
+priv fn run_command(step: Step, port: str) -> Timing needs { std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { StepFailed } {
+    let argv: Vec<str> = []
+    for i in 0..step.argv.len() { argv.push(step.argv[i].replace("{port}", port)) }
+    std.sys.Stdio.eprintln("$ ${std.text.join(argv, " ")}")
+    let cmd = std.sys.command(argv[0])
+    for i in 1..argv.len() { std.sys.arg(mut cmd, argv[i]) }
     let checked = !step.must_print.is_empty()
     if checked {
         cmd.stderr = .MergeStdout
@@ -191,9 +250,14 @@ priv fn run(args: Args) -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio
     let steps = match args.task {
         "build" => build_steps(blood, args.out, args.base),
         "verify" => verify_steps(blood, args.out, args.base),
+        "browser" => {
+            let steps = build_steps(blood, args.out, args.base)
+            for step in move browser_steps(blood, args.out, args.base) { steps.push(move step) }
+            steps
+        }
         "bench" => bench_steps(blood, false),
         _ => {
-            std.sys.Stdio.eprintln("tools: unknown task '${args.task}' (expected build, verify or bench)")
+            std.sys.Stdio.eprintln("tools: unknown task '${args.task}' (expected build, verify, browser or bench)")
             return 2
         }
     }

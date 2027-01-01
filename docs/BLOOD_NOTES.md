@@ -184,16 +184,57 @@ Repository tooling is written in Blood where that is reasonable (ADR 3).
 | --- | --- | --- |
 | Site assembly (`packages/site`) | Blood | `web.build.Site` |
 | Build and timed verification (`packages/tools`) | Blood | `std.sys.Process`, `std.time.Timer`, `std.crypto.sha256`, `@derive(cli.Command)`; about 170 lines, worked on the first run |
-| Static server for tests (`tools/lib/serve.ts`) | Bun | see below |
-| Headless browser driver (`tools/lib/cdp.ts`) | Bun | see below |
+| Static server for tests (`packages/browser/serve.blood`) | Blood | `http.App` layer, `http.serve_on`; first in Bun, ported |
+| Headless browser driver and suites (`packages/browser`) | Blood | `http.WsConn`, `std.sys.spawn_io`, `std.json.Value`, `std.enc.base64_decode_vec`; first in Bun, ported |
+| Timing the tick benchmark module (`tools/wasm-bench.ts`) | Bun | needs a WebAssembly runtime with a clock; Blood has none |
 | Toolchain install in CI | shell in the CI action | Blood cannot install itself |
 
-What keeps the browser test in Bun for now: it needs a WebSocket client (Chrome DevTools
-Protocol), a child process whose stderr is read while it runs, JSON both ways and an HTTP
-server. Blood has all four on paper (`http`'s WebSocket client, `std.sys.spawn_io`,
-`std.json`, `http`), but `http` pulls in TLS and crypto providers and six capabilities, and
-the port has not been attempted yet. It is tracked in `docs/ROADMAP.md`; this entry will be
-replaced by the result.
+### Porting the browser test from Bun to Blood
+
+The browser test was first written in TypeScript for Bun: a static server, a Chrome
+DevTools Protocol client over a WebSocket, a child process whose stderr is read while it
+runs, JSON both ways. All of it exists in Blood 0.0.29, and the port worked: a 60-line probe
+that launched Chromium and got an answer to `Browser.getVersion` ran on the second try, and
+the complete suite (29 checks) passed the first time it compiled. It takes the same time as
+the Bun version (about 11 s, almost all of it Chromium). A cold build of the program with
+`http` and `tls` takes 9.6 s; with the compile cache, 2 s.
+
+What made it pleasant:
+
+- `http.WsConn` is a blocking WebSocket client with deadlines, which is exactly what a
+  request-then-wait-for-the-answer protocol wants. No callbacks, no event loop.
+- `tls.Disabled` and `http.LiteralLookup` are honest layers for a loopback tool: the program
+  states that it does no TLS and resolves no names, and links no C code.
+- `IoChild` and the listener socket are linear values. The compiler refused the first
+  version of the server because one failure path forgot to close the listener, and the
+  first version of `launch` would have leaked a Chromium process if the WebSocket could not
+  be dialled. The TypeScript version had that leak.
+- `std.json.Value` for answers whose shape is not worth a struct.
+
+What cost time:
+
+- **A raw string ends at the first `"#`**, and CSS selectors for ids are exactly that:
+  `r#"document.querySelector("#stage")"#` ends after `(`. The message is "a comment starts
+  with `//`", which points at the wrong thing. The suites use `getElementById('stage')`.
+- **Transitive capability grants live only in the workspace root.** `http` needs `tls.io`
+  and `schedule`; the `Grant` entries for them are refused in the package that depends on
+  `http` and must go in `workspace.blood`, so a grant for one tool is visible to the whole
+  workspace. `blood pkg lock` prints the exact lines to add, which helps.
+- **The sources on GitHub are ahead of the release.** The repository's `main` has
+  `std.fs_ops.TempDir.create`; 0.0.29 has `std.test.TempDir.with_prefix`. Reading the
+  repository to learn an API is unreliable; `blood show NAME` and `blood map NAMESPACE`
+  answer for the installed version.
+- **A program cannot easily find its own path.** `std.os.args()` leaves the program name
+  out and `std.os.self_path()` needs `std.os.Libc`. The test wanted to start a second copy
+  of itself as the server; instead `packages/tools` starts both.
+- **No in-process concurrency without more machinery.** `http.serve_on` blocks, and so
+  does waiting on a WebSocket. Blood has tasks, but two processes were simpler than
+  learning how services cross task boundaries.
+- **A catch-all `catch` arm cannot print the error** when several error types reach it
+  ("can only ignore the error or raise it again"): each type needs its own arm.
+- **`needs` rows repeat.** Every driver function carries
+  `needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }` because
+  `WsConn` does; there is no way to name that set once.
 
 Things that went well writing the tools in Blood:
 

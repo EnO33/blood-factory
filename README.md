@@ -37,7 +37,7 @@ and the only JS in the page is blood-web's own runtime.
 | --- | --- | --- |
 | Blood | 0.0.29 (pinned in `workspace.blood`) | compiler, tests, lints |
 | Clang and `wasm-ld` | 16+ | Blood's native and WebAssembly back ends |
-| Bun | 1.4+ | the headless browser test (tooling only) |
+| Bun | 1.4+ | times the tick benchmark module on JavaScriptCore (tooling only) |
 | Chromium or Chrome | any recent | headless browser test (`CHROME_BIN` overrides the lookup) |
 
 Install Blood with its installer, pinned to the same version:
@@ -69,7 +69,14 @@ their own:
 blood check --all-errors   # types and ownership
 blood lint
 blood test                 # unit tests
-bun tools/browser-test.ts dist /blood-factory   # headless Chromium, iPhone-sized viewport
+blood run factory.tools.main -- browser --base /blood-factory   # build, then headless Chromium, iPhone-sized viewport
+```
+
+To look at a build in your own browser, serve it with the test's static server; it prints
+the port it listens on:
+
+```sh
+blood run factory.browser.main -- serve dist /blood-factory
 ```
 
 The browser test emulates an iPhone viewport, touch and user agent in Chromium. It is not
@@ -97,6 +104,7 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | `packages/proto` | go/no-go prototype island (1k-50k WebGL2 sprites, touch, FPS, storage) |
 | `packages/site` | static site builder (native Blood program) and CSS |
 | `packages/tools` | repository tooling in Blood: `build` and the timed `verify` |
-| `tools/` | Bun tooling that is not in Blood yet: static server, headless browser driver |
+| `packages/browser` | headless browser test in Blood: static server, Chrome DevTools client, suites |
+| `tools/` | the one tool that is not Blood: `wasm-bench.ts` times the benchmark module with Bun |
 | `vendor/blood-web` | blood-web's WebGL2 adapter, unmodified, hash-pinned |
 | `docs/` | architecture, game design, decisions (ADRs), measurements (`PERFORMANCE.md`), Blood notes, roadmap |

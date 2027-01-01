@@ -1,0 +1,36 @@
+/// The rendering prototype at `/proto/`: WebGL2, touch input and local storage.
+namespace factory.browser
+
+pub fn test_proto(mut b: Browser, mut r: Report, site: str)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
+    fails { Stuck } {
+    b.goto("${site}/proto/")?
+    b.wait_for(r#"document.getElementById('stage') && document.querySelector(".hud__fps")"#, 20000, "prototype island mount")?
+    b.wait_for(r#"parseInt(document.querySelector(".hud__fps").textContent, 10) > 0"#, 20000, "prototype first FPS sample")?
+    r.check(b.holds(r#"document.getElementById('stage').getContext("webgl2")"#)?, "prototype: WebGL2 context")
+    check_canvas(mut b, mut r, "prototype")?
+    b.screenshot("target/proto-1k.png")?
+    r.check(b.text(text_of(".hud__stat"))?.contains("1000"), "prototype: starts with 1 000 sprites")
+
+    // Touch: one finger drags the camera, two fingers pinch; taps are counted by the island.
+    b.drag(Point { x: 195.0, y: 400.0 }, Point { x: 120.0, y: 300.0 }, 8u32)?
+    b.pinch(Point { x: 195.0, y: 400.0 }, 80.0, 200.0)?
+    // The HUD is redrawn twice a second, so wait for the tap count instead of sleeping.
+    b.wait_for(r#"/taps [3-9]/.test(document.querySelector(".hud").textContent)"#, 5000, "tap count in the HUD")?
+    r.check(true, "prototype: touch input reached Blood")
+
+    // Switch to 10 000 sprites with a real touch tap on the button.
+    b.tap(b.centre(r#"[...document.querySelectorAll(".bar__btn")][1]"#)?)?
+    b.wait_for(r#"document.querySelector(".hud__stat").textContent.includes("10000")"#, 5000, "10 000 sprites selected")?
+    r.check(true, "prototype: 10 000 sprites selected by a touch tap")
+    let buttons = b.number(r#"document.querySelectorAll(".bar__btn").length"#)?
+    let fit = b.holds(r#"[...document.querySelectorAll(".bar__btn")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"#)?
+    r.check(buttons == 4.0 && fit, "prototype: all ${buttons.to_i64()} sprite-count buttons fit the 390px viewport")
+
+    // Local persistence: the count survives a reload.
+    r.check(b.text(r#"localStorage.getItem("blood-factory.proto.count")"#)? == "10000", "prototype: count saved to localStorage")
+    b.goto("${site}/proto/")?
+    b.wait_for(r#"document.querySelector(".hud__stat")?.textContent.includes("10000")"#, 20000, "count restored after reload")?
+    r.check(true, "prototype: count restored after reload")
+    r.phase("prototype page")
+}

@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The headless browser test is written in Blood (`packages/browser`) instead of TypeScript
+  for Bun. Bun is now only used to time the tick benchmark module.
 - Sprites are painted at 64 pixels instead of 32, so they stay sharp when zoomed in on a
   high-density screen. Notices are no longer outlined in the warning colour.
 

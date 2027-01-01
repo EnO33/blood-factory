@@ -1,0 +1,58 @@
+/// Headless browser test of the built site in an iPhone-sized Chromium viewport.
+///
+///     browser serve DIST [BASE]   serve a built site and print `PORT <n>`
+///     browser test SITE_URL       run the suites against a served site
+///
+/// `blood run factory.tools.main -- verify` runs both. One Chromium is launched and shared
+/// by the suites.
+namespace factory.browser
+
+/// Runs every suite, each in a fresh tab.
+priv fn run_suites(mut b: Browser, mut r: Report, site: str)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
+    fails { Stuck } {
+    test_game(mut b, mut r, site)?
+    b.new_tab()?
+    test_proto(mut b, mut r, site)?
+}
+
+/// Runs the suites against the site served at `site`. Returns whether everything passed.
+priv fn test_site(site: str) -> bool
+    needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, http.HostLookup, tls.Tls } {
+    let r = Report.start()
+    let b = Browser.launch() catch {
+        Stuck { why } => {
+            r.stopped(why, [])
+            return false
+        }
+    }
+    r.phase("launch Chromium")
+    run_suites(mut b, mut r, site) catch {
+        Stuck { why } => r.stopped(why, b.logs.view_of())
+    }
+    let errors = std.text.join(b.errors, " | ")
+    r.check(errors.is_empty(), "no console errors${if errors.is_empty() { "" } else { ": " }}${errors}")
+    b.close()
+    r.phase("close")
+    std.sys.Stdio.write_out("${r.phases()}\n") ?? ()
+    !r.failed
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } {
+    let args = std.os.args()
+    if args.len() >= 2 && args[0] == "serve" {
+        let base = if args.len() > 2 { args[2].clone() } else { "" }
+        serve_site(args[1], base) catch {
+            std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("serve: ${kind} ${path}"); return 1u8 }
+            _ => { std.sys.Stdio.eprintln("serve: route conflict"); return 1u8 }
+        }
+        return 0u8
+    }
+    if args.len() == 2 && args[0] == "test" {
+        // Chromium is on this machine: its address is a literal, and the link is not encrypted.
+        let passed = provide { http.LiteralLookup, tls.Disabled } { test_site(args[1]) }
+        return if passed { 0u8 } else { 1u8 }
+    }
+    std.sys.Stdio.eprintln("usage: browser serve DIST [BASE] | browser test SITE_URL")
+    2u8
+}

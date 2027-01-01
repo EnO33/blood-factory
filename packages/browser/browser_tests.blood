@@ -1,0 +1,74 @@
+namespace factory.browser
+
+test "the DevTools address is read once Chromium has printed the whole line" {
+    assert devtools_endpoint("") == .None
+    assert devtools_endpoint("[warn] something\n") == .None
+    // The line is still being written.
+    assert devtools_endpoint("DevTools listening on ws://127.0.0.1:4100/devtools/bro") == .None
+    let printed = "[warn] x\nDevTools listening on ws://127.0.0.1:4100/devtools/browser/ab-12\n[info] y\n"
+    assert devtools_endpoint(printed) == .Some("ws://127.0.0.1:4100/devtools/browser/ab-12")
+}
+
+test "a request path maps to a file under the site's base" {
+    assert site_file("", "/") == .Some("index.html")
+    assert site_file("", "/proto/") == .Some("proto/index.html")
+    assert site_file("", "/assets/game.wasm") == .Some("assets/game.wasm")
+    assert site_file("/blood-factory", "/blood-factory") == .Some("index.html")
+    assert site_file("/blood-factory", "/blood-factory/") == .Some("index.html")
+    assert site_file("/blood-factory", "/blood-factory/proto/") == .Some("proto/index.html")
+    assert site_file("/blood-factory", "/blood-factory/assets/a.js") == .Some("assets/a.js")
+}
+
+test "paths outside the base or climbing out of the site are refused" {
+    assert site_file("/blood-factory", "/") == .None
+    assert site_file("/blood-factory", "/other/") == .None
+    assert site_file("/blood-factory", "/blood-factoryx/") == .None
+    assert site_file("", "/../secret") == .None
+    assert site_file("/blood-factory", "/blood-factory/assets/../../secret") == .None
+}
+
+test "files get the content type a browser needs" {
+    assert content_type("index.html") == "text/html; charset=utf-8"
+    // Streaming compilation refuses WebAssembly served as anything else.
+    assert content_type("assets/game.1a2b.wasm") == "application/wasm"
+    assert content_type("assets/boot.js") == "text/javascript; charset=utf-8"
+    assert content_type("styles.css") == "text/css; charset=utf-8"
+    assert content_type("unknown.bin") == "application/octet-stream"
+}
+
+test "text is quoted as a JSON string" {
+    assert quoted("plain") == "\"plain\""
+    assert quoted("say \"hi\"\n") == "\"say \\\"hi\\\"\\n\""
+    assert quoted("a\\b") == "\"a\\\\b\""
+}
+
+test "touch points are numbered in order" {
+    assert touch_points([]) == "[]"
+    let two = touch_points([Point { x: 10.0, y: 20.5 }, Point { x: 30.0, y: 40.0 }])
+    let parsed = std.json.Value.parse(two)?
+    assert parsed.len() == 2
+    assert parsed.at(0)?.get("x")?.as_f64() == .Some(10.0) && parsed.at(0)?.get("y")?.as_f64() == .Some(20.5)
+    assert parsed.at(0)?.get("id")?.as_u64() == .Some(0) && parsed.at(1)?.get("id")?.as_u64() == .Some(1)
+}
+
+test "a drag moves in a straight line" {
+    let from = Point { x: 0.0, y: 100.0 }
+    let to = Point { x: 80.0, y: 300.0 }
+    assert between(from, to, 0.0) == from && between(from, to, 1.0) == to
+    assert between(from, to, 0.25) == Point { x: 20.0, y: 150.0 }
+}
+
+test "fields of a JSON answer are read without failing" {
+    let answer = std.json.Value.parse("{\"id\":7,\"result\":{\"value\":\"ok\"}}")?
+    assert field(answer, "missing") == .None
+    assert text_field(answer, "missing") == "" && text_field(answer, "id") == ""
+    let result = field(answer, "result") ?? std.json.Value.Null
+    assert text_field(result, "value") == "ok"
+}
+
+test "the report prints one line per check and one for the phases" {
+    assert verdict(true, "game: drawn") == "PASS game: drawn"
+    assert verdict(false, "game: drawn") == "FAIL game: drawn"
+    assert phase_line([], []) == "PHASES "
+    assert phase_line(["launch", "game page"], [340, 8150]) == "PHASES launch: 0.3s, game page: 8.1s"
+}

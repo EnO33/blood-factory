@@ -1,0 +1,13 @@
+/// Headless browser test of the built site, in Blood: a static file server, a Chrome
+/// DevTools Protocol client over a WebSocket, and the test suites. See docs/adr/0003.
+Package {
+    name: "factory.browser"
+    src: "."
+    entry: "factory.browser.main"
+    caps: [.Process, .Fs, .Stdio, .Env, .Clock, .Net, .Random, .Scheduler]
+    test_caps: []
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+    ]
+}
