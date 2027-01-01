@@ -153,3 +153,57 @@ priv fn rail_of(p: Paint, c: Paint, seed: u64, x: f32, y: f32, cx: f32) -> Paint
     let inner = if cx < 0.0 { cx + 0.06 } else { cx - 0.06 }
     over(q, Paint { r: 0.02, g: 0.02, b: 0.025, a: 0.55 }, slab(x, y, inner, 0.0, 0.025, 1.0, 0.005))
 }
+
+/// Wood: five planks running the length of the cell, each its own shade, with veins that
+/// wander and a knot on some. The gaps between planks are dark.
+priv fn wood(seed: u64, x: f32, y: f32) -> Paint {
+    let across = (x + 1.0) * 2.5
+    let plank = std.f32.floor(across).to_i64()
+    let in_plank = across - std.f32.floor(across)
+    if in_plank < 0.045 { return rgb(0.13, 0.085, 0.05) }
+    let shade = 0.82 + 0.3 * lattice(seed, plank, 0)
+    // Veins follow the plank and drift sideways slowly; each plank has its own drift.
+    let drift = grain(seed + 11 + plank.to_u64(), x, y, 2.0, 3)
+    let vein = 0.5 + 0.5 * std.f32.sin((in_plank * 7.0 + drift * 4.0) * 6.2832)
+    let c = tone(rgb(0.57, 0.41, 0.235), shade * (0.84 + 0.22 * vein * vein))
+    // A knot: dark rings, on the planks whose number the seed picks.
+    if lattice(seed, plank, 1) < 0.55 { return c }
+    let ky = lattice(seed, plank, 2) * 1.2 - 0.6
+    let away = std.f32.hypot((in_plank - 0.5) * 0.4, y - ky)
+    if away > 0.11 { return c }
+    blend(c, rgb(0.2, 0.12, 0.06), 0.35 + 0.45 * (0.5 + 0.5 * std.f32.cos(away * 180.0)))
+}
+
+/// An iron strap across wood, centred on (`cx`, `cy`), `hw` by `hh`: dark brushed iron,
+/// rusted, with its shade on the wood below it.
+priv fn strap(p: Paint, seed: u64, x: f32, y: f32, cx: f32, cy: f32, hw: f32, hh: f32) -> Paint {
+    let band = slab(x, y, cx, cy, hw, hh, 0.02)
+    let q = over(p, Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.45 }, slab(x, y, cx + 0.025, cy + 0.03, hw, hh, 0.02))
+    if band <= 0.0 { return q }
+    let iron = brushed(rgb(0.27, 0.28, 0.31), seed, x, y)
+    over(q, rusted(iron, seed + 3, x, y, rust_at(seed + 3, x, y, 0.1) * 0.8), band)
+}
+
+/// Paint on a plate that has been knocked about: chipped down to dark metal in places,
+/// scratched, dirty towards its edge (`half` wide and high round the centre).
+priv fn chipped(c: Paint, seed: u64, x: f32, y: f32, half: f32) -> Paint {
+    let chips = std.f32.clamp((grain(seed, x, y, 9.0, 18) - 0.74) * 9.0, 0.0, 1.0)
+    let q = blend(c, rgb(0.16, 0.17, 0.19), chips * 0.85)
+    let r = blend(q, tone(q, 1.5), scratched(seed + 5, x, y) * 0.6)
+    tone(r, 1.0 - 0.35 * grime_at(seed + 9, x, y, half))
+}
+
+/// A lump of rock or ore as an item: an uneven outline, broken into flat faces lit from
+/// the top left, with one bright face.
+priv fn item_rock(x: f32, y: f32, colour: Paint, light: Paint, seed: u64) -> Paint {
+    let round = std.f32.atan2(y, x)
+    let turn = lattice(seed, 0, 0) * 6.2832
+    let outline = 0.5 * (1.0 + 0.11 * std.f32.sin(round * 3.0 + turn) + 0.07 * std.f32.sin(round * 5.0 + turn * 2.0))
+    let away = std.f32.hypot(x, y)
+    let p = over(CLEAR, rgb(0.03, 0.03, 0.04), cover(std.f32.hypot(x, y - 0.06) - outline - 0.05))
+    // The slope of a dome, cut into a few flat faces.
+    let fx = std.f32.floor(x / outline * 2.4 + 0.5) / 2.4
+    let fy = std.f32.floor(y / outline * 2.4 + 0.5) / 2.4
+    p = over(p, tone(colour, 0.98 - 0.42 * (fx + fy)), cover(away - outline))
+    over(p, light, disc(x, y, -0.16, -0.19, 0.1) * cover(away - outline))
+}

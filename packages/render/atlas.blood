@@ -269,6 +269,10 @@ priv const EDGE: f32 = 0.015625
 /// The seed of each worn surface: one material per kind of surface, the same everywhere.
 priv const SEED_BELT: u64 = 1100
 priv const SEED_FURNACE: u64 = 2200
+priv const SEED_MINER: u64 = 3300
+priv const SEED_ASSEMBLER: u64 = 4400
+priv const SEED_CRATE: u64 = 5500
+priv const SEED_PLATE: u64 = 6600
 
 /// Coverage of a shape at signed distance `d` from its outline (negative inside).
 priv fn cover(d: f32) -> f32 { std.f32.clamp(0.5 - d / EDGE, 0.0, 1.0) }
@@ -452,7 +456,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .Miner | .MinerBusy => {
             // A shaft in the middle. At rest the drill sits in it; at work the drill is a
             // separate sprite that turns.
-            let p = machine(x, y, rgb(0.3, 0.36, 0.45), rgb(0.55, 0.62, 0.72))
+            let p = machine_of(x, y, rgb(0.3, 0.36, 0.45), rgb(0.55, 0.62, 0.72), SEED_MINER)
             p = over(p, rgb(0.05, 0.06, 0.08), disc(x, y, 0.0, 0.0, 0.5))
             p = over(p, rgb(0.11, 0.13, 0.16), disc(x, y, 0.0, 0.0, 0.43))
             if s == .Miner { p = over(p, rgb(0.66, 0.7, 0.77), gear(x, y, 0.3, 8.0)) }
@@ -462,7 +466,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .Splitter => {
             let p = belt(x, y)
             p = over(p, rgb(0.13, 0.15, 0.18), slab(x, y, 0.0, 0.0, 1.0, 0.5, 0.02))
-            p = over(p, rgb(0.96, 0.74, 0.25), slab(x, y, 0.0, 0.0, 0.5, 0.5, 0.14))
+            p = over(p, chipped(rgb(0.96, 0.74, 0.25), SEED_PLATE, x, y, 0.5), slab(x, y, 0.0, 0.0, 0.5, 0.5, 0.14))
             // Three ways out: ahead and to both sides.
             p = over(p, rgb(0.1, 0.1, 0.1), chevron(x, y, 0.0, -0.3, 0.2, 0.06))
             p = over(p, rgb(0.1, 0.1, 0.1), chevron(y, x, 0.0, -0.3, 0.2, 0.06))
@@ -471,7 +475,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .Merger => {
             let p = belt(x, y)
             p = over(p, rgb(0.13, 0.15, 0.18), slab(x, y, 0.0, 0.0, 1.0, 0.5, 0.02))
-            p = over(p, rgb(0.3, 0.75, 0.85), slab(x, y, 0.0, 0.0, 0.5, 0.5, 0.14))
+            p = over(p, chipped(rgb(0.3, 0.75, 0.85), SEED_PLATE + 50, x, y, 0.5), slab(x, y, 0.0, 0.0, 0.5, 0.5, 0.14))
             // Two ways in from the sides, one way out ahead.
             p = over(p, rgb(0.05, 0.1, 0.12), chevron(x, y, 0.0, -0.3, 0.2, 0.06))
             p = over(p, rgb(0.05, 0.1, 0.12), chevron(y, 0.0 - x, 0.0, 0.06, 0.16, 0.05))
@@ -499,17 +503,22 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .Assembler | .AssemblerBusy => {
             // A well in the lid. At rest the cog sits in it; at work the cog is a separate
             // sprite that turns.
-            let p = machine(x, y, rgb(0.16, 0.42, 0.42), rgb(0.3, 0.62, 0.6))
+            let p = machine_of(x, y, rgb(0.16, 0.42, 0.42), rgb(0.3, 0.62, 0.6), SEED_ASSEMBLER)
             p = over(p, rgb(0.05, 0.13, 0.13), disc(x, y, 0.0, 0.0, 0.5))
             if s == .Assembler { p = over(p, rgb(0.72, 0.8, 0.8), gear(x, y, 0.34, 8.0)) }
             p
         }
         .Storage => {
+            // A crate of veined planks, dirty at its edges, bound by two iron straps.
             let p = over(CLEAR, rgb(0.05, 0.06, 0.07), slab(x, y, 0.0, 0.03, 0.9, 0.9, 0.12))
-            p = over(p, rgb(0.55, 0.4, 0.24), slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.1))
-            p = over(p, rgb(0.36, 0.25, 0.14), slab(x, y, 0.0, 0.0, 0.84, 0.1, 0.02))
-            p = over(p, rgb(0.36, 0.25, 0.14), slab(x, y, 0.0, 0.0, 0.1, 0.84, 0.02))
-            over(p, rgb(0.72, 0.56, 0.36), slab(x, y, 0.0, -0.66, 0.74, 0.08, 0.04))
+            let lid = slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.1)
+            if lid > 0.0 {
+                p = over(p, tone(wood(SEED_CRATE, x, y), 1.0 - 0.4 * grime_at(SEED_CRATE + 30, x, y, 0.84)), lid)
+                p = strap(p, SEED_CRATE + 40, x, y, 0.0, 0.0, 0.84, 0.09)
+                p = strap(p, SEED_CRATE + 60, x, y, 0.0, 0.0, 0.09, 0.84)
+                p = over(p, rgb(0.62, 0.64, 0.68), disc(x, y, 0.0, 0.0, 0.05))
+            }
+            over(p, rgb(0.78, 0.62, 0.4), slab(x, y, 0.0, -0.66, 0.74, 0.06, 0.03))
         }
         .GhostOk => over(CLEAR, Paint { r: 0.85, g: 0.95, b: 1.0, a: 0.4 }, slab(x, y, 0.0, 0.0, 0.92, 0.92, 0.2)),
         .GhostBad => over(CLEAR, Paint { r: 1.0, g: 0.3, b: 0.25, a: 0.5 }, slab(x, y, 0.0, 0.0, 0.92, 0.92, 0.2)),
@@ -517,11 +526,11 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             let ring = slab(x, y, 0.0, 0.0, 0.96, 0.96, 0.22) * (1.0 - slab(x, y, 0.0, 0.0, 0.82, 0.82, 0.16))
             over(CLEAR, rgb(0.98, 0.78, 0.3), ring)
         }
-        .ItemIronOre => item_disc(x, y, rgb(0.5, 0.58, 0.7), rgb(0.8, 0.86, 0.95)),
-        .ItemCopperOre => item_disc(x, y, rgb(0.82, 0.46, 0.24), rgb(0.98, 0.74, 0.52)),
-        .ItemCoal => item_disc(x, y, rgb(0.14, 0.14, 0.16), rgb(0.4, 0.4, 0.45)),
-        .ItemIronPlate => item_plate(x, y, rgb(0.72, 0.77, 0.84), rgb(0.95, 0.97, 1.0)),
-        .ItemCopperPlate => item_plate(x, y, rgb(0.9, 0.55, 0.3), rgb(1.0, 0.8, 0.6)),
+        .ItemIronOre => item_rock(x, y, rgb(0.5, 0.58, 0.7), rgb(0.8, 0.86, 0.95), 1),
+        .ItemCopperOre => item_rock(x, y, rgb(0.82, 0.46, 0.24), rgb(0.98, 0.74, 0.52), 2),
+        .ItemCoal => item_rock(x, y, rgb(0.14, 0.14, 0.16), rgb(0.4, 0.4, 0.45), 3),
+        .ItemIronPlate => brushed(item_plate(x, y, rgb(0.72, 0.77, 0.84), rgb(0.95, 0.97, 1.0)), SEED_PLATE + 200, y, x),
+        .ItemCopperPlate => brushed(item_plate(x, y, rgb(0.9, 0.55, 0.3), rgb(1.0, 0.8, 0.6)), SEED_PLATE + 300, y, x),
         .ItemWire => {
             let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.6))
             p = over(p, rgb(0.93, 0.6, 0.3), disc(x, y, 0.0, 0.0, 0.54))
@@ -542,8 +551,12 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .Dispenser => {
             // A crate like the storage, open at the front, with an arrow leaving it.
             let p = over(CLEAR, rgb(0.05, 0.06, 0.07), slab(x, y, 0.0, 0.03, 0.9, 0.9, 0.12))
-            p = over(p, rgb(0.55, 0.4, 0.24), slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.1))
-            p = over(p, rgb(0.2, 0.14, 0.08), slab(x, y, 0.0, -0.5, 0.46, 0.36, 0.06))
+            let lid = slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.1)
+            if lid > 0.0 {
+                p = over(p, tone(wood(SEED_CRATE + 100, x, y), 1.0 - 0.4 * grime_at(SEED_CRATE + 130, x, y, 0.84)), lid)
+                p = strap(p, SEED_CRATE + 140, x, y, 0.0, 0.42, 0.84, 0.08)
+            }
+            p = over(p, rgb(0.1, 0.07, 0.04), slab(x, y, 0.0, -0.5, 0.46, 0.36, 0.06))
             p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.72, 0.3, 0.08))
             over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.4, 0.3, 0.08))
         }
@@ -556,7 +569,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             // The part that turns on a working miner or assembler: a brass wheel with ten
             // square teeth, a darker rim round it, spokes cut out and a hub.
             let p = over(CLEAR, rgb(0.16, 0.1, 0.02), wheel(x, y, 0.36, 0.1, 10.0))
-            p = over(p, lit(rgb(0.98, 0.8, 0.32), x * 2.0, y * 2.0, 1.0), wheel(x, y, 0.33, 0.085, 10.0))
+            p = over(p, brushed(lit(rgb(0.98, 0.8, 0.32), x * 2.0, y * 2.0, 1.0), SEED_PLATE + 400, x, y), wheel(x, y, 0.33, 0.085, 10.0))
             p = over(p, rgb(0.62, 0.44, 0.1), disc(x, y, 0.0, 0.0, 0.24) * (1.0 - disc(x, y, 0.0, 0.0, 0.2)))
             p = over(p, rgb(0.2, 0.13, 0.03), disc(x, y, 0.0, 0.0, 0.12))
             over(p, rgb(0.98, 0.86, 0.5), disc(x, y, 0.0, 0.0, 0.06))
@@ -564,7 +577,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .OreSand => pebbles(x, y, rgb(0.86, 0.74, 0.46), rgb(0.99, 0.93, 0.72)),
         .OreSulfur => pebbles(x, y, rgb(0.8, 0.78, 0.16), rgb(1.0, 0.98, 0.55)),
         .ItemSand => item_disc(x, y, rgb(0.86, 0.74, 0.46), rgb(0.99, 0.93, 0.72)),
-        .ItemSulfur => item_disc(x, y, rgb(0.84, 0.82, 0.18), rgb(1.0, 0.98, 0.6)),
+        .ItemSulfur => item_rock(x, y, rgb(0.84, 0.82, 0.18), rgb(1.0, 0.98, 0.6), 6),
         .ItemGlass => {
             // A pane: pale, with two glints across it.
             let p = item_plate(x, y, rgb(0.56, 0.82, 0.9), rgb(0.9, 0.98, 1.0))
@@ -778,7 +791,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             over(p, rgb(1.0, 0.95, 0.93), slab(x, y, 0.0, 0.0, 0.48, 0.13, 0.05))
         }
         .OreStone => pebbles(x, y, rgb(0.66, 0.62, 0.54), rgb(0.9, 0.87, 0.8)),
-        .ItemStone => item_disc(x, y, rgb(0.66, 0.62, 0.54), rgb(0.92, 0.89, 0.82)),
+        .ItemStone => item_rock(x, y, rgb(0.66, 0.62, 0.54), rgb(0.92, 0.89, 0.82), 4),
         .ItemBrick => {
             let p = item_plate(x, y, rgb(0.74, 0.32, 0.22), rgb(0.93, 0.55, 0.42))
             // Mortar lines: one across, two short ones staggered.
