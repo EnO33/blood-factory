@@ -1,0 +1,45 @@
+/// The languages the game speaks. Every text the player reads is written in all of them at
+/// the place it is used, with `Lang.pick`, so a text cannot exist in one language only.
+namespace factory.content
+
+/// A language of the interface.
+@derive(Copy, Eq, Hash, Show)
+pub enum Lang {
+    En
+    Fr
+}
+
+/// Every language, in the order the menu offers them.
+pub const LANGS: [Lang; 2] = [.En, .Fr]
+
+/// The text for this language: `en` in English, `fr` in French.
+pub fn Lang.pick(l: Lang, en: str, fr: str) -> str {
+    match l {
+        .En => en.clone(),
+        .Fr => fr.clone(),
+    }
+}
+
+/// The language tag (BCP 47), as stored in the player's preferences and in page addresses.
+pub fn Lang.code(l: Lang) -> str {
+    match l {
+        .En => "en",
+        .Fr => "fr",
+    }
+}
+
+/// The language with tag `code`, if the game speaks it.
+pub fn Lang.from_code(code: str) -> Option<Lang> {
+    for i in 0..LANGS.len() {
+        if LANGS[i].code() == code { return .Some(LANGS[i]) }
+    }
+    .None
+}
+
+/// The language's name in that language, for the button that selects it.
+pub fn Lang.own_name(l: Lang) -> str {
+    match l {
+        .En => "English",
+        .Fr => "Fran\u{00e7}ais",
+    }
+}

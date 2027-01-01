@@ -80,7 +80,7 @@ pub const RECIPES: [RecipeSpec; 5] = [
 pub fn Recipe.spec(r: Recipe) -> RecipeSpec { RECIPES[r.index()] }
 
 /// Display name: the name of what the recipe makes.
-pub fn Recipe.name(r: Recipe) -> str { r.spec().output.item.name() }
+pub fn Recipe.name(r: Recipe, lang: Lang) -> str { r.spec().output.item.name(lang) }
 
 /// How many of `item` one craft of this recipe consumes (0 when it is not an input).
 pub fn RecipeSpec.needs(s: RecipeSpec, item: Item) -> u32 {

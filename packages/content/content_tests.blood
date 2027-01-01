@@ -78,13 +78,31 @@ test "the starting stock pays for a first production line" {
 }
 
 test "every item, building and level has display text" {
-    for i in 0..ITEM_COUNT { assert !ITEMS[i].name().is_empty() }
-    for i in 0..KIND_COUNT { assert !KINDS[i].name().is_empty() && !KINDS[i].summary().is_empty() }
-    for i in 0..=LEVEL_COUNT { assert !level_title(i).is_empty() && !level_hint(i).is_empty() }
-    assert level_title(LEVEL_COUNT) == "Free play"
+    for l in 0..LANGS.len() {
+        let lang = LANGS[l]
+        for i in 0..ITEM_COUNT { assert !ITEMS[i].name(lang).is_empty() }
+        for i in 0..KIND_COUNT { assert !KINDS[i].name(lang).is_empty() && !KINDS[i].summary(lang).is_empty() }
+        for i in 0..=LEVEL_COUNT { assert !level_title(i, lang).is_empty() && !level_hint(i, lang).is_empty() }
+    }
+    assert level_title(LEVEL_COUNT, .En) == "Free play" && level_title(LEVEL_COUNT, .Fr) == "Jeu libre"
 }
 
 test "the map size limits fit the position type" {
     assert MAP_SIDE <= MAX_MAP_SIDE
     assert MAX_MAP_SIDE.to_u64() <= std.u16.MAX.to_u64()
+}
+
+test "a language is found by its tag and picks its own text" {
+    assert Lang.from_code("fr") == .Some(.Fr) && Lang.from_code("en") == .Some(.En)
+    assert Lang.from_code("de") == .None && Lang.from_code("") == .None && Lang.from_code("FR") == .None
+    for i in 0..LANGS.len() { assert Lang.from_code(LANGS[i].code()) == .Some(LANGS[i]) }
+    assert Lang.En.pick("Gear", "Engrenage") == "Gear" && Lang.Fr.pick("Gear", "Engrenage") == "Engrenage"
+    assert Lang.Fr.own_name() == "Français"
+}
+
+test "building names stay short enough for a build button" {
+    // The build bar has seven buttons across a 390-pixel screen.
+    for l in 0..LANGS.len() {
+        for i in 0..KIND_COUNT { assert KINDS[i].name(LANGS[l]).len() <= 10 }
+    }
 }

@@ -26,6 +26,8 @@ pub struct State {
     pub hud_age: u32
     pub saving: Saving
     pub menu: factory.ui.Menu
+    /// The language of every text.
+    pub lang: factory.content.Lang
     /// The debug overlay is on.
     pub debug: bool
     pub meter: Meter
@@ -57,6 +59,8 @@ pub enum Msg {
     Hud(factory.ui.Press)
     /// The stored save arrived (`.None` when there is none).
     Stored(Option<str>)
+    /// The stored language preference arrived (`.None` when the player never chose).
+    StoredLang(Option<str>)
     /// The page was hidden or shown again.
     Visible(bool)
     /// The wall clock, read just after a frame was answered (debug overlay only).
@@ -82,6 +86,7 @@ pub fn new_game() -> State needs { Random } {
         hud_age: 0u32,
         saving: Saving {},
         menu: factory.ui.Menu {},
+        lang: .En,
         debug: false,
         meter: Meter {},
         ticks: 0u32,
@@ -105,8 +110,25 @@ pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
         s = new_game()
     }
     s.seed = high ^ low
+    s.lang = page_lang(env.path)
     // The answer comes back as `Msg.Stored`; until then nothing is saved.
     cmds.storage_get(SAVE_KEY)
+    cmds.storage_get(LANG_KEY)
+}
+
+/// Where the player's choice of language is kept.
+pub const LANG_KEY: str = "blood-factory.lang"
+
+/// The language of the page at `path`: the site has one page per language, English at the
+/// root and the others in a folder named by their tag (`/fr/`). A module without imports
+/// cannot ask the browser which language its user reads.
+pub fn page_lang(path: str) -> factory.content.Lang {
+    let parts = path.split("/")
+    for i in 0..parts.len() {
+        if parts[parts.len() - 1 - i].is_empty() { continue }
+        return factory.content.Lang.from_code(parts[parts.len() - 1 - i]) ?? .En
+    }
+    .En
 }
 
 /// The events the island wants from the host.
@@ -114,6 +136,7 @@ pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame { e => .Frame(e) }
     sub.gpu_context { move e => .Context(move e) }
     sub.storage(SAVE_KEY) { move text => .Stored(move text) }
+    sub.storage(LANG_KEY) { move code => .StoredLang(move code) }
     sub.visible { shown => .Visible(shown) }
     sub.clock(METER_KEY) { e => .Clock(e) }
 }
@@ -164,7 +187,7 @@ priv fn stored(mut s: State, text: Option<str>) needs { Storage } {
         // A player with no save is new: show how to play.
         .Nothing => s.tutorial = .Some(0),
         .Game(saved) => resume(mut s, move saved),
-        .Unreadable(why) => notify(mut s, "${why.message()} A new game was started."),
+        .Unreadable(why) => notify(mut s, "${why.message(s.lang)} ${s.lang.pick("A new game was started.", "Une nouvelle partie a commenc\u{00e9}.")}"),
     }
 }
 
@@ -181,9 +204,9 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
     let completed = s.world.level() > level
     if completed {
         notify(mut s, if s.world.level() < factory.content.LEVEL_COUNT {
-            "Level ${level + 1} complete. The reward is in your stock."
+            s.lang.pick("Level ${level + 1} complete. The reward is in your stock.", "Niveau ${level + 1} termin\u{00e9}. La r\u{00e9}compense est dans votre stock.")
         } else {
-            "All five levels complete. Free play from here on."
+            s.lang.pick("Every level is complete. Free play from here on.", "Tous les niveaux sont termin\u{00e9}s. Place au jeu libre.")
         })
     }
     s.now_ms = e.now_ms
@@ -212,7 +235,7 @@ priv fn notify(mut s: State, text: str) {
 
 /// Shows why an edit was refused.
 priv fn tell(mut s: State, refused: Option<factory.sim.Rejected>) {
-    if refused is .Some(why) { notify(mut s, factory.ui.rejection_text(why)) }
+    if refused is .Some(why) { notify(mut s, factory.ui.rejection_text(why, s.lang)) }
 }
 
 /// Whether `speed` is one the game offers.
@@ -261,9 +284,9 @@ priv fn import(mut s: State) {
             resume(mut s, move saved)
             s.saving.edited()
             s.menu = factory.ui.Menu {}
-            notify(mut s, "Save loaded.")
+            notify(mut s, s.lang.pick("Save loaded.", "Sauvegarde charg\u{00e9}e."))
         }
-        .Err(why) => notify(mut s, why.message()),
+        .Err(why) => notify(mut s, why.message(s.lang)),
     }
 }
 
@@ -276,7 +299,7 @@ priv fn restart(mut s: State) {
     s.saving.edited()
     s.pace = Pace {}
     s.menu = factory.ui.Menu {}
-    notify(mut s, "New game.")
+    notify(mut s, s.lang.pick("New game.", "Nouvelle partie."))
 }
 
 priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
@@ -303,7 +326,7 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
         .Menu => toggle_menu(mut s),
         .CopySave => {
             cmds.clipboard_write(s.menu.export)
-            notify(mut s, "Save copied.")
+            notify(mut s, s.lang.pick("Save copied.", "Sauvegarde copi\u{00e9}e."))
         }
         .ImportText(text) => s.menu.import = move text,
         .Import => import(mut s),
@@ -321,9 +344,13 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
         }
         .TutorialNext => {
             s.tutorial = match s.tutorial {
-                .Some(step) => if step + 1 < factory.ui.TUTORIAL.len() { .Some(step + 1) } else { .None },
+                .Some(step) => if step + 1 < factory.ui.TUTORIAL_CARDS { .Some(step + 1) } else { .None },
                 .None => .None,
             }
+        }
+        .Language(lang) => {
+            s.lang = lang
+            cmds.storage_set(LANG_KEY, lang.code())
         }
     }
 }
@@ -355,6 +382,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                 StorageLog.drain()
             }
             flush(writes, mut cmds)
+            true
+        }
+        .StoredLang(code) => {
+            // A choice the player made earlier wins over the page's language.
+            if code is .Some(code) { s.lang = factory.content.Lang.from_code(code) ?? s.lang }
             true
         }
         .Clock(e) => {
@@ -396,6 +428,7 @@ pub fn hud(s: State) -> factory.ui.Hud {
         paused: s.pace.paused,
         speed: s.pace.speed,
         notice: s.notice.clone(),
+        lang: s.lang,
         menu: s.menu.clone(),
         debug: if s.debug { .Some(debug_info(s)) } else { .None },
         tutorial: s.tutorial,

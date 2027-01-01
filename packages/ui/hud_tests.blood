@@ -1,0 +1,25 @@
+namespace factory.ui
+
+test "every HUD text exists in every language" {
+    let rejections: [factory.sim.Rejected; 8] = [.OffMap, .Occupied, .Vacant, .NeedsDeposit, .CannotAfford, .NotAnAssembler, .NotAnAssemblerRecipe, .NoChange]
+    for i in 0..rejections.len() {
+        let en = rejection_text(rejections[i], .En)
+        let fr = rejection_text(rejections[i], .Fr)
+        assert en.len() > 10 && fr.len() > 10 && en != fr
+    }
+    for step in 0..TUTORIAL_CARDS {
+        assert tutorial_card(step, .En).len() > 40 && tutorial_card(step, .Fr).len() > 40
+        assert tutorial_card(step, .En) != tutorial_card(step, .Fr)
+    }
+}
+
+test "the French tutorial names buildings the way their buttons do" {
+    assert tutorial_card(1, .Fr).contains(factory.content.Kind.Miner.name(.Fr))
+    assert tutorial_card(1, .Fr).contains(factory.content.Kind.Conveyor.name(.Fr))
+    assert tutorial_card(2, .Fr).contains(factory.content.Kind.Storage.name(.Fr))
+    assert tutorial_card(1, .En).contains(factory.content.Kind.Miner.name(.En))
+}
+
+test "durations are shown in milliseconds with two decimals" {
+    assert millis_text(0u32) == "0.00" && millis_text(1250u32) == "1.25"
+}

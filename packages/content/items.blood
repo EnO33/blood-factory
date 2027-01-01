@@ -41,16 +41,16 @@ pub fn Item.from_index(index: u64) -> Option<Item> {
 }
 
 /// Display name.
-pub fn Item.name(i: Item) -> str {
+pub fn Item.name(i: Item, lang: Lang) -> str {
     match i {
-        .IronOre => "Iron ore",
-        .CopperOre => "Copper ore",
-        .Coal => "Coal",
-        .IronPlate => "Iron plate",
-        .CopperPlate => "Copper plate",
-        .Wire => "Wire",
-        .Gear => "Gear",
-        .Circuit => "Circuit",
+        .IronOre => lang.pick("Iron ore", "Minerai de fer"),
+        .CopperOre => lang.pick("Copper ore", "Minerai de cuivre"),
+        .Coal => lang.pick("Coal", "Charbon"),
+        .IronPlate => lang.pick("Iron plate", "Plaque de fer"),
+        .CopperPlate => lang.pick("Copper plate", "Plaque de cuivre"),
+        .Wire => lang.pick("Wire", "Fil"),
+        .Gear => lang.pick("Gear", "Engrenage"),
+        .Circuit => lang.pick("Circuit", "Circuit"),
     }
 }
 

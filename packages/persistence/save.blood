@@ -116,13 +116,17 @@ pub enum LoadError {
 }
 
 /// One sentence for the player.
-pub fn LoadError.message(e: LoadError) -> str {
+pub fn LoadError.message(e: LoadError, lang: factory.content.Lang) -> str {
     match e {
-        .Unreadable { detail } => "This is not a valid save: ${detail}",
-        .NotASave => "This text is not a Blood Factory save.",
-        .TooNew { version } => "This save comes from a newer version of the game (format ${version}).",
-        .Malformed => "This save is damaged.",
-        .Impossible { why } => "This save is damaged (${why}).",
+        // `detail` is the JSON reader's own description, which exists in English only.
+        .Unreadable { detail } => lang.pick("This is not a valid save: ${detail}", "Ce texte n'est pas une sauvegarde valide : ${detail}"),
+        .NotASave => lang.pick("This text is not a Blood Factory save.", "Ce texte n'est pas une sauvegarde de Blood Factory."),
+        .TooNew { version } => lang.pick(
+            "This save comes from a newer version of the game (format ${version}).",
+            "Cette sauvegarde vient d'une version plus r\u{00e9}cente du jeu (format ${version}).",
+        ),
+        .Malformed => lang.pick("This save is damaged.", "Cette sauvegarde est ab\u{00ee}m\u{00e9}e."),
+        .Impossible { why } => lang.pick("This save is damaged (${why}).", "Cette sauvegarde est ab\u{00ee}m\u{00e9}e (${why})."),
     }
 }
 
