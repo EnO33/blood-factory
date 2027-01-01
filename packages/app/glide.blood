@@ -1,0 +1,89 @@
+/// Camera inertia: the map keeps moving for a moment after the fingers let go of it.
+///
+/// While a finger is down the camera follows it exactly, and the glide only watches how
+/// fast it goes. When the last finger lifts, the camera carries on at that speed and slows
+/// down, the way a sheet of paper pushed across a table does. Touching the screen again
+/// stops it at once, and so does the edge of the map.
+namespace factory.app
+
+/// Milliseconds in which a glide loses about two thirds of its speed.
+priv const GLIDE_MS: f32 = 320.0
+
+/// The speed, in screen pixels per second, under which a glide stops.
+priv const REST_SPEED: f32 = 8.0
+
+/// The fastest a glide may go, in screen pixels per second: a wild flick stays readable.
+priv const TOP_SPEED: f32 = 5000.0
+
+/// How much of the newest frame's speed goes into the measured speed. The rest is what
+/// was measured before: one jumpy frame does not decide where the map flies off to.
+priv const FRESH: f32 = 0.6
+
+/// The camera's momentum.
+@derive(Copy, Eq, Show)
+pub struct Glide {
+    /// Speed of the camera, in tiles per millisecond.
+    priv vx: f32 = 0.0
+    priv vy: f32 = 0.0
+    /// The camera at the end of the last frame.
+    priv x: f32 = 0.0
+    priv y: f32 = 0.0
+    priv zoom: f32 = 0.0
+    /// Whether the screen was touched during the last frame.
+    priv held: bool = false
+}
+
+/// Whether the camera is moving by itself. For the tests of this package.
+priv fn gliding(g: Glide) -> bool { g.vx != 0.0 || g.vy != 0.0 }
+
+priv fn Glide.stop(mut g: Glide, camera: factory.render.Camera) {
+    g.vx = 0.0
+    g.vy = 0.0
+    g.x = camera.x
+    g.y = camera.y
+    g.zoom = camera.zoom
+}
+
+/// One frame of `dt_ms` milliseconds. While the screen is touched, measures how fast the
+/// camera is being moved and returns it unchanged; otherwise returns the camera moved by
+/// what is left of that speed.
+pub fn Glide.frame(mut g: Glide, camera: factory.render.Camera, dt_ms: f32, touching: bool) -> factory.render.Camera {
+    let dt = std.f32.clamp(dt_ms, 1.0, 100.0)
+    if touching {
+        // A finger coming down catches the map: what momentum it had is gone.
+        if !g.held || camera.zoom != g.zoom {
+            g.held = true
+            // (So is a pinch: it moves the camera to keep a point under the fingers.)
+            g.stop(camera)
+            return camera
+        }
+        g.vx = g.vx * (1.0 - FRESH) + (camera.x - g.x) / dt * FRESH
+        g.vy = g.vy * (1.0 - FRESH) + (camera.y - g.y) / dt * FRESH
+        g.x = camera.x
+        g.y = camera.y
+        return camera
+    }
+    g.held = false
+    // Something other than the glide moved the camera (a new game, a loaded view, the edge
+    // of the map holding it back): the momentum is gone.
+    if camera.x != g.x || camera.y != g.y || camera.zoom != g.zoom {
+        g.stop(camera)
+        return camera
+    }
+    let speed = std.f32.hypot(g.vx, g.vy) * camera.zoom * 1000.0
+    if speed < REST_SPEED {
+        g.stop(camera)
+        return camera
+    }
+    if speed > TOP_SPEED {
+        g.vx = g.vx * TOP_SPEED / speed
+        g.vy = g.vy * TOP_SPEED / speed
+    }
+    let moved = factory.render.Camera { x: camera.x + g.vx * dt, y: camera.y + g.vy * dt, ..camera }
+    let kept = std.f32.exp(0.0 - dt / GLIDE_MS)
+    g.vx = g.vx * kept
+    g.vy = g.vy * kept
+    g.x = moved.x
+    g.y = moved.y
+    moved
+}

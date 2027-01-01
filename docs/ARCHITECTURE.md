@@ -136,6 +136,13 @@ HUD keeps drawing. blood-web finds the handler of a DOM event by re-running `dra
 may have changed: after a tap, at the end of a drag, on a button press, and otherwise four
 times a second.
 
+**The camera has momentum.** `Glide` (`packages/app/glide.blood`) watches how fast the
+camera is moved while the screen is touched and, once the last finger lifts, carries it
+on at that speed, slowing it by two thirds every 320 ms. A new touch, a pinch, the edge of
+the map or anything else that moves the camera ends the glide. It is a pure function of
+the camera, the frame's duration and whether the screen is touched, so it is tested
+without a browser.
+
 **The HUD is DOM.** `packages/ui/hud.blood` draws it as blood-web views with its own message
 type (`Press`), which the island lifts into its own with `View.scope`.
 
