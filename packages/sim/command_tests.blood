@@ -99,7 +99,7 @@ test "removing a building returns what it held to the stock" {
     let _ = w.apply(place(.Furnace, at, .North))?
     let index = w.index_of(at) ?? 0
     let c = w.cells[index] ?? Cell { kind: .Furnace, dir: .North }
-    let inv: [u8; 29] = [0u8; 29]
+    let inv: [u8; 38] = [0u8; 38]
     inv[factory.content.Item.IronOre.index()] = 3u8
     inv[factory.content.Item.Coal.index()] = 1u8
     w.cells[index] = .Some(Cell { inv, crafting: true, progress: 7u16, ..c })

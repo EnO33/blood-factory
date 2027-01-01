@@ -13,11 +13,13 @@ pub const FORMAT: str = "blood-factory-save"
 /// - 2: adds `view`, where the player was looking and how fast the game ran.
 /// - 3: fifteen items instead of eight, so every per-item list is longer.
 /// - 4: twenty-nine items; the lists are longer again.
-pub const VERSION: u32 = 4u32
+/// - 5: thirty-eight items.
+pub const VERSION: u32 = 5u32
 
 /// How many items versions 1 and 2 knew, and how many version 3 knew.
 priv const ITEMS_V2: u64 = 8
 priv const ITEMS_V3: u64 = 15
+priv const ITEMS_V4: u64 = 29
 
 /// The fields every version has. Read first, to choose how to read the rest.
 @derive(std.Json)
@@ -132,7 +134,15 @@ pub fn migrate_item_lists(move old: SaveV2) -> SaveV3 {
 /// items version 4 added after the fifteen that existed.
 pub fn migrate_more_items(move old: SaveV3) -> SaveV3 {
     let save = move old
-    lengthen(mut save, ITEMS_V3, factory.content.ITEM_COUNT)
+    lengthen(mut save, ITEMS_V3, ITEMS_V4)
+    save.version = 4u32
+    save
+}
+
+/// A version 4 save as a version 5 save: room for the nine items version 5 added.
+pub fn migrate_station_items(move old: SaveV3) -> SaveV3 {
+    let save = move old
+    lengthen(mut save, ITEMS_V4, factory.content.ITEM_COUNT)
     save.version = VERSION
     save
 }
@@ -191,7 +201,7 @@ pub fn LoadError.message(e: LoadError, lang: factory.content.Lang) -> str {
 }
 
 priv const ROW_LENGTH: u64 = 9
-priv const MACHINE_ROW_LENGTH: u64 = 38
+priv const MACHINE_ROW_LENGTH: u64 = 47
 
 priv fn is_machine(kind: factory.content.Kind) -> bool { kind == .Furnace || kind == .Assembler }
 
@@ -230,7 +240,7 @@ priv fn decode_cell(row: Vec<u32>) -> Option<factory.sim.Placed> {
         .Some(factory.content.Item.from_index(row[4].to_u64() - 1)?)
     }
     if row[5] > std.u16.MAX.to_u32() || row[6] > 1u32 || row[7] > std.u8.MAX.to_u32() || row[8] > 3u32 { return .None }
-    let inv: [u8; 29] = [0u8; 29]
+    let inv: [u8; 38] = [0u8; 38]
     if row.len() == MACHINE_ROW_LENGTH {
         for i in 0..inv.len() {
             let count = row[ROW_LENGTH + i]
@@ -272,9 +282,9 @@ priv fn to_v3(s: factory.sim.Snapshot, view: Option<View>) -> SaveV3 {
 priv fn from_v3(save: SaveV3) -> Option<factory.sim.Snapshot> {
     let count = factory.content.ITEM_COUNT
     if save.stock.len() != count || save.delivered.len() != count || save.used.len() != count { return .None }
-    let stock: [u32; 29] = [0u32; 29]
-    let delivered: [u32; 29] = [0u32; 29]
-    let used: [u64; 29] = [0u64; 29]
+    let stock: [u32; 38] = [0u32; 38]
+    let delivered: [u32; 38] = [0u32; 38]
+    let used: [u64; 38] = [0u64; 38]
     for i in 0..count {
         stock[i] = save.stock[i]
         delivered[i] = save.delivered[i]
@@ -310,18 +320,24 @@ pub fn decode(text: str) -> Result<Saved, LoadError> {
         let old = std.json.decode<SaveV1>(text) catch {
             bad => return .Err(unreadable(bad))
         }
-        migrate_more_items(migrate_item_lists(migrate_v1(move old)))
+        migrate_station_items(migrate_more_items(migrate_item_lists(migrate_v1(move old))))
     } else if header.version == 2u32 {
         let old = std.json.decode<SaveV2>(text) catch {
             bad => return .Err(unreadable(bad))
         }
-        migrate_more_items(migrate_item_lists(move old))
+        migrate_station_items(migrate_more_items(migrate_item_lists(move old)))
     } else {
-        // Versions 3 and 4 have the same fields and differ by the length of their lists.
+        // Versions 3, 4 and 5 have the same fields and differ by the length of their lists.
         let read = std.json.decode<SaveV3>(text) catch {
             bad => return .Err(unreadable(bad))
         }
-        if header.version == 3u32 { migrate_more_items(move read) } else { read }
+        if header.version == 3u32 {
+            migrate_station_items(migrate_more_items(move read))
+        } else if header.version == 4u32 {
+            migrate_station_items(move read)
+        } else {
+            read
+        }
     }
     let view = save.view
     let .Some(snapshot) = from_v3(save) else { return .Err(.Malformed) }

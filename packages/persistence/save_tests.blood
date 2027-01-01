@@ -62,11 +62,16 @@ const GOLDEN_V3: str = r#"{"format":"blood-factory-save","version":3,"width":24,
 /// The same game again, written by the version 4 encoder: the lists are longer again.
 const GOLDEN_V4: str = r#"{"format":"blood-factory-save","version":4,"width":24,"height":24,"seed":11,"tick":250,"level":0,"stock":[0,0,0,67,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"used":[0,0,0,33,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"cells":[[198,0,1,0,1,0,0,0,2],[199,1,1,0,1,5,0,0,2],[200,1,1,0,1,5,0,0,2],[201,1,1,0,1,5,0,0,2],[202,4,1,0,0,0,0,0,2,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[203,6,1,0,0,0,0,0,2]],"view":{"x":10500,"y":8250,"zoom":40000,"speed":2}}"#
 
+/// The same game once more, written by the version 5 encoder.
+const GOLDEN_V5: str = r#"{"format":"blood-factory-save","version":5,"width":24,"height":24,"seed":11,"tick":250,"level":0,"stock":[0,0,0,67,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"used":[0,0,0,33,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"cells":[[198,0,1,0,1,0,0,0,2],[199,1,1,0,1,5,0,0,2],[200,1,1,0,1,5,0,0,2],[201,1,1,0,1,5,0,0,2],[202,4,1,0,0,0,0,0,2,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[203,6,1,0,0,0,0,0,2]],"view":{"x":10500,"y":8250,"zoom":40000,"speed":2}}"#
+
 test "migration: saves of every older version load as the same game" {
     let v1 = decode(GOLDEN_V1)?
     let v2 = decode(GOLDEN_V2)?
     let v3 = decode(GOLDEN_V3)?
     let v4 = decode(GOLDEN_V4)?
+    let v5 = decode(GOLDEN_V5)?
+    assert v4.world == v5.world && v5.view == .Some(LOOKING)
     // Same world, tick for tick; only the view is missing from the oldest save.
     assert v1.world == v4.world && v2.world == v4.world && v3.world == v4.world
     assert v1.view == .None && v2.view == .Some(LOOKING) && v3.view == .Some(LOOKING) && v4.view == .Some(LOOKING)
@@ -80,10 +85,11 @@ test "migration: saves of every older version load as the same game" {
 test "migration: re-saving a version 1 game writes the current version" {
     let old = decode(GOLDEN_V1)?
     let text = encode(old.world, .Some(LOOKING))
-    assert text == GOLDEN_V4
-    assert encode(decode(GOLDEN_V2)?.world, .Some(LOOKING)) == GOLDEN_V4
-    assert encode(decode(GOLDEN_V3)?.world, .Some(LOOKING)) == GOLDEN_V4
-    assert text.contains("\"version\":4") && VERSION == 4u32
+    assert text == GOLDEN_V5
+    assert encode(decode(GOLDEN_V2)?.world, .Some(LOOKING)) == GOLDEN_V5
+    assert encode(decode(GOLDEN_V3)?.world, .Some(LOOKING)) == GOLDEN_V5
+    assert encode(decode(GOLDEN_V4)?.world, .Some(LOOKING)) == GOLDEN_V5
+    assert text.contains("\"version\":5") && VERSION == 5u32
 }
 
 test "migration: each step pads the per-item lists with a zero for every item added" {
@@ -98,9 +104,13 @@ test "migration: each step pads the per-item lists with a zero for every item ad
     assert std.json.encode(v3) == GOLDEN_V3
     let v4 = migrate_more_items(move v3)
     assert v4.version == 4u32 && v4.view == .Some(LOOKING)
-    assert v4.stock.len() == factory.content.ITEM_COUNT && v4.stock[3] == 67u32 && v4.stock[20] == 0u32
-    assert v4.cells[4].len() == 9 + factory.content.ITEM_COUNT && v4.cells[4][9] == 4u32 && v4.cells[0].len() == 9
+    assert v4.stock.len() == 29 && v4.stock[3] == 67u32 && v4.stock[20] == 0u32
+    assert v4.cells[4].len() == 9 + 29 && v4.cells[4][9] == 4u32 && v4.cells[0].len() == 9
     assert std.json.encode(v4) == GOLDEN_V4
+    let v5 = migrate_station_items(move v4)
+    assert v5.version == 5u32 && v5.stock.len() == factory.content.ITEM_COUNT && v5.stock[3] == 67u32
+    assert v5.cells[4].len() == 9 + factory.content.ITEM_COUNT && v5.cells[0].len() == 9
+    assert std.json.encode(v5) == GOLDEN_V5
 }
 
 test "migration: the version 1 struct converts field by field" {
@@ -112,8 +122,8 @@ test "migration: the version 1 struct converts field by field" {
 }
 
 test "the newest golden save is what the encoder writes today" {
-    let saved = decode(GOLDEN_V4)?
-    assert encode(saved.world, saved.view) == GOLDEN_V4
+    let saved = decode(GOLDEN_V5)?
+    assert encode(saved.world, saved.view) == GOLDEN_V5
 }
 
 test "the golden version 1 save still loads" {
@@ -145,7 +155,7 @@ test "every way a text can be wrong has its own error" {
     assert refusal("[1,2,3]") is .Some(.Unreadable { .. })
     assert refusal("{\"format\":\"something-else\",\"version\":1}") == .Some(.NotASave)
     assert refusal("{\"format\":\"blood-factory-save\",\"version\":0}") == .Some(.NotASave)
-    assert refusal("{\"format\":\"blood-factory-save\",\"version\":5}") == .Some(.TooNew { version: 5u32 })
+    assert refusal("{\"format\":\"blood-factory-save\",\"version\":6}") == .Some(.TooNew { version: 6u32 })
     // A view that is not four numbers.
     assert refusal(GOLDEN_V3.replace("\"speed\":2", "\"speed\":\"fast\"")) is .Some(.Unreadable { .. })
     // A version 2 save with per-item lists of the wrong length stays wrong after migration.

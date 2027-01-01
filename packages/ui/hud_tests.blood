@@ -68,7 +68,7 @@ test "the icon style sheet has one rule per sprite, placed on its cell" {
 }
 
 test "a building is affordable when the stock holds every part of its cost" {
-    let stock: [u32; 29] = [0u32; 29]
+    let stock: [u32; 38] = [0u32; 38]
     assert !affordable(stock, .Conveyor)
     stock[factory.content.Item.IronPlate.index()] = 100u32
     assert affordable(stock, .Miner) && affordable(stock, .Furnace)

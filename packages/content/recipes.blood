@@ -27,15 +27,25 @@ pub enum Recipe {
     Capsule
     Satellite
     Rocket
+    Pipe
+    Cable
+    Lens
+    Laser
+    Generator
+    Antenna
+    Habitat
+    Station
+    Probe
 }
 
 /// Number of recipes.
-pub const RECIPE_COUNT: u64 = 23
+pub const RECIPE_COUNT: u64 = 32
 
 /// Every recipe, in index order.
-pub const RECIPE_LIST: [Recipe; 23] = [
+pub const RECIPE_LIST: [Recipe; 32] = [
     .IronPlate, .CopperPlate, .Wire, .Gear, .Circuit, .Brick, .Steel, .Motor, .Frame, .Module, .Robot,
     .Glass, .Concrete, .Processor, .Battery, .Solar, .Fuel, .Engine, .Hull, .Booster, .Capsule, .Satellite, .Rocket,
+    .Pipe, .Cable, .Lens, .Laser, .Generator, .Antenna, .Habitat, .Station, .Probe,
 ]
 
 /// Position of `r` in `RECIPE_LIST`.
@@ -64,6 +74,15 @@ pub fn Recipe.index(r: Recipe) -> u64 {
         .Capsule => 20,
         .Satellite => 21,
         .Rocket => 22,
+        .Pipe => 23,
+        .Cable => 24,
+        .Lens => 25,
+        .Laser => 26,
+        .Generator => 27,
+        .Antenna => 28,
+        .Habitat => 29,
+        .Station => 30,
+        .Probe => 31,
     }
 }
 
@@ -87,7 +106,7 @@ pub struct RecipeSpec {
 }
 
 /// One row per `Recipe`, in `RECIPE_LIST` order.
-pub const RECIPES: [RecipeSpec; 23] = [
+pub const RECIPES: [RecipeSpec; 32] = [
     RecipeSpec {
         recipe: .IronPlate, machine: .Furnace,
         inputs: [Stack { item: .IronOre, count: 2u32 }, Stack { item: .Coal, count: 1u32 }],
@@ -205,6 +224,51 @@ pub const RECIPES: [RecipeSpec; 23] = [
         recipe: .Rocket, machine: .Assembler,
         inputs: [Stack { item: .Capsule, count: 1u32 }, Stack { item: .Booster, count: 1u32 }],
         output: Stack { item: .Rocket, count: 1u32 }, ticks: 160u32,
+    },
+    RecipeSpec {
+        recipe: .Pipe, machine: .Assembler,
+        inputs: [Stack { item: .Steel, count: 1u32 }, NO_STACK],
+        output: Stack { item: .Pipe, count: 2u32 }, ticks: 40u32,
+    },
+    RecipeSpec {
+        recipe: .Cable, machine: .Assembler,
+        inputs: [Stack { item: .Wire, count: 3u32 }, Stack { item: .Glass, count: 1u32 }],
+        output: Stack { item: .Cable, count: 1u32 }, ticks: 60u32,
+    },
+    RecipeSpec {
+        recipe: .Lens, machine: .Assembler,
+        inputs: [Stack { item: .Glass, count: 2u32 }, NO_STACK],
+        output: Stack { item: .Lens, count: 1u32 }, ticks: 60u32,
+    },
+    RecipeSpec {
+        recipe: .Laser, machine: .Assembler,
+        inputs: [Stack { item: .Lens, count: 1u32 }, Stack { item: .Battery, count: 1u32 }],
+        output: Stack { item: .Laser, count: 1u32 }, ticks: 80u32,
+    },
+    RecipeSpec {
+        recipe: .Generator, machine: .Assembler,
+        inputs: [Stack { item: .Engine, count: 1u32 }, Stack { item: .Pipe, count: 2u32 }],
+        output: Stack { item: .Generator, count: 1u32 }, ticks: 120u32,
+    },
+    RecipeSpec {
+        recipe: .Antenna, machine: .Assembler,
+        inputs: [Stack { item: .Cable, count: 2u32 }, Stack { item: .Frame, count: 1u32 }],
+        output: Stack { item: .Antenna, count: 1u32 }, ticks: 100u32,
+    },
+    RecipeSpec {
+        recipe: .Habitat, machine: .Assembler,
+        inputs: [Stack { item: .Capsule, count: 1u32 }, Stack { item: .Solar, count: 1u32 }],
+        output: Stack { item: .Habitat, count: 1u32 }, ticks: 160u32,
+    },
+    RecipeSpec {
+        recipe: .Station, machine: .Assembler,
+        inputs: [Stack { item: .Habitat, count: 1u32 }, Stack { item: .Generator, count: 1u32 }],
+        output: Stack { item: .Station, count: 1u32 }, ticks: 200u32,
+    },
+    RecipeSpec {
+        recipe: .Probe, machine: .Assembler,
+        inputs: [Stack { item: .Satellite, count: 1u32 }, Stack { item: .Antenna, count: 1u32 }],
+        output: Stack { item: .Probe, count: 1u32 }, ticks: 160u32,
     },
 ]
 

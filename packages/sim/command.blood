@@ -88,7 +88,7 @@ priv fn World.refresh_around(mut w: World, at: u64) {
 priv fn World.unload(mut w: World, c: Cell) -> Cell {
     if c.slot is .Some(item) { w.stock[item.index()] += 1u32 }
     for i in 0..c.inv.len() { w.stock[i] += c.inv[i].to_u32() }
-    Cell { slot: .None, inv: [0u8; 29], progress: 0u16, crafting: false, ..c }
+    Cell { slot: .None, inv: [0u8; 38], progress: 0u16, crafting: false, ..c }
 }
 
 priv fn World.place(

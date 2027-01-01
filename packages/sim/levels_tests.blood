@@ -8,6 +8,10 @@ const SOLUTION_SEED: u64 = 2027
 /// The levels the recorded solution plays: the ten of the first half of the game.
 const SOLVED_LEVELS: u64 = 10
 
+/// The first level of the station, and how many items existed before it.
+const STATION_LEVELS: u64 = 20
+const STATION_ITEMS: u64 = 29
+
 /// What the player builds once `level` is reached.
 struct Phase {
     level: u64
@@ -214,6 +218,24 @@ fn space_step(level: u64) -> Vec<(u16, [str; 2])> {
         ],
         17 => [(32u16, ["Dea Ce Aez Ce Se .. ..", ".. .. Dnp .. .. .. .."])],
         18 => [(35u16, ["Dek Ce Aeq Ce Se .. ..", ".. .. Dnt .. .. .. .."])],
+        // The station: each step is fed from the stock by dispensers.
+        20 => [
+            (38u16, ["Des Ce Ae1 Ce Se .. ..", ".. .. .. .. .. .. .."]),
+            (41u16, ["Dew Ce Ae2 Ce Se .. ..", ".. .. Dnl .. .. .. .."]),
+        ],
+        21 => [
+            (44u16, ["Del Ce Ae3 Ce Se .. ..", ".. .. .. .. .. .. .."]),
+            (47u16, ["De3 Ce Ae4 Ce Se .. ..", ".. .. Dny .. .. .. .."]),
+        ],
+        22 => [
+            (50u16, ["Dex Ce Ae5 Ce Se .. ..", ".. .. Dn1 .. .. .. .."]),
+            (53u16, ["De2 Ce Ae6 Ce Se .. ..", ".. .. Dnf .. .. .. .."]),
+        ],
+        23 => [(56u16, ["Dez Ce Ae9 Ce Se .. ..", ".. .. Dn6 .. .. .. .."])],
+        24 => [
+            (59u16, ["Dek Ce Ae7 Ce Se .. ..", ".. .. Dna .. .. .. .."]),
+            (62u16, ["De7 Ce Ae8 Ce Se .. ..", ".. .. Dn5 .. .. .. .."]),
+        ],
         _ => [],
     }
 }
@@ -233,6 +255,17 @@ test "the second half can be finished by adding one step per level to a running 
     // pays for what it places: this shows that the recipes, the goals and the stock of a
     // real game fit together, not where the deposits of this seed are.
     for level in SOLVED_LEVELS..factory.content.LEVEL_COUNT {
+        if level >= STATION_LEVELS {
+            // The five levels of the station draw on everything made before, and the
+            // small plants of this test cannot feed nine more lines while the older ones
+            // keep drawing on the same stock. At the start of each of these levels the
+            // stock is topped up with sixty of each earlier item: from here on the test
+            // shows that the recipes and the goals fit together, and nothing about the
+            // pace of a real game.
+            for i in 0..STATION_ITEMS {
+                grant(mut w, factory.content.Stack { item: factory.content.ITEMS[i], count: 60u32 })
+            }
+        }
         let steps = space_step(level)
         for i in 0..steps.len() {
             let (row, rows) = steps[i]

@@ -16,7 +16,7 @@ pub struct Cell {
     /// Furnace and assembler: a craft is under way. Its inputs stay in `inv` until it ends.
     pub crafting: bool = false
     /// Furnace and assembler: items held, inputs and outputs alike, by `Item.index()`.
-    pub inv: [u8; 29] = [0u8; 29]
+    pub inv: [u8; 38] = [0u8; 38]
     /// Splitter: the output to try first. Merger: the input to serve first. Counts 0, 1, 2.
     pub turn: u8 = 0u8
     /// Conveyor, splitter and merger: the side the slot item came in from.
@@ -39,16 +39,16 @@ pub struct World {
     /// Tile indexes of every building, ascending. Ticks visit buildings in this order.
     priv active: Vec<u32>
     /// Items available to pay for buildings, by `Item.index()`.
-    priv stock: [u32; 29]
+    priv stock: [u32; 38]
     /// Items that entered the game (start stock, rewards, mined, crafted), by item.
-    priv made: [u64; 29]
+    priv made: [u64; 38]
     /// Items that left the game (crafted into something else, or locked in buildings as
     /// their cost until they are removed), by item.
-    priv used: [u64; 29]
+    priv used: [u64; 38]
     /// Index into `factory.content.LEVELS` of the current objective; `LEVEL_COUNT` in free play.
     priv level: u32
     /// Items delivered to storage since the current level started, by item.
-    priv delivered: [u32; 29]
+    priv delivered: [u32; 38]
     /// Working memory and statistics derived from the rest. Never part of equality or saves.
     priv derived: Derived
 }
@@ -68,7 +68,7 @@ pub struct Derived {
     /// The second of `window` being filled.
     priv second: u32
     /// Deliveries over the whole window, by item: the rate per minute.
-    priv rates: [u32; 29]
+    priv rates: [u32; 38]
 }
 
 impl std.Eq for Derived {
@@ -80,7 +80,7 @@ priv fn Derived.new(tiles: u64) -> Derived {
         offers: Vec.filled(tiles, 0u8),
         window: Vec.filled((RATE_SECONDS.to_u64()) * factory.content.ITEM_COUNT, 0u16),
         second: 0u32,
-        rates: [0u32; 29],
+        rates: [0u32; 38],
     }
 }
 
@@ -105,11 +105,11 @@ priv fn create(config: MapConfig) -> World {
         ores: generate_ores(config),
         cells: Vec.filled(tiles, .None),
         active: [],
-        stock: [0u32; 29],
-        made: [0u64; 29],
-        used: [0u64; 29],
+        stock: [0u32; 38],
+        made: [0u64; 38],
+        used: [0u64; 38],
         level: 0u32,
-        delivered: [0u32; 29],
+        delivered: [0u32; 38],
         derived: Derived.new(tiles),
     }
     for i in 0..factory.content.STARTING_STOCK.len() {
@@ -203,8 +203,8 @@ priv fn grant(mut w: World, s: factory.content.Stack) {
 pub fn World.made(w: World, item: factory.content.Item) -> u64 { w.made[item.index()] }
 
 /// Every item that exists right now, by item: the stock plus everything buildings hold.
-pub fn World.holdings(w: World) -> [u64; 29] {
-    let held: [u64; 29] = [0u64; 29]
+pub fn World.holdings(w: World) -> [u64; 38] {
+    let held: [u64; 38] = [0u64; 38]
     for i in 0..held.len() { held[i] = w.stock[i].to_u64() }
     for i in 0..w.active.len() {
         if w.cells[w.active[i].to_u64()] is .Some(c) {

@@ -34,17 +34,27 @@ pub enum Item {
     Capsule
     Satellite
     Rocket
+    Pipe
+    Cable
+    Lens
+    Laser
+    Generator
+    Antenna
+    Habitat
+    Station
+    Probe
 }
 
 /// Number of item kinds; the length of every per-item array.
-pub const ITEM_COUNT: u64 = 29
+pub const ITEM_COUNT: u64 = 38
 
 /// Every item, in index order.
-pub const ITEMS: [Item; 29] = [
+pub const ITEMS: [Item; 38] = [
     .IronOre, .CopperOre, .Coal, .IronPlate, .CopperPlate, .Wire, .Gear, .Circuit,
     .Stone, .Brick, .Steel, .Motor, .Frame, .Module, .Robot,
     .Sand, .Sulfur, .Glass, .Concrete, .Processor, .Battery, .Solar,
     .Fuel, .Engine, .Hull, .Booster, .Capsule, .Satellite, .Rocket,
+    .Pipe, .Cable, .Lens, .Laser, .Generator, .Antenna, .Habitat, .Station, .Probe,
 ]
 
 /// Position of `i` in `ITEMS`.
@@ -79,6 +89,15 @@ pub fn Item.index(i: Item) -> u64 {
         .Capsule => 26,
         .Satellite => 27,
         .Rocket => 28,
+        .Pipe => 29,
+        .Cable => 30,
+        .Lens => 31,
+        .Laser => 32,
+        .Generator => 33,
+        .Antenna => 34,
+        .Habitat => 35,
+        .Station => 36,
+        .Probe => 37,
     }
 }
 
@@ -119,6 +138,15 @@ pub fn Item.name(i: Item, lang: Lang) -> str {
         .Capsule => lang.pick("Capsule", "Capsule"),
         .Satellite => lang.pick("Satellite", "Satellite"),
         .Rocket => lang.pick("Rocket", "Fus\u{00e9}e"),
+        .Pipe => lang.pick("Pipe", "Tuyau"),
+        .Cable => lang.pick("Cable", "C\u{00e2}ble"),
+        .Lens => lang.pick("Lens", "Lentille"),
+        .Laser => lang.pick("Laser", "Laser"),
+        .Generator => lang.pick("Generator", "G\u{00e9}n\u{00e9}rateur"),
+        .Antenna => lang.pick("Antenna", "Antenne"),
+        .Habitat => lang.pick("Habitat", "Habitat"),
+        .Station => lang.pick("Station", "Station"),
+        .Probe => lang.pick("Probe", "Sonde"),
     }
 }
 

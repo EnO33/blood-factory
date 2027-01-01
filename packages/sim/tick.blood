@@ -329,7 +329,7 @@ priv fn World.settle(mut w: World) {
     }
     for k in 0..spec.reward.len() { grant(mut w, spec.reward[k]) }
     w.level += 1u32
-    w.delivered = [0u32; 29]
+    w.delivered = [0u32; 38]
 }
 
 /// Advances the simulation by one tick.

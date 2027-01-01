@@ -35,6 +35,7 @@ south-west and south-east of the centre, the two corners the first ores left emp
 | Iron plate, Copper plate, Brick, Glass | a furnace |
 | Wire, Gear, Circuit, Steel, Motor, Frame, Module, Robot | an assembler |
 | Concrete, Processor, Battery, Solar panel, Fuel, Engine, Hull, Booster, Capsule, Satellite, Rocket | an assembler |
+| Pipe, Cable, Lens, Laser, Generator, Antenna, Habitat, Station, Probe | an assembler |
 
 ## Recipes
 
@@ -65,6 +66,15 @@ Time is in simulation ticks; there are 20 ticks per second at speed x1.
 | Capsule | Assembler | 1 hull + 1 processor | 1 capsule | 120 | 10 capsules |
 | Satellite | Assembler | 1 solar panel + 1 processor | 1 satellite | 120 | 10 satellites |
 | Rocket | Assembler | 1 capsule + 1 booster | 1 rocket | 160 | 7.5 rockets |
+| Pipe | Assembler | 1 steel | 2 pipes | 40 | 60 pipes |
+| Cable | Assembler | 3 wires + 1 glass | 1 cable | 60 | 20 cables |
+| Lens | Assembler | 2 glass | 1 lens | 60 | 20 lenses |
+| Laser | Assembler | 1 lens + 1 battery | 1 laser | 80 | 15 lasers |
+| Generator | Assembler | 1 engine + 2 pipes | 1 generator | 120 | 10 generators |
+| Antenna | Assembler | 2 cables + 1 frame | 1 antenna | 100 | 12 antennas |
+| Habitat | Assembler | 1 capsule + 1 solar panel | 1 habitat | 160 | 7.5 habitats |
+| Station | Assembler | 1 habitat + 1 generator | 1 station | 200 | 6 stations |
+| Probe | Assembler | 1 satellite + 1 antenna | 1 probe | 160 | 7.5 probes |
 
 A furnace picks its recipe from what it holds. An assembler runs the recipe the player
 chose (gear by default).
@@ -200,7 +210,7 @@ furnace and one coal miner fuels two.
 ## Levels
 
 A goal counts items delivered to storage since the level started. Completing a level adds the
-reward to the stock. After level 20 the game continues in free play.
+reward to the stock. After level 25 the game continues in free play.
 
 | # | Title | Deliver | Reward |
 | --- | --- | --- | --- |
@@ -223,7 +233,12 @@ reward to the stock. After level 20 the game continues in free play.
 | 17 | Stages | 5 boosters, 5 capsules | 80 iron plates, 40 copper plates |
 | 18 | Orbit | 5 satellites | 80 iron plates, 40 copper plates |
 | 19 | Lift-off | 3 rockets | 100 iron plates, 30 steel |
-| 20 | Space programme | 10 rockets, 10 satellites | none |
+| 20 | Space programme | 10 rockets, 10 satellites | 100 iron plates, 50 copper plates |
+| 21 | Fittings | 20 pipes, 20 cables | 100 iron plates, 30 steel |
+| 22 | Optics | 15 lenses, 8 lasers | 100 iron plates, 50 copper plates |
+| 23 | Power and signal | 5 generators, 5 antennas | 120 iron plates, 40 steel |
+| 24 | Deep space | 3 probes | 120 iron plates, 60 copper plates |
+| 25 | The station | 3 stations | none |
 
 The first five levels teach belts: everything flows from the mines to one plant. The next
 five teach the stock: each new product gets its own small plant, fed by dispensers with
@@ -251,6 +266,7 @@ is earned by finishing levels, and each thing arrives with the level that first 
 | 9 | Drill | Frame, Module |
 | 10 | | Robot |
 | 12 to 19 | | Concrete; Processor; Battery, Fuel; Solar panel; Engine, Hull; Booster, Capsule; Satellite; Rocket |
+| 21 to 25 | | Pipe, Cable; Lens, Laser; Generator, Antenna; Probe; Habitat, Station |
 
 The build bar shows what is locked, dimmed, with the level that opens it. The objective
 shows what finishing the current level will unlock, the card of a completed level shows
@@ -301,3 +317,9 @@ reached within ten minutes of game time. Those plants are placed with `World.bui
 which puts ore under its miners and pays for what it places. So the test shows that the
 recipes, the goals and the stock of a real game fit together; it does not show where
 sand and sulfur lie on seed 2027 or that the costs were affordable at that moment.
+
+Levels 21 to 25 have a weaker proof again. They draw on everything made before, and the
+older plants of that test keep drawing on the same stock, so at the start of each of
+these levels the test tops the stock up with sixty of every earlier item. It shows that
+the recipes and the goals fit together. It says nothing about how long a real factory
+takes to get there, and a player will have to build more of the earlier plants.
