@@ -43,6 +43,8 @@ priv fn ore_of(letter: u8) -> Option<factory.content.Ore> {
         'c' => .Some(.Copper),
         'k' => .Some(.Coal),
         's' => .Some(.Stone),
+        'd' => .Some(.Sand),
+        'f' => .Some(.Sulfur),
         _ => .None,
     }
 }
@@ -60,6 +62,18 @@ priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
         'f' => .Some(.Frame),
         'o' => .Some(.Module),
         'r' => .Some(.Robot),
+        'l' => .Some(.Glass),
+        'n' => .Some(.Concrete),
+        'p' => .Some(.Processor),
+        'y' => .Some(.Battery),
+        'a' => .Some(.Solar),
+        'e' => .Some(.Fuel),
+        'x' => .Some(.Engine),
+        'h' => .Some(.Hull),
+        't' => .Some(.Booster),
+        'k' => .Some(.Capsule),
+        'z' => .Some(.Satellite),
+        'q' => .Some(.Rocket),
         _ => .None,
     }
 }

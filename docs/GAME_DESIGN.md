@@ -12,25 +12,29 @@ more buildings.
 ## Map
 
 A square grid, 64 x 64 tiles by default. The size is a parameter (up to 1024 per side), not a
-constant. Some tiles carry an ore deposit: iron, copper, coal or stone. Deposits never run
+constant. Some tiles carry an ore deposit: iron, copper, coal, stone, sand or sulfur. Deposits never run
 out. The map is generated from a seed, so the same seed always gives the same map.
 
 A new game can be started on a map of 48, 64, 96 or 128 tiles per side (the menu offers
 these; the simulation takes any size from 16 to 1024). It opens centred and zoomed out
-just enough to show the four starting deposits.
+just enough to show the starting deposits.
 
 Stone was added after the first version. It is laid down after the other ores and never
 replaces one, so a seed still gives the iron, copper and coal it always gave and miners in
 older saves still stand on their ore. Its starting deposit goes on the free ground nearest
 to a point north of the centre.
 
+Sand and sulfur came later still and follow the same rule. Their starting deposits go
+south-west and south-east of the centre, the two corners the first ores left empty.
+
 ## Items
 
 | Item | Comes from |
 | --- | --- |
-| Iron ore, Copper ore, Coal, Stone | a miner on the matching deposit |
-| Iron plate, Copper plate, Brick | a furnace |
+| Iron ore, Copper ore, Coal, Stone, Sand, Sulfur | a miner on the matching deposit |
+| Iron plate, Copper plate, Brick, Glass | a furnace |
 | Wire, Gear, Circuit, Steel, Motor, Frame, Module, Robot | an assembler |
+| Concrete, Processor, Battery, Solar panel, Fuel, Engine, Hull, Booster, Capsule, Satellite, Rocket | an assembler |
 
 ## Recipes
 
@@ -49,6 +53,18 @@ Time is in simulation ticks; there are 20 ticks per second at speed x1.
 | Frame | Assembler | 2 steel + 1 brick | 1 frame | 80 | 15 frames |
 | Module | Assembler | 2 circuits + 1 motor | 1 module | 80 | 15 modules |
 | Robot | Assembler | 1 frame + 1 module | 1 robot | 120 | 10 robots |
+| Glass | Furnace | 2 sand + 1 coal | 2 glass | 40 | 60 glass |
+| Concrete | Assembler | 1 brick + 1 sand | 1 concrete | 40 | 30 concrete |
+| Processor | Assembler | 2 circuits + 1 glass | 1 processor | 80 | 15 processors |
+| Battery | Assembler | 1 copper plate + 1 sulfur | 1 battery | 60 | 20 batteries |
+| Solar panel | Assembler | 2 glass + 1 battery | 1 solar panel | 80 | 15 panels |
+| Fuel | Assembler | 1 coal + 1 sulfur | 1 fuel | 40 | 30 fuel |
+| Engine | Assembler | 2 motors + 1 steel | 1 engine | 100 | 12 engines |
+| Hull | Assembler | 2 frames + 1 concrete | 1 hull | 100 | 12 hulls |
+| Booster | Assembler | 1 engine + 2 fuel | 1 booster | 120 | 10 boosters |
+| Capsule | Assembler | 1 hull + 1 processor | 1 capsule | 120 | 10 capsules |
+| Satellite | Assembler | 1 solar panel + 1 processor | 1 satellite | 120 | 10 satellites |
+| Rocket | Assembler | 1 capsule + 1 booster | 1 rocket | 160 | 7.5 rockets |
 
 A furnace picks its recipe from what it holds. An assembler runs the recipe the player
 chose (gear by default).
@@ -57,7 +73,12 @@ Steel is an assembler recipe although it is smelted: a furnace sends out anythin
 furnace can make, so one that was fed iron plates would send them straight out again. Only
 recipes whose inputs are raw (ore, stone, coal) can be furnace recipes.
 
-A robot, the last item, takes 8 iron ore, 4 copper ore, 1 stone and 8.5 coal.
+A robot takes 8 iron ore, 4 copper ore, 1 stone and 8.5 coal.
+
+The second half of the tree is a space programme. A rocket is a capsule (a hull and a
+processor) on a booster (an engine and fuel); a satellite is a solar panel and a
+processor. Nothing uses more than two inputs, so every step is one assembler fed from
+two sides.
 
 ## Buildings
 
