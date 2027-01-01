@@ -32,6 +32,8 @@ documentation.
 - [x] `sim` (4/4): property tests (conservation, replay) and model checking of the conveyor
       and the splitter — `ARCHITECTURE.md`, "How the simulation is tested"
 
+- [x] `sim`: snapshot and validated restore (what a save file holds)
+
 ## Next
 
 - [ ] `persistence`: versioned save format with migrations

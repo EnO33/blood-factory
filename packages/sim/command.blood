@@ -68,7 +68,7 @@ priv fn World.feed_of(w: World, at: u64, dir: Dir) -> Option<Side> {
 }
 
 /// Recomputes the feed side of the conveyor on `at`, if there is one.
-priv fn World.refresh_feed(mut w: World, at: u64) {
+priv fn refresh_feed(mut w: World, at: u64) {
     if w.cells[at] is .Some(c) {
         if c.kind == .Conveyor {
             w.cells[at] = .Some(Cell { feed: w.feed_of(at, c.dir), ..c })
@@ -78,9 +78,9 @@ priv fn World.refresh_feed(mut w: World, at: u64) {
 
 /// Recomputes feeds after the building on `at` appeared, turned or went away.
 priv fn World.refresh_around(mut w: World, at: u64) {
-    w.refresh_feed(at)
+    refresh_feed(mut w, at)
     for i in 0..DIRS.len() {
-        if w.neighbor(at, DIRS[i]) is .Some(n) { w.refresh_feed(n) }
+        if w.neighbor(at, DIRS[i]) is .Some(n) { refresh_feed(mut w, n) }
     }
 }
 

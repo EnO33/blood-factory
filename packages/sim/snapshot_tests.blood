@@ -1,0 +1,146 @@
+namespace factory.sim
+
+/// A game as a player would have it: real deposits, real commands, some play time.
+fn played(seed: u64, ticks: u64) -> World fails { BadMap } {
+    let w = World.new(MapConfig { width: 40u32, height: 40u32, seed })?
+    let ore = find_tile(w, true)
+    let _ = w.apply(place(.Miner, ore, .East))
+    for step in 1..6u16 {
+        let _ = w.apply(place(.Conveyor, pos(ore.x + step, ore.y), .East))
+    }
+    let _ = w.apply(place(.Storage, pos(ore.x + 6u16, ore.y), .East))
+    let _ = w.apply(place(.Furnace, pos(1u16, 1u16), .South))
+    w.run(ticks)
+    w
+}
+
+test "a snapshot restores to an equal world that then runs identically" {
+    let w = played(3, 333)?
+    let copy = World.restore(w.snapshot())?
+    assert copy == w
+    assert copy.is_conserved()
+    w.run(500)
+    copy.run(500)
+    assert copy == w
+}
+
+test "snapshot and restore round-trip after random play" (seed: u64, mut random: std.Tape) {
+    let w = played(seed, 0)?
+    for _ in 0..80u64 {
+        let _ = w.apply(any_command(mut random))
+        w.run(random.pick(30))
+    }
+    let copy = World.restore(w.snapshot())?
+    assert copy == w
+    copy.run(200)
+    w.run(200)
+    assert copy == w
+}
+
+/// The snapshot of a small running factory, for tampering with.
+fn sample() -> Snapshot fails { BadMap } {
+    played(9, 150)?.snapshot()
+}
+
+fn refused(s: Snapshot) -> Option<BadSnapshot> {
+    match World.restore(s) {
+        .Ok(_) => .None,
+        .Err(why) => .Some(why),
+    }
+}
+
+test "damaged snapshots are refused with a reason, never trapped on" {
+    let good = sample()?
+    assert refused(good) == .None
+
+    let s = sample()?
+    s.config = MapConfig { width: 4u32, height: 40u32, seed: 9 }
+    assert refused(s) == .Some(.Map)
+
+    s = sample()?
+    s.level = 99u32
+    assert refused(s) == .Some(.Counter)
+
+    s = sample()?
+    s.stock[0] = std.u32.MAX
+    assert refused(s) == .Some(.Counter)
+
+    s = sample()?
+    s.cells[0].at = 40u32 * 40u32
+    assert refused(s) == .Some(.Position)
+
+    s = sample()?
+    s.cells[1].at = s.cells[0].at
+    assert refused(s) == .Some(.Position)
+
+    // A miner moved off its deposit.
+    s = sample()?
+    for i in 0..s.cells.len() {
+        if s.cells[i].cell.kind == .Miner { s.cells[i].cell = Cell { kind: .Conveyor, dir: .East } }
+        if s.cells[i].cell.kind == .Furnace { s.cells[i].cell = Cell { kind: .Miner, dir: .East } }
+    }
+    assert refused(s) == .Some(.Deposit)
+
+    // A conveyor with a recipe, an inventory, or an item that ran off its tile.
+    let belt: u64 = 0
+    for i in 0..good.cells.len() {
+        if good.cells[i].cell.kind == .Conveyor { belt = i }
+    }
+    s = sample()?
+    s.cells[belt].cell.recipe = .Some(.Gear)
+    assert refused(s) == .Some(.Recipe)
+    s = sample()?
+    s.cells[belt].cell.inv[2] = 1u8
+    assert refused(s) == .Some(.Contents)
+    s = sample()?
+    s.cells[belt].cell.slot = .Some(.Coal)
+    s.cells[belt].cell.progress = 60000u16
+    assert refused(s) == .Some(.Contents)
+    s = sample()?
+    s.cells[belt].cell.turn = 3u8
+    assert refused(s) == .Some(.Contents)
+
+    // A furnace told it is crafting gears, or crafting without its inputs.
+    let furnace: u64 = 0
+    for i in 0..good.cells.len() {
+        if good.cells[i].cell.kind == .Furnace { furnace = i }
+    }
+    s = sample()?
+    s.cells[furnace].cell.recipe = .Some(.Gear)
+    assert refused(s) == .Some(.Recipe)
+    s = sample()?
+    s.cells[furnace].cell.recipe = .Some(.IronPlate)
+    s.cells[furnace].cell.crafting = true
+    assert refused(s) == .Some(.Contents)
+    s = sample()?
+    s.cells[furnace].cell.crafting = true
+    assert refused(s) == .Some(.Recipe)
+    s = sample()?
+    s.cells[furnace].cell.inv[0] = 200u8
+    assert refused(s) == .Some(.Contents)
+}
+
+test "arbitrary snapshots never trap, and whatever is accepted runs and conserves" (seed: u64, mut random: std.Tape) {
+    let s = sample()?
+    // Scramble a few fields of a valid snapshot with arbitrary values.
+    for _ in 0..(1 + random.pick(6)) {
+        let i = random.pick(s.cells.len())
+        match random.pick(9) {
+            0 => s.cells[i].at = random.pick(2000).to_u32(),
+            1 => s.cells[i].cell.kind = factory.content.KINDS[random.pick(factory.content.KIND_COUNT)],
+            2 => s.cells[i].cell.recipe = .Some(factory.content.RECIPE_LIST[random.pick(factory.content.RECIPE_COUNT)]),
+            3 => s.cells[i].cell.slot = .Some(factory.content.ITEMS[random.pick(factory.content.ITEM_COUNT)]),
+            4 => s.cells[i].cell.progress = random.pick(70).to_u16(),
+            5 => s.cells[i].cell.crafting = random.bool(),
+            6 => s.cells[i].cell.inv[random.pick(8)] = random.pick(40).to_u8(),
+            7 => s.cells[i].cell.turn = random.pick(5).to_u8(),
+            _ => s.level = random.pick(8).to_u32(),
+        }
+    }
+    if World.restore(s) is .Ok(w) {
+        assert w.is_conserved()
+        w.run(300)
+        assert w.is_conserved()
+    }
+    let _ = seed
+}
