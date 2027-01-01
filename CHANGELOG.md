@@ -63,6 +63,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The ground is land: grass and earth with relief. Deposits are outcrops of rock strewn
+  with lumps of ore, drawn as part of the ground instead of one picture per tile.
 - Sprites are painted at twice the resolution; machines have bevelled casings; deposits
   are continuous rocky outcrops.
 - Feedback: the objective's count jumps and its bar glows on every delivery, stock

@@ -126,14 +126,14 @@ fn above(w: factory.sim.World) -> Camera {
     Camera { x: 8.0, y: 8.0, zoom: 16.0, width: 400.0, height: 400.0 }.clamped(w.width(), w.height())
 }
 
-test "a frame draws one sprite per visible deposit and carried item, and two per building" {
+test "a frame draws buildings, their shadows and what they carry; deposits are not sprites" {
     let w = scene(["Mei Ce Ce Ce Se"])?
     let out = std.bytes.Bytes.new()
-    // Three leftover deposits of the cleared stress block, one under the new miner; then
+    // No sprite for the deposits (the ground shader draws them); then
     // each of the five buildings and the shadow it casts, with a second, contact shadow
     // under the miner and the storage; and the miner's turning drill and its dust.
     let empty = collect(w, above(w), 0.0, Overlay {}, mut out)
-    assert empty - scenery(w, above(w)) == 4u32 + 5u32 + 7u32 + 2u32
+    assert empty - scenery(w, above(w)) == 5u32 + 7u32 + 2u32
     assert out.len() == (empty * INSTANCE_BYTES).to_u64()
     // After 26 ticks the first ore is on the second conveyor.
     w.run(26)
@@ -192,7 +192,7 @@ test "the first frame uploads programs and atlas, later frames only draw" {
     let second = web.GpuBuffer.new()
     r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
     assert first.encoded_len() > second.encoded_len() + (ATLAS_COLS * CELL_PX * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
-    assert r.instance_count() - scenery(w, above(w)) == 14u32
+    assert r.instance_count() - scenery(w, above(w)) == 10u32
     // After a lost context everything is uploaded again.
     r.reset()
     let third = web.GpuBuffer.new()
@@ -257,7 +257,7 @@ test "halving an image averages blocks of four pixels" {
     assert halved(wide, 4u32, 2u32) == [8u8, 8u8, 8u8, 8u8, 100u8, 0u8, 0u8, 200u8]
 }
 
-test "shadows are drawn after the deposits and before every building" {
+test "shadows are drawn before every building" {
     let w = scene(["Mei Fe Ce"])?
     let out = std.bytes.Bytes.new()
     let n = collect(w, above(w), 0.0, Overlay {}, mut out)
@@ -548,4 +548,48 @@ test "a storage lights up as an item reaches the end of the belt that feeds it" 
     assert seen_dark && seen_lit && brightest > 0.6 && brightest <= 1.0
     // A belt that points elsewhere lights nothing: the miner's tile receives nothing.
     assert arriving(w, 2u32, 8u32, 0.5) == 0.0 && arriving(w, 0u32, 0u32, 0.5) == 0.0
+}
+
+test "the deposits go to the ground shader as one pixel per tile" {
+    let w = scene(["Mei Ce Se"])?
+    let px = ore_pixels(w)
+    assert px.len() == w.width().to_u64() * w.height().to_u64() * 4
+    let ores = 0u32
+    for y in 0..w.height() {
+        for x in 0..w.width() {
+            let at = (y.to_u64() * w.width().to_u64() + x.to_u64()) * 4
+            match w.ore_at(factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }) {
+                .Some(ore) => {
+                    assert px[at] == (ore.index() + 1).to_u8() && px[at + 3] == 255u8
+                    ores += 1u32
+                }
+                .None => assert px[at] == 0u8 && px[at + 3] == 0u8,
+            }
+        }
+    }
+    // The miner of the layout stands on iron: the tile (2, 8) says so.
+    assert ores > 0u32 && px[(8 * w.width().to_u64() + 2) * 4] == 1u8
+}
+
+test "the ore texture is sent once per map, and again for another map" {
+    let w = scene(["Mei Ce Se"])?
+    let r = Renderer.new()
+    let first = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut first)
+    let second = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
+    // Playing on the same map sends nothing more, whatever is built on it.
+    w.run(40)
+    let later = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut later)
+    let tiles = w.width().to_u64() * w.height().to_u64() * 4
+    assert later.encoded_len() < second.encoded_len() + tiles
+    // A new game on another seed: its deposits are sent, and only once.
+    let other = factory.sim.World.new(factory.sim.MapConfig { seed: 99 })?
+    let fresh = web.GpuBuffer.new()
+    r.frame(other, above(other), 2.0, 0.0, Overlay {}, mut fresh)
+    let again = web.GpuBuffer.new()
+    r.frame(other, above(other), 2.0, 0.0, Overlay {}, mut again)
+    let other_tiles = other.width().to_u64() * other.height().to_u64() * 4
+    assert fresh.encoded_len() >= again.encoded_len() + other_tiles
 }

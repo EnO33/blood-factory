@@ -165,7 +165,9 @@ JavaScript evaluated in the page through `Browser.eval`, `text`, `number` or `ho
 `Report.check(condition, "what was checked")`. Use `wait_for` on a condition, never a fixed
 sleep, and real touch events (`tap`, `drag`, `pinch`) rather than calling into the page.
 Run it with `blood run factory.tools.main -- browser --base /blood-factory`; screenshots
-land in `target/`.
+land in `target/`. The page is drawn at one device pixel per CSS pixel, which is enough to
+test with and much faster on a software renderer; set `VIEW_SCALE=3` in the environment
+for screenshots at a phone's scale.
 
 This runs in Chromium at an iPhone-sized viewport. It is not Safari. Anything that depends
 on WebKit has to be checked by hand on a phone, and only someone who did that may say so.

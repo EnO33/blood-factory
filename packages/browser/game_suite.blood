@@ -52,7 +52,7 @@ pub fn check_canvas(mut b: Browser, mut r: Report, page: str)
     fails { Stuck } {
     let width = b.number(r#"document.getElementById('stage').width"#)?
     let height = b.number(r#"document.getElementById('stage').height"#)?
-    let fits = width == (VIEW_WIDTH * VIEW_DPR).to_f64() && height == (VIEW_HEIGHT * VIEW_DPR).to_f64()
+    let fits = width == (VIEW_WIDTH * b.scale).to_f64() && height == (VIEW_HEIGHT * b.scale).to_f64()
     r.check(fits, "${page}: canvas backing store is ${width.to_i64()}x${height.to_i64()} (viewport x DPR)")
     let gpu = b.text(r#"document.getElementById('stage').dataset.bwGpu ?? """#)?
     r.check(gpu != "none", "${page}: WebGL2 is available")
@@ -65,7 +65,7 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     b.goto("${site}/")?
     b.wait_for(r#"document.getElementById('stage')"#, 20000, "game island mount")?
     // The first frames create the WebGL context and size the canvas.
-    b.wait_for("document.getElementById('stage').width === ${VIEW_WIDTH * VIEW_DPR}", 20000, "game canvas sized to the viewport")?
+    b.wait_for("document.getElementById('stage').width === ${VIEW_WIDTH * b.scale}", 20000, "game canvas sized to the viewport")?
     check_canvas(mut b, mut r, "game")?
     // The page opens on the title screen, with the game already drawn behind it.
     b.wait_for(r#"document.querySelector(".title__name")"#, 5000, "the title screen")?

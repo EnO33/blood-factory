@@ -181,7 +181,10 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
 - **Instance format.** Eight floats per sprite: x, y, size, angle, atlas cell, opacity,
   how far the picture has slid along itself (a running belt), and whether it is bent
   round a corner of its cell (a belt that turns).
-- **The look** is ADR 10: soil painted by the ground shader from noise, sprites shaded as
+- **Deposits** are drawn by the ground shader, not as sprites. `ore_pixels` turns the
+  map's ores into an image of one pixel per tile; the renderer sends it once per map
+  (it remembers the map's seed and size) and again after a lost context.
+- **The look** is ADR 10: land painted by the ground shader from noise, sprites shaded as
   lit from the viewer, a separate shadow sprite under each building, and motion (belts,
   cogs, fire, smoke) computed from game time in `collect`.
 

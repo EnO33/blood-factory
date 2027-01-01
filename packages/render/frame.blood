@@ -11,6 +11,7 @@ priv const PROGRAM_GROUND: u32 = 2u32
 priv const BUFFER_QUAD: u32 = 1u32
 priv const BUFFER_INSTANCES: u32 = 2u32
 priv const TEXTURE_ATLAS: u32 = 1u32
+priv const TEXTURE_ORES: u32 = 2u32
 
 /// Bytes per instance: x, y, size, angle, atlas cell, opacity, slide, bend (eight `f32`).
 /// `slide` is how far the picture has slid along its own forward axis, in cells, from 0
@@ -35,10 +36,6 @@ priv const DRILL_SPEED: f32 = 7.0
 /// The badge that shows what a machine makes: its size and how far from the centre.
 priv const BADGE_SIZE: f32 = 0.36
 priv const BADGE_OFFSET: f32 = 0.27
-
-/// A deposit tile is drawn this large: its edge is clear in the atlas, so at exactly one
-/// tile the ground would show between two of them.
-priv const DEPOSIT_SIZE: f32 = 1.1
 
 /// The dark patch under a machine where it meets the ground, in tiles.
 priv const OCCLUSION_SIZE: f32 = 1.5
@@ -115,6 +112,7 @@ uniform vec2 u_view;
 uniform vec3 u_camera;
 uniform vec2 u_map;
 uniform vec2 u_clock;
+uniform sampler2D u_ores;
 in vec2 v_uv;
 out vec4 o_color;
 float hash(vec2 p) {
@@ -128,30 +126,129 @@ float noise(vec2 p) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
+// The ore of a tile: 0 for none, else its index plus one. Nothing lies off the map.
+float ore(ivec2 t) {
+  if (t.x < 0 || t.y < 0 || t.x >= int(u_map.x) || t.y >= int(u_map.y)) { return 0.0; }
+  return floor(texelFetch(u_ores, t, 0).r * 255.0 + 0.5);
+}
+// What a deposit is made of: the rock it lies in and the ore that shows in it.
+void mineral(float kind, out vec3 bed, out vec3 lump, out float gloss, out float facets) {
+  bed = vec3(0.20, 0.17, 0.17); lump = vec3(0.42, 0.49, 0.63); gloss = 0.7; facets = 0.0;
+  if (kind > 5.5) { bed = vec3(0.30, 0.28, 0.16); lump = vec3(0.93, 0.84, 0.16); gloss = 0.5; facets = 1.0; }
+  else if (kind > 4.5) { bed = vec3(0.62, 0.51, 0.30); lump = vec3(0.80, 0.69, 0.44); gloss = 0.0; }
+  else if (kind > 3.5) { bed = vec3(0.27, 0.26, 0.25); lump = vec3(0.66, 0.63, 0.57); gloss = 0.08; }
+  else if (kind > 2.5) { bed = vec3(0.075, 0.075, 0.085); lump = vec3(0.06, 0.06, 0.075); gloss = 0.9; facets = 1.0; }
+  else if (kind > 1.5) { bed = vec3(0.22, 0.17, 0.13); lump = vec3(0.86, 0.47, 0.23); gloss = 0.6; }
+}
 void main() {
   vec2 px = vec2(v_uv.x, 1.0 - v_uv.y) * u_view;
   vec2 tile = u_camera.xy + (px - u_view * 0.5) / u_camera.z;
-  // Soil: broad patches of moss and bare earth, with a finer grain over both.
-  float broad = noise(tile * 0.17) * 0.6 + noise(tile * 0.43 + 7.3) * 0.4;
-  float grain = noise(tile * 2.3);
-  // The finest grain is smaller than a pixel when zoomed out: skip it there.
-  if (u_camera.z > 14.0) {
-    grain = grain * 0.6 + noise(tile * 6.1 + 3.1) * 0.4;
+  float zoom = u_camera.z;
+  // What is smaller than a pixel is left out: it would only shimmer.
+  float close = smoothstep(7.0, 16.0, zoom);
+
+  // ---- The land: meadow and bare earth in broad patches, each with its own texture.
+  float wide = noise(tile * 0.15);
+  float broad = wide * 0.62 + noise(tile * 0.41 + 7.3) * 0.38;
+  float lumps = noise(tile * 2.6);
+  float fine = mix(0.5, noise(tile * 8.5 + 3.1), close);
+  float earthy = smoothstep(0.43, 0.57, broad + (lumps - 0.5) * 0.16);
+  // Grass: blades are a noise stretched along the way they lean.
+  float blades = mix(0.5, noise(vec2(tile.x * 15.0 + tile.y * 4.0, tile.y * 3.2 - tile.x * 0.9)), close);
+  vec3 grass = mix(vec3(0.075, 0.150, 0.070), vec3(0.200, 0.330, 0.125), lumps * 0.5 + blades * 0.5);
+  // Drier, yellower grass on the crests.
+  grass = mix(grass, vec3(0.270, 0.300, 0.110), smoothstep(0.30, 0.12, wide) * 0.55);
+  // Earth: clods and grit, paler where it is dry.
+  vec3 earth = mix(vec3(0.150, 0.105, 0.070), vec3(0.330, 0.245, 0.165), lumps * 0.55 + fine * 0.45);
+  vec3 color = mix(grass, earth, earthy);
+  // Relief: the land is lit from the top left, so every lump has a bright and a dark side.
+  float slope = lumps - noise((tile + 0.085) * 2.6);
+  color *= 1.0 + 1.5 * slope;
+
+  // ---- Deposits: part of the land, not laid on it. Their outline follows the tiles that
+  // carry ore, loosened by noise, so a field reads as one outcrop.
+  vec2 c = tile - 0.5;
+  ivec2 at = ivec2(floor(c));
+  vec2 w = fract(c);
+  w = w * w * (3.0 - 2.0 * w);
+  float o00 = ore(at), o10 = ore(at + ivec2(1, 0)), o01 = ore(at + ivec2(0, 1)), o11 = ore(at + ivec2(1, 1));
+  float w00 = (1.0 - w.x) * (1.0 - w.y), w10 = w.x * (1.0 - w.y), w01 = (1.0 - w.x) * w.y, w11 = w.x * w.y;
+  float near = sign(o00) * w00 + sign(o10) * w10 + sign(o01) * w01 + sign(o11) * w11;
+  if (near > 0.0) {
+    float kind = 0.0;
+    float most = 0.0;
+    if (o00 > 0.0 && w00 > most) { most = w00; kind = o00; }
+    if (o10 > 0.0 && w10 > most) { most = w10; kind = o10; }
+    if (o01 > 0.0 && w01 > most) { most = w01; kind = o01; }
+    if (o11 > 0.0 && w11 > most) { most = w11; kind = o11; }
+    float edge = near + (noise(tile * 3.3 + 50.0) - 0.5) * 0.20;
+    float inside = smoothstep(0.34, 0.42, edge);
+    // The ground is dug and dark round an outcrop.
+    color *= 1.0 - 0.45 * smoothstep(0.14, 0.40, edge) * (1.0 - inside);
+    vec3 bed; vec3 lump; float gloss; float facets;
+    mineral(kind, bed, lump, gloss, facets);
+    vec3 rock = bed * (0.72 + 0.36 * lumps + 0.24 * fine) * (1.0 + 2.2 * slope);
+    if (kind > 4.5 && kind < 5.5) {
+      // Sand: ripples the wind left, and a glitter of grains.
+      float ripple = sin((tile.x * 0.7 + tile.y) * 11.0 + noise(tile * 1.4) * 7.0);
+      rock = bed * (0.86 + 0.12 * ripple * close + 0.16 * fine);
+      rock += step(0.97, hash(floor(tile * 24.0))) * 0.10 * close;
+    } else {
+      // Lumps of ore: each cell of a scatter holds one, a dome lit from the top left.
+      vec2 v = tile * 3.1;
+      vec2 cell = floor(v);
+      vec2 in_cell = fract(v);
+      float nearest = 9.0;
+      vec2 to_centre = vec2(0.0);
+      vec2 id = vec2(0.0);
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          vec2 o = vec2(float(i), float(j));
+          float h = hash(cell + o);
+          vec2 r = o + vec2(h, hash(cell + o + h + 17.1)) * 0.7 + 0.15 - in_cell;
+          float d = dot(r, r);
+          if (d < nearest) { nearest = d; to_centre = r; id = cell + o; }
+        }
+      }
+      // No two lumps have the same outline: the radius swells and shrinks round each.
+      float round = atan(to_centre.y, to_centre.x);
+      float outline = 1.0 + 0.13 * sin(round * 3.0 + hash(id + 1.3) * 6.2832) + 0.09 * sin(round * 5.0 + hash(id + 2.9) * 6.2832);
+      float size = (0.19 + 0.25 * hash(id + 3.7)) * outline;
+      float from = sqrt(nearest);
+      // Each lump shades the rock to its lower right, and sits in a dark seat.
+      vec2 lower = to_centre + vec2(0.10, 0.12);
+      rock *= 1.0 - 0.5 * smoothstep(size * 1.25, size * 0.7, length(lower));
+      float body = smoothstep(size, size - 0.05, from);
+      vec3 normal = vec3(-to_centre / size, sqrt(max(1.0 - nearest / (size * size), 0.0)));
+      // Rock breaks along flat faces: a few for ore and stone, fewer and larger for
+      // crystals and coal.
+      float faces = facets > 0.5 ? 2.0 : 3.4;
+      normal.xy = floor(normal.xy * faces + 0.5) / faces;
+      normal = normalize(normal + vec3(0.0, 0.0, 0.5));
+      vec3 light = normalize(vec3(-0.50, -0.62, 0.60));
+      float lit = max(dot(normal, light), 0.0);
+      float shine = pow(max(dot(normal, normalize(light + vec3(0.0, 0.0, 1.0))), 0.0), 26.0) * gloss;
+      vec3 tint = lump * (0.82 + 0.36 * hash(id + 9.1));
+      if (kind > 1.5 && kind < 2.5) {
+        // Copper weathers green in places.
+        tint = mix(tint, vec3(0.24, 0.55, 0.45), step(0.74, hash(id + 5.5)) * 0.8);
+      }
+      vec3 stone = tint * (0.30 + 0.95 * lit) + vec3(shine);
+      // Seen from far, lumps are smaller than pixels: show what they average to.
+      vec3 far = mix(bed, lump, 0.45) * (0.8 + 0.3 * lumps);
+      rock = mix(far, mix(rock, stone, body), close);
+    }
+    color = mix(color, rock, inside);
   }
-  vec3 moss = vec3(0.125, 0.190, 0.160);
-  vec3 earth = vec3(0.225, 0.185, 0.140);
-  vec3 color = mix(moss, earth, smoothstep(0.42, 0.68, broad)) * (0.80 + 0.40 * grain);
-  // A scatter of pale pebbles.
-  color += step(0.988, hash(floor(tile * 9.0))) * 0.04;
+
   // The shadows of clouds drift slowly across the ground.
   float cloud = noise(tile * 0.055 + vec2(u_clock.x * 0.021, u_clock.x * 0.008));
   color *= 1.0 - 0.26 * smoothstep(0.52, 0.8, cloud);
-  // Tile joints, only when zoomed in enough to read them.
+  // Tile joints, faint, only when zoomed in enough to read them.
   vec2 f = abs(fract(tile) - 0.5);
-  float pixel = 1.0 / u_camera.z;
+  float pixel = 1.0 / zoom;
   float joint = smoothstep(0.5 - pixel * 1.5, 0.5, max(f.x, f.y));
-  float near = clamp((u_camera.z - 10.0) / 14.0, 0.0, 1.0);
-  color *= 1.0 - 0.26 * joint * near;
+  color *= 1.0 - 0.16 * joint * clamp((zoom - 10.0) / 14.0, 0.0, 1.0);
   // The ground darkens towards the edge of the map and falls away into the dark.
   float inward = min(min(tile.x, tile.y), min(u_map.x - tile.x, u_map.y - tile.y));
   color *= 0.72 + 0.28 * smoothstep(0.0, 3.0, inward);
@@ -211,13 +308,16 @@ priv fn pop_at(pops: Vec<Pop>, x: u32, y: u32) -> Option<f32> {
 /// and reuses one buffer for the instances of every frame.
 pub struct Renderer {
     priv ready: bool
+    /// The map whose ores are on the GPU: its seed and its size. A seed and a size make
+    /// one map, so these three say whether the texture is still the right one.
+    priv ores_of: Option<factory.sim.MapConfig>
     priv instances: std.bytes.Bytes
     priv count: u32
 }
 
 /// A renderer with nothing uploaded yet; the first frame creates its GPU resources.
 pub fn Renderer.new() -> Renderer {
-    Renderer { ready: false, instances: std.bytes.Bytes.new(), count: 0u32 }
+    Renderer { ready: false, ores_of: .None, instances: std.bytes.Bytes.new(), count: 0u32 }
 }
 
 /// Forgets what the GPU holds: the next frame uploads everything again. Call it when the
@@ -285,6 +385,22 @@ priv fn turned(dir: factory.sim.Dir, x: f32, y: f32) -> (f32, f32) {
 pub fn game_seconds(tick: u64, alpha: f32) -> f32 {
     // Wrapped every 4096 ticks, a whole number of every cycle below, to keep `f32` exact.
     ((tick % 4096).to_f32() + alpha) / factory.content.TICKS_PER_SECOND.to_f32()
+}
+
+/// The deposits of `w` as an image of one pixel per tile, row by row from the north: the
+/// red channel is 0 for bare ground, else the ore's index plus one.
+pub fn ore_pixels(w: factory.sim.World) -> Vec<u8> {
+    let px = Vec.filled(w.width().to_u64() * w.height().to_u64() * 4, 0u8)
+    for y in 0..w.height() {
+        for x in 0..w.width() {
+            if w.ore_at(factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }) is .Some(ore) {
+                let at = (y.to_u64() * w.width().to_u64() + x.to_u64()) * 4
+                px[at] = (ore.index() + 1).to_u8()
+                px[at + 3] = 255u8
+            }
+        }
+    }
+    px
 }
 
 /// Seconds of game time for what moves slowly and must never jump, like the shadows of
@@ -430,15 +546,12 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
     let view = camera.visible(w.width(), w.height())
     let count: u32 = 0u32
     let seconds = game_seconds(w.tick(), alpha)
-    // Deposits first, and what grows on bare ground: everything else is drawn over them.
+    // What grows on bare ground first: everything else is drawn over it. (The deposits
+    // are not sprites: the ground shader draws them as part of the land.)
     for y in view.y0..view.y1 {
         for x in view.x0..view.x1 {
             let at = factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }
-            if w.ore_at(at) is .Some(ore) {
-                // A little over a tile, so that neighbouring tiles join into one outcrop.
-                push_sprite(mut out, x.to_f32() + 0.5, y.to_f32() + 0.5, DEPOSIT_SIZE, .North, ore_sprite(ore), 1.0)
-                count += 1u32
-            } else if w.cell_at(at).is_none() {
+            if w.ore_at(at).is_none() && w.cell_at(at).is_none() {
                 if decor_at(w.seed(), x, y) is .Some(d) {
                     push_turned(mut out, x.to_f32() + 0.5 + d.dx, y.to_f32() + 0.5 + d.dy, d.size, d.turn, d.sprite, 1.0, 0.0)
                     count += 1u32
@@ -578,6 +691,13 @@ pub fn Renderer.frame(
     if !r.ready {
         setup(mut g)
         r.ready = true
+        r.ores_of = .None
+    }
+    if r.ores_of != .Some(w.config()) {
+        // The ground shader draws the deposits: it reads which tile carries what from a
+        // texture of one pixel per tile, sent once per map.
+        g.create_texture_rgba(TEXTURE_ORES, w.width(), w.height(), ore_pixels(w).view_of(), linear: false)
+        r.ores_of = .Some(w.config())
     }
     g.resize(camera.width, camera.height, dpr)
     g.set_blend(web.GPU_BLEND_NONE)
@@ -586,6 +706,7 @@ pub fn Renderer.frame(
     g.uniform_3f("u_camera", camera.x, camera.y, camera.zoom)
     g.uniform_2f("u_map", w.width().to_f32(), w.height().to_f32())
     g.uniform_2f("u_clock", cloud_seconds(w.tick(), alpha), 0.0)
+    g.bind_texture(0u32, TEXTURE_ORES, "u_ores")
     g.draw_fullscreen()
 
     r.count = collect(w, camera, alpha, overlay, mut r.instances)
