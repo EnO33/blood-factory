@@ -759,3 +759,34 @@ test "the page opens on the title screen, which offers to play or to continue" {
     on(mut later, .Stored(.Some(factory.persistence.encode(factory.sim.World.standard(6), .None))), mut cmds)
     assert hud(later).title == .Gone
 }
+
+test "building and removing start a pop that real time ends, even while paused" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    let (x, y) = bare_row(s)
+    let px = x.to_f32() * 40.0 + 20.0
+    let py = y.to_f32() * 40.0 + 20.0
+    on(mut s, .Hud(.Pause), mut cmds)
+    on(mut s, .Hud(.Pick(.Build(.Storage))), mut cmds)
+    on(mut s, .Down(finger(1i32, px, py)), mut cmds)
+    on(mut s, .Up(finger(1i32, px, py)), mut cmds)
+    assert s.pops.len() == 1 && s.pops[0].at == factory.sim.pos(x, y) && s.pops[0].age == 0.0
+    // Frames age it although the game is paused; after a quarter of a second it is over.
+    on(mut s, frame_at(100.0), mut cmds)
+    assert s.pops.len() == 1 && s.pops[0].age > 0.2 && s.world.tick() == 0
+    for i in 0..4u32 { on(mut s, frame_at(200.0 + i.to_f32().to_f64() * 60.0), mut cmds) }
+    assert s.pops.is_empty()
+    // Undo removes the storage: dust again. Turning a building raises none.
+    on(mut s, .Hud(.Undo), mut cmds)
+    assert s.pops.len() == 1
+}
+
+test "pops age in real time and never pile up from one long frame" {
+    let pops: Vec<factory.render.Pop> = [factory.render.Pop { at: factory.sim.pos(1u16, 1u16), age: 0.0 }]
+    // A frame that took a second counts for a tenth: the pop is still there.
+    age_pops(mut pops, 1000.0)
+    assert pops.len() == 1 && pops[0].age < 0.5
+    age_pops(mut pops, 100.0)
+    age_pops(mut pops, 100.0)
+    assert pops.is_empty()
+}

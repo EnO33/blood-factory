@@ -120,6 +120,9 @@ discover it.
 - [x] Art direction, part 3: title screen over the running game; depth on panels and
       buttons
 
+- [x] Art direction, part 4: buildings pop into place with dust; the cost of the new look
+      recorded in `PERFORMANCE.md` (what was measured and what was not)
+
 ## Not done
 
 Things a reader might assume were done and were not:
@@ -129,6 +132,8 @@ Things a reader might assume were done and were not:
   iPhone-sized viewport, which is not Safari. Safe areas, the on-screen keyboard over the
   import box, copy to the clipboard, and a save surviving Safari discarding the tab are
   written to the specification but unverified on a device.
+- **The new look's cost on a phone is unmeasured** (ADR 10): the ground shader works on
+  every pixel of every frame, and only a software renderer has run it.
 - **Frame rate of the game on a phone** is unmeasured; the debug overlay is there to read
   it (`PERFORMANCE.md`, "Frame rate of the game").
 - **Sound is unverified on a phone.** It raises no error in headless Chromium; whether

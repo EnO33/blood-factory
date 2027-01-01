@@ -39,6 +39,9 @@ and moss with a factory built on it.
   the fraction of the tick), so a paused game is still and a game at x4 is four times as
   busy, and a frame can be tested without a GPU.
 
+- **Feel.** A building pops into place (small, a little too large, then its size) with
+  four puffs of dust, and leaves dust behind when it is removed. These run on real time,
+  not game time, so building while paused feels the same.
 - **A way in.** The page opens on a title screen laid over the game, which is already
   running behind it, blurred: the name in gold, a turning cog, one large button (Play, or
   Continue when a saved game was found, with the level it is at) and the languages. The

@@ -31,6 +31,8 @@ pub struct State {
     pub hint: bool
     /// The title screen, while it is up.
     pub title: factory.ui.Title
+    /// Tiles where something was just built or removed, while their dust settles.
+    pub pops: Vec<factory.render.Pop>
     /// The level just completed, while its card is on screen.
     pub completed: Option<u64>
     /// The camera still has to be set for the start of this game, once the size of the
@@ -103,6 +105,7 @@ pub fn new_game() -> State needs { Random } {
         sound: SoundBox {},
         hint: true,
         title: .Fresh,
+        pops: [],
         completed: .None,
         unframed: true,
         cue: .None,
@@ -256,9 +259,12 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
         StorageLog.drain()
     }
     flush(writes, mut cmds)
+    age_pops(mut s.pops, e.dt_ms)
     if !s.context_lost && e.vw > 0.0 && e.vh > 0.0 {
         let g = web.GpuBuffer.new()
-        s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), s.editor.overlay(s.world), mut g)
+        let overlay = s.editor.overlay(s.world)
+        overlay.pops = s.pops.clone()
+        s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), overlay, mut g)
         cmds.gpu(STAGE, g.to_vec())
     }
     let metered = s.meter.frame(e.dt_ms) && s.debug
@@ -477,6 +483,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             false
         }
     }
+    note_pops(mut s, edits)
     let did: Did = if s.history.journal().len() > edits {
         if s.world.building_count() < buildings { .Removed } else { .Built }
     } else if pressed {
@@ -489,6 +496,34 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         if !audio.is_empty() { cmds.audio(move audio) }
     }
     if redraw { s.hud_age = 0u32 } else { cmds.skip_draw() }
+}
+
+/// How long a pop lasts, in milliseconds of real time, and how many may run at once.
+priv const POP_MS: f32 = 220.0
+priv const MAX_POPS: u64 = 64
+
+/// Starts a pop on every tile the journal entries from `from` on built or removed.
+priv fn note_pops(mut s: State, from: u64) {
+    let journal = s.history.journal()
+    for i in from..journal.len() {
+        let at = match journal[i].command {
+            .Place { at, .. } => at,
+            .Remove { at } => at,
+            _ => continue,
+        }
+        if s.pops.len() < MAX_POPS { s.pops.push(factory.render.Pop { at, age: 0.0 }) }
+    }
+}
+
+/// Ages the pops by `dt_ms` of real time and drops the ones that are over. Real time, not
+/// game time: building while paused should feel the same.
+pub fn age_pops(mut pops: Vec<factory.render.Pop>, dt_ms: f32) {
+    let kept: Vec<factory.render.Pop> = []
+    for i in 0..pops.len() {
+        let age = pops[i].age + std.f32.clamp(dt_ms, 0.0, 100.0) / POP_MS
+        if age < 1.0 { kept.push(factory.render.Pop { at: pops[i].at, age }) }
+    }
+    pops = move kept
 }
 
 /// What a message did, as far as sound goes.
