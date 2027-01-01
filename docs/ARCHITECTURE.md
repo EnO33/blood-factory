@@ -146,6 +146,14 @@ is written in both where it is used (`lang.pick("Undo", "Annuler")`), so none ca
 missing. The island starts in the language of its page (`/` or `/fr/`), and a choice made
 in the menu is stored and wins from then on. `sim` has no text at all.
 
+## Sound
+
+See [ADR 9](adr/0009-sound.md). `packages/app/sound.blood` synthesises six short effects
+as raw samples and sends them through blood-web's audio adapter the first time a touch
+causes a sound. `on` decides which effect a message calls for: the one its handler asked
+for (a refusal, an undo, a completed level), else the sound of what it did (built, removed,
+pressed).
+
 ## Rendering
 
 A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter replays.

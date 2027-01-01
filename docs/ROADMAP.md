@@ -91,6 +91,8 @@ discover it.
 
 - [x] Status marks on stopped buildings and details in the selection panel
 
+- [x] Sound effects, synthesised, through blood-web's audio adapter — ADR 9
+
 ## Not done
 
 Things a reader might assume were done and were not:
@@ -102,7 +104,8 @@ Things a reader might assume were done and were not:
   written to the specification but unverified on a device.
 - **Frame rate of the game on a phone** is unmeasured; the debug overlay is there to read
   it (`PERFORMANCE.md`, "Frame rate of the game").
-- **No sound.** It was not required.
+- **Sound is unverified on a phone.** It raises no error in headless Chromium; whether
+  iOS Safari lets it play is for the owner to hear (ADR 9). There is no music.
 - **The map is 64 x 64 in the game.** The simulation, the save format and the renderer
   take any size from 16 to 1024 per side, and the benchmark runs 240 x 294, but there is
   no control to choose a size.
@@ -119,8 +122,7 @@ Not promised, roughly in order of value:
 
 - A map size choice for new games (the simulation is ready for it).
 - More recipes and a sixth level; `CONTRIBUTING.md` says how.
-- Sound, if blood-web offers a way to play it without hand-written JavaScript (not
-  investigated).
+- Music (effects exist; ADR 9).
 - A `--opt 3` build if large factories ever make the tick matter (1.8x faster, 40% larger).
 
 ## How to resume

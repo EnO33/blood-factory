@@ -5,6 +5,7 @@
 namespace factory.site
 
 priv const GPU_ADAPTER: str = "vendor/blood-web/blood-gpu.min.js"
+priv const AUDIO_ADAPTER: str = "vendor/blood-web/blood-audio.min.js"
 priv const PROTO_WASM: str = "target/proto.wasm"
 priv const GAME_WASM: str = "target/game.wasm"
 priv const CSS: str = "packages/site/styles.css"
@@ -38,7 +39,9 @@ priv fn add_proto_page(mut site: web.build.Site, css_url: str, gpu_url: str, was
 
 /// The game's page in one language. The island reads the language from the page's address
 /// (`factory.app.page_lang`): English at the root, the others in a folder named by their tag.
-priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_url: str, gpu_url: str, wasm_url: str) {
+priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_url: str, adapters: [str], wasm_url: str) {
+    let scripts: Vec<web.Head.Tag> = []
+    for i in 0..adapters.len() { scripts.push(web.Head.Tag.script(adapters[i])) }
     let head = web.Head {
         title: "Blood Factory",
         description: lang.pick(
@@ -51,7 +54,7 @@ priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_
         theme_color: "#0e1014",
         styles: [css_url.clone()],
         preload: wasm_url,
-        more: [web.Head.Tag.script(gpu_url)],
+        more: move scripts,
     }
     let path = if lang == .En { "/" } else { "/${lang.code()}" }
     site.add_page(path, head) { v =>
@@ -65,7 +68,7 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
     let base_path = if args.len() > 1 { args[1].clone() } else { "" }
 
     let has_css = require_file(CSS, "run from the repository root")?
-    let has_gpu = require_file(GPU_ADAPTER, "run from the repository root")?
+    let has_gpu = require_file(GPU_ADAPTER, "run from the repository root")? && require_file(AUDIO_ADAPTER, "run from the repository root")?
     let has_proto = require_file(PROTO_WASM, "run: blood run factory.tools.main -- build")?
     let has_game = require_file(GAME_WASM, "run: blood run factory.tools.main -- build")?
     if !has_css || !has_gpu || !has_proto || !has_game { return false }
@@ -81,10 +84,11 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
 
     let css_url = site.add_asset("styles.css", CSS)?
     let gpu_url = site.add_asset("blood-gpu.js", GPU_ADAPTER)?
+    let audio_url = site.add_asset("blood-audio.js", AUDIO_ADAPTER)?
     let proto_url = site.add_asset("proto.wasm", PROTO_WASM)?
     let game_url = site.add_asset("game.wasm", GAME_WASM)?
     for i in 0..factory.content.LANGS.len() {
-        add_game_page(mut site, factory.content.LANGS[i], css_url, gpu_url, game_url)
+        add_game_page(mut site, factory.content.LANGS[i], css_url, [gpu_url.clone(), audio_url.clone()], game_url)
     }
     add_proto_page(mut site, css_url, gpu_url, proto_url)
 

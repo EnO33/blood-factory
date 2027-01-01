@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Sound effects for building, removing, undoing, refusals, button presses and completed
+  levels, synthesised in the game (no audio files), with an on/off switch in the menu.
 - Stopped buildings show why: a mark on the map (waiting, or blocked) and, when selected, a
   sentence with what the building holds and its recipe.
 - Five more levels: bricks, steel, motors, frames and modules, robots. Level 5 now has a
