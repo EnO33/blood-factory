@@ -86,6 +86,41 @@ and moss with a factory built on it.
 - **Interface with depth.** Panels and buttons carry a highlight along their top edge and
   a shadow under them, like the machines; what is selected glows in the accent colour.
 
+## Materials, relief, light, grading: a plan in four steps
+
+The owner asked for believable materials and more relief, keeping the night diorama,
+everything painted by code and no JavaScript added, in four steps with pictures before
+and after each (`docs/shots/`, taken by `blood run factory.tools.main -- shots`):
+
+1. **Materials in the atlas.** One material per kind of surface, from deterministic
+   noise (`packages/render/materials.blood`): brushed steel, rust that starts at the
+   edges, scratches down to bright metal, dirt along rims, ribbed rubber, flaked paint,
+   firebrick, soot. Every material repeats from the top of its cell to the bottom,
+   because a conveyor's picture slides along itself. *Done for the furnace and the
+   conveyors (and so for the splitter, the merger and the express belt, which are
+   painted from the conveyor); the other machines wait for the owner's word on these.*
+2. **Relief.** An atlas of normals made from height maps, lit in the sprite shader by
+   one fixed light, the normals turned with the sprite. *Not started.*
+3. **Dynamic lights.** Furnaces and assemblers light the ground and the machines next
+   to them. *Not started.*
+4. **Post-processing.** Bloom on light sources only, tone mapping, colour grading (cold
+   shadows, warm lights). *Not started.*
+
+What was checked before starting, because the later steps depend on it:
+
+- **The WebGL adapter makes no mipmaps** (it sets `LINEAR` or `NEAREST` and never calls
+  `generateMipmap`). A 128-pixel cell drawn at 20 pixels is therefore sampled one texel
+  in six, and fine detail such as the rubber's ribs can shimmer when zoomed out. The
+  ribs are kept faint for that reason. The fix that needs no JavaScript is to upload the
+  atlas at several sizes (`halved` already makes them) and bind the one that suits the
+  zoom for the whole frame, since every tile is drawn at the same scale. It belongs
+  with step 2, which adds a second atlas with the same problem.
+- **Render targets exist** (`create_fbo`, `bind_fbo`), so step 4 is possible; they are
+  eight bits a channel, so bloom has to be built from a buffer that holds only lights.
+- **Uniform arrays exist** (`uniform_4fv`), which step 3 needs for a list of lights.
+- A low quality setting is part of the plan: it is what steps 2 to 4 will be switched
+  off by, and it does not exist yet.
+
 ## What this is not
 
 It is not a AAA game, and no amount of shader work will make it one: those have art

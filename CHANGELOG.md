@@ -63,6 +63,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Materials, step 1: the furnace is worn cast iron with a firebrick mouth and soot; the
+  conveyors have ribbed rubber, rusted steel rails and flaked markings.
 - The ground is land: grass and earth with relief. Deposits are outcrops of rock strewn
   with lumps of ore, drawn as part of the ground instead of one picture per tile.
 - Sprites are painted at twice the resolution; machines have bevelled casings; deposits

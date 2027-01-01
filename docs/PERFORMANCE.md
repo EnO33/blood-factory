@@ -155,6 +155,12 @@ the page opens; in WASM on a phone it was not measured. The sheet the HUD downlo
 the same picture at half size (`paint_icon_sheet`): at full size it weighed 291 KB for
 icons shown at 18 to 34 pixels.
 
+**Materials (ADR 10, step 1).** With the furnace and the conveyors painted from
+materials, painting the atlas takes 117 ms natively instead of 65 ms (it was 145 ms
+before each material was limited to the pixels where it shows). Six sprites out of 66
+use materials so far; the cost will grow as the others get theirs, and it is paid once,
+when the page opens. In WASM on a phone it is not measured.
+
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 

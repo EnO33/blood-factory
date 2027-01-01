@@ -169,6 +169,11 @@ land in `target/`. The page is drawn at one device pixel per CSS pixel, which is
 test with and much faster on a software renderer; set `VIEW_SCALE=3` in the environment
 for screenshots at a phone's scale.
 
+For a change to the look, take reference pictures before and after:
+`VIEW_SCALE=3 blood run factory.tools.main -- shots --base /blood-factory` builds a small
+working factory on real deposits and writes `target/shot-near.jpg` and
+`target/shot-far.jpg`. Copy the pairs worth keeping to `docs/shots/`.
+
 This runs in Chromium at an iPhone-sized viewport. It is not Safari. Anything that depends
 on WebKit has to be checked by hand on a phone, and only someone who did that may say so.
 

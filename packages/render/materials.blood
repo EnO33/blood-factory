@@ -1,0 +1,155 @@
+/// Materials: what the surfaces of the atlas are made of.
+///
+/// A sprite used to be flat colour under a light. A material adds what makes a surface
+/// look like one thing and not another: the streaks a brush left in steel, rust where
+/// water sat, scratches, dirt gathered along edges, ribs moulded into rubber. Each is a
+/// function of the point in the cell and of a seed, with no random source: the same seed
+/// paints the same surface on every machine, in every build.
+///
+/// All of them repeat from the top of the cell to the bottom, because a conveyor's
+/// picture slides along itself and must join up.
+namespace factory.render
+
+/// A value from 0 to 1 at lattice point (`ix`, `iy`) of pattern `seed`.
+priv fn lattice(seed: u64, ix: i64, iy: i64) -> f32 {
+    let word = std.rand.splitmix_word(seed, ((ix + 4096) * 8192 + (iy + 4096)).to_u64())
+    (word % 4096).to_f32() / 4095.0
+}
+
+/// Smooth noise from 0 to 1 over a cell (`x`, `y` from -1 to 1): `across` lattice cells
+/// per unit of `x`, and exactly `along` from the top of the cell to the bottom, where it
+/// wraps round.
+pub fn grain(seed: u64, x: f32, y: f32, across: f32, along: i64) -> f32 {
+    let gx = x * across
+    let gy = (y + 1.0) * 0.5 * along.to_f32()
+    let ix = std.f32.floor(gx).to_i64()
+    let iy = std.f32.floor(gy).to_i64()
+    let fx = gx - std.f32.floor(gx)
+    let fy = gy - std.f32.floor(gy)
+    let ux = fx * fx * (3.0 - 2.0 * fx)
+    let uy = fy * fy * (3.0 - 2.0 * fy)
+    let y0 = ((iy % along) + along) % along
+    let y1 = (y0 + 1) % along
+    let top = lattice(seed, ix, y0) * (1.0 - ux) + lattice(seed, ix + 1, y0) * ux
+    let bottom = lattice(seed, ix, y1) * (1.0 - ux) + lattice(seed, ix + 1, y1) * ux
+    top * (1.0 - uy) + bottom * uy
+}
+
+/// `a` turned into `b` by `t` (0 keeps `a`, 1 gives `b`); the cover of `a` is kept.
+priv fn blend(a: Paint, b: Paint, t: f32) -> Paint {
+    let k = std.f32.clamp(t, 0.0, 1.0)
+    Paint { r: a.r + (b.r - a.r) * k, g: a.g + (b.g - a.g) * k, b: a.b + (b.b - a.b) * k, a: a.a }
+}
+
+/// Brushed metal: fine streaks running the length of the cell, over slower changes of
+/// tone, as a wire brush leaves them.
+priv fn brushed(c: Paint, seed: u64, x: f32, y: f32) -> Paint {
+    let streaks = grain(seed, x, y, 38.0, 2)
+    let patches = grain(seed + 1, x, y, 3.5, 6)
+    tone(c, 0.88 + 0.17 * streaks + 0.09 * patches)
+}
+
+/// How rusted a point is, from 0 to 1: blotches, which `bias` makes larger (rust starts
+/// where water stays: along edges and in corners).
+priv fn rust_at(seed: u64, x: f32, y: f32, bias: f32) -> f32 {
+    let blotch = grain(seed, x, y, 2.6, 5) * 0.62 + grain(seed + 1, x, y, 8.0, 16) * 0.38
+    std.f32.clamp((blotch + bias - 0.6) * 5.0, 0.0, 1.0)
+}
+
+/// `c` with `amount` of rust on it: orange-brown, mottled, darker at its heart.
+priv fn rusted(c: Paint, seed: u64, x: f32, y: f32, amount: f32) -> Paint {
+    let mottle = grain(seed + 2, x, y, 13.0, 26)
+    let rust = Paint { r: 0.46 + 0.14 * mottle, g: 0.2 + 0.07 * mottle, b: 0.075, a: 1.0 }
+    blend(c, tone(rust, 1.0 - 0.3 * amount), amount * 0.82)
+}
+
+/// Scratches: six thin lines, each with its own place, slant and length. Returns how
+/// much of a scratch covers the point.
+priv fn scratched(seed: u64, x: f32, y: f32) -> f32 {
+    let most = 0.0
+    for k in 0..6i64 {
+        let cx = lattice(seed, k, 0) * 1.5 - 0.75
+        let cy = lattice(seed, k, 1) * 1.5 - 0.75
+        let slant = lattice(seed, k, 2) * 2.4 - 1.2
+        let half = 0.12 + 0.3 * lattice(seed, k, 3)
+        let sn = std.f32.sin(slant)
+        let cs = std.f32.cos(slant)
+        let lengthwise = (x - cx) * sn + (y - cy) * cs
+        let sideways = (x - cx) * cs - (y - cy) * sn
+        if std.f32.abs(lengthwise) > half { continue }
+        // A scratch is deepest in its middle and fades to its ends.
+        let depth = 1.0 - std.f32.abs(lengthwise) / half
+        most = std.f32.max(most, cover(std.f32.abs(sideways) - 0.007) * depth)
+    }
+    most
+}
+
+/// Dirt gathered along the edges of a plate `half` wide and high round the centre of the
+/// cell: how much, from 0 to 1, uneven.
+priv fn grime_at(seed: u64, x: f32, y: f32, half: f32) -> f32 {
+    let out = std.f32.max(std.f32.abs(x), std.f32.abs(y)) / half
+    std.f32.clamp((out - 0.7) / 0.3, 0.0, 1.0) * (0.35 + 0.65 * grain(seed, x, y, 5.0, 10))
+}
+
+/// A painted metal casing that has worked for years, applied to what `machine` painted
+/// inside the body's outline: brush marks, rust from the edges, scratches down to bright
+/// metal, dirt along the rim.
+priv fn worn(p: Paint, seed: u64, x: f32, y: f32) -> Paint {
+    let inside = slab(x, y, 0.0, 0.0, 0.82, 0.82, 0.19)
+    if inside <= 0.0 { return p }
+    let rim = std.f32.max(std.f32.abs(x), std.f32.abs(y)) / 0.82
+    let q = brushed(p, seed, x, y)
+    q = rusted(q, seed + 10, x, y, rust_at(seed + 10, x, y, 0.2 * rim * rim))
+    q = blend(q, tone(q, 1.75), scratched(seed + 20, x, y) * 0.75)
+    q = tone(q, 1.0 - 0.42 * grime_at(seed + 30, x, y, 0.82))
+    blend(p, q, inside)
+}
+
+/// Soot round a fire mouth centred on (`cx`, `cy`) and `reach` wide: how black, 0 to 1.
+priv fn soot_at(seed: u64, x: f32, y: f32, cx: f32, cy: f32, reach: f32) -> f32 {
+    let away = std.f32.hypot(x - cx, (y - cy) * 1.15)
+    std.f32.clamp(1.0 - (away - reach * 0.55) / (reach * 0.5), 0.0, 1.0) * (0.45 + 0.55 * grain(seed, x, y, 6.0, 12))
+}
+
+/// Firebrick: courses of brick with mortar between, each brick its own shade.
+priv fn firebrick(seed: u64, x: f32, y: f32) -> Paint {
+    let course = std.f32.floor((y + 1.0) * 6.0)
+    // Every other course is shifted by half a brick.
+    let shift = if course.to_i64() % 2 == 0 { 0.0 } else { 0.5 }
+    let along = (x + 1.0) * 3.0 + shift
+    let brick = lattice(seed, std.f32.floor(along).to_i64(), course.to_i64())
+    let in_x = along - std.f32.floor(along)
+    let in_y = (y + 1.0) * 6.0 - course
+    let mortar = in_x < 0.08 || in_y < 0.14
+    if mortar { return rgb(0.16, 0.13, 0.12) }
+    tone(rgb(0.5, 0.25, 0.17), 0.7 + 0.5 * brick)
+}
+
+/// Rubber with ribs moulded across it, sixteen to a cell, scuffed and dusty: the bed of a
+/// conveyor. Darker towards the rails, as if it sagged between them.
+priv fn rubber(seed: u64, x: f32, y: f32) -> Paint {
+    let rib = 0.5 + 0.5 * std.f32.cos(y * std.f32.PI * 16.0)
+    let scuff = grain(seed, x, y, 5.0, 8)
+    let dust = grain(seed + 1, x, y, 26.0, 40)
+    let base = tone(rgb(0.15, 0.165, 0.19), (1.1 - 0.5 * x * x) * (0.84 + 0.2 * rib) * (0.9 + 0.2 * scuff))
+    // Pale dust caught between the ribs, more where the belt is scuffed.
+    blend(base, rgb(0.42, 0.4, 0.37), std.f32.clamp((dust - 0.78) * 4.0, 0.0, 1.0) * (0.25 + 0.5 * scuff) * (1.0 - rib))
+}
+
+/// How much of the paint is left at a point of a marking painted on the belt: it has
+/// flaked where things have rubbed.
+priv fn flaked(seed: u64, x: f32, y: f32) -> f32 {
+    0.78 + 0.22 * std.f32.clamp((grain(seed, x, y, 11.0, 18) - 0.3) * 6.0, 0.0, 1.0)
+}
+
+/// A steel rail of colour `c` running the length of the cell and centred on `cx`:
+/// brushed, with a bright worn line, and dirt where it meets the bed.
+priv fn rail_of(p: Paint, c: Paint, seed: u64, x: f32, y: f32, cx: f32) -> Paint {
+    if std.f32.abs(x - cx) > 0.12 { return p }
+    let metal = brushed(c, seed, x, y)
+    let rust = rust_at(seed + 5, x, y, 0.06)
+    let q = over(p, rusted(metal, seed + 5, x, y, rust * 0.7), slab(x, y, cx, 0.0, 0.08, 1.0, 0.01))
+    // The inner edge, towards the bed, is where the dirt is.
+    let inner = if cx < 0.0 { cx + 0.06 } else { cx - 0.06 }
+    over(q, Paint { r: 0.02, g: 0.02, b: 0.025, a: 0.55 }, slab(x, y, inner, 0.0, 0.025, 1.0, 0.005))
+}
