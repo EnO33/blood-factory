@@ -297,7 +297,7 @@ pub fn contents_text(c: factory.sim.Cell, lang: factory.content.Lang) -> str {
 pub fn status_text(kind: factory.content.Kind, status: factory.sim.Status, lang: factory.content.Lang) -> str {
     match status {
         .Working => match kind {
-            .Miner | .Furnace | .Assembler | .Dispenser => lang.pick("Working.", "En marche."),
+            .Miner | .Drill | .Furnace | .Assembler | .Dispenser => lang.pick("Working.", "En marche."),
             _ => "",
         },
         .Starved => if kind == .Dispenser {

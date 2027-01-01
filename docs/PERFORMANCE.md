@@ -7,7 +7,7 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 
 | Budget | Target | Status |
 | --- | --- | --- |
-| Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed. **The game itself has not been measured on a phone**; see "Frame rate of the game" below |
+| Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed. The game itself: 60 FPS on the highest graphics setting on the owner's iPhone, reported on 2027-01-01 after the land was repainted (ADR 10, all four steps and the natural land); see "Frame rate of the game" below |
 | Simulation tick | under 8 ms at 10 000 objects | **met**: 0.29 ms in WebAssembly on JavaScriptCore, 0.11 ms native (see below). Enforced in CI |
 | Site weight | measured, not capped | the game page downloads 589 KB, 311 KB compressed; see below |
 
@@ -74,6 +74,13 @@ ever needed: cells are copied out of and back into the grid on every visit, and 
 phases walk the building list three times.
 
 ## Frame rate of the game
+
+**Measured by the owner:** 60 FPS on the highest graphics setting, on their iPhone (the
+prototype was measured on an iPhone 18 Pro Max), on 2027-01-01, with relief, lamps,
+post-processing and the natural land. The report gave no factory size, so this is the
+frame rate of a game as they were playing it, not a stress test. The sections below
+that call a cost "not measured on a phone" were written before this and stand as the
+record of what each step added; the total is what the owner measured.
 
 Not measured on a device by the author, who has none. What is known:
 

@@ -23,6 +23,8 @@ priv fn kind_of(letter: u8) -> Option<factory.content.Kind> {
         'S' => .Some(.Storage),
         'D' => .Some(.Dispenser),
         'X' => .Some(.Express),
+        'T' => .Some(.Sorter),
+        'R' => .Some(.Drill),
         _ => .None,
     }
 }
@@ -146,7 +148,7 @@ priv fn read_token(token: [u8]) -> Result<Option<Piece>, BadLayout> {
     let .Some(dir) = dir_of(token[1]) else { return .Err(.Token) }
     let piece = Piece { kind, dir, recipe: .None, ore: .None }
     if token.len() == 3 {
-        if kind == .Miner {
+        if kind.mines() {
             let .Some(ore) = ore_of(token[2]) else { return .Err(.Token) }
             piece.ore = .Some(ore)
         } else if kind.has_choice() {

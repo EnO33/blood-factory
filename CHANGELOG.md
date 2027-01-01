@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Two buildings: the sorter, which sends a chosen item straight on and the rest out of
+  its sides, and the drill, a miner twice as fast.
 - A graphics setting in the menu: low turns off the relief lighting and draws the map
   at a lower resolution.
 - Progress: a new game offers four buildings; the others and every recipe are unlocked

@@ -85,10 +85,13 @@ pub enum Sprite {
     Spark
     Tree
     Shade
+    Sorter
+    Drill
+    DrillBusy
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 68] = [
+pub const SPRITES: [Sprite; 71] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
@@ -98,7 +101,7 @@ pub const SPRITES: [Sprite; 68] = [
     .Shadow, .Cog, .Glow, .Puff, .Shrub, .Stones,
     .OreSand, .OreSulfur, .ItemSand, .ItemSulfur, .ItemGlass, .ItemConcrete, .ItemProcessor, .ItemBattery,
     .ItemSolar, .ItemFuel, .ItemEngine, .ItemHull, .ItemBooster, .ItemCapsule, .ItemSatellite, .ItemRocket,
-    .GlowCool, .Spark, .Tree, .Shade,
+    .GlowCool, .Spark, .Tree, .Shade, .Sorter, .Drill, .DrillBusy,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -172,6 +175,9 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .Spark => 65u32,
         .Tree => 66u32,
         .Shade => 67u32,
+        .Sorter => 68u32,
+        .Drill => 69u32,
+        .DrillBusy => 70u32,
     }
 }
 
@@ -229,6 +235,8 @@ pub fn building_sprite(kind: factory.content.Kind, busy: bool) -> Sprite {
         .Conveyor => .Conveyor,
         .Splitter => .Splitter,
         .Merger => .Merger,
+        .Sorter => .Sorter,
+        .Drill => if busy { .DrillBusy } else { .Drill },
         .Furnace => if busy { .FurnaceLit } else { .Furnace },
         .Assembler => if busy { .AssemblerBusy } else { .Assembler },
         .Storage => .Storage,
@@ -278,6 +286,7 @@ priv const SEED_ASSEMBLER: u64 = 4400
 priv const SEED_CRATE: u64 = 5500
 priv const SEED_PLATE: u64 = 6600
 priv const SEED_LEAVES: u64 = 7700
+priv const SEED_DRILL: u64 = 9900
 priv const SEED_BOULDER: u64 = 8800
 
 /// The crown of a tree seen from above: boughs, each a place in the cell and a radius.
@@ -521,6 +530,26 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.1, 0.1, 0.1), chevron(x, y, 0.0, -0.3, 0.2, 0.06))
             p = over(p, rgb(0.1, 0.1, 0.1), chevron(y, x, 0.0, -0.3, 0.2, 0.06))
             over(p, rgb(0.1, 0.1, 0.1), chevron(y, 0.0 - x, 0.0, -0.3, 0.2, 0.06))
+        }
+        .Sorter => {
+            // A belt under a cover with a violet plate: a window in its middle shows what
+            // it picks out (drawn over it), and arrows point the three ways out.
+            let p = belt(x, y)
+            p = over(p, rgb(0.13, 0.15, 0.18), slab(x, y, 0.0, 0.0, 1.0, 0.5, 0.02))
+            p = over(p, chipped(rgb(0.66, 0.36, 0.78), SEED_PLATE + 90, x, y, 0.5), slab(x, y, 0.0, 0.0, 0.5, 0.5, 0.14))
+            p = over(p, rgb(0.1, 0.07, 0.13), slab(x, y, 0.0, 0.04, 0.3, 0.3, 0.08))
+            p = over(p, rgb(0.1, 0.07, 0.13), chevron(x, y, 0.0, -0.44, 0.16, 0.05))
+            p = over(p, rgb(0.1, 0.07, 0.13), chevron(y, x, 0.0, -0.44, 0.12, 0.045))
+            over(p, rgb(0.1, 0.07, 0.13), chevron(y, 0.0 - x, 0.0, -0.44, 0.12, 0.045))
+        }
+        .Drill | .DrillBusy => {
+            // A miner built heavier: dark steel with amber trim and a wider shaft, ringed.
+            let p = machine_of(x, y, rgb(0.2, 0.22, 0.27), rgb(0.95, 0.68, 0.2), SEED_DRILL)
+            p = over(p, rgb(0.95, 0.68, 0.2), disc(x, y, 0.0, 0.0, 0.6))
+            p = over(p, rgb(0.04, 0.045, 0.06), disc(x, y, 0.0, 0.0, 0.54))
+            p = over(p, rgb(0.1, 0.11, 0.14), disc(x, y, 0.0, 0.0, 0.46))
+            if s == .Drill { p = over(p, rgb(0.7, 0.72, 0.78), gear(x, y, 0.32, 10.0)) }
+            p
         }
         .Merger => {
             let p = belt(x, y)

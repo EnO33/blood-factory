@@ -1,0 +1,57 @@
+namespace factory.sim
+
+test "a sorter sends what it is set to straight on and the rest out of a side" {
+    // Two dispensers feed one belt through a merger: gears and wire, mixed. The sorter is
+    // set to gears: they go on to the east storage; wire leaves south.
+    let w = blank()?
+    grant(mut w, factory.content.Stack { item: .Gear, count: 20u32 })
+    grant(mut w, factory.content.Stack { item: .Wire, count: 20u32 })
+    w.build([
+        "Deg Ce Ge Ce Teg Ce Ce",
+        ".. .. Cn .. Cs .. ..",
+        ".. .. Dnw .. Cs .. ..",
+    ], pos(1u16, 1u16))?
+    w.run(600)
+    // The belts end nowhere, so they fill: the east one holds only gears, the south one
+    // only wire.
+    assert cell(w, 6u16, 1u16).slot == .Some(.Gear) && cell(w, 7u16, 1u16).slot == .Some(.Gear)
+    assert cell(w, 5u16, 2u16).slot == .Some(.Wire) && cell(w, 5u16, 3u16).slot == .Some(.Wire)
+    assert w.is_conserved()
+    // Set to wire instead, the two streams swap.
+    assert w.apply(.SetRecipe { at: pos(5u16, 1u16), recipe: .Wire }).is_ok()
+    assert w.apply(.Remove { at: pos(7u16, 1u16) }).is_ok() && w.apply(.Remove { at: pos(5u16, 3u16) }).is_ok()
+    assert w.apply(.Place { at: pos(7u16, 1u16), kind: .Storage, dir: .East, recipe: .None }).is_ok()
+    assert w.apply(.Place { at: pos(5u16, 3u16), kind: .Storage, dir: .East, recipe: .None }).is_ok()
+    w.run(600)
+    assert cell(w, 6u16, 1u16).slot != .Some(.Gear) && cell(w, 5u16, 2u16).slot != .Some(.Wire)
+    assert w.is_conserved()
+}
+
+test "a sorter with nowhere to send the rest holds it and blocks the belt" {
+    let w = blank()?
+    grant(mut w, factory.content.Stack { item: .Wire, count: 10u32 })
+    w.build(["Dew Ce Teg Ce Se"], pos(1u16, 1u16))?
+    w.run(400)
+    // Wire is not what it picks out and there is no belt at its sides: it keeps the wire.
+    assert cell(w, 3u16, 1u16).slot == .Some(.Wire) && cell(w, 4u16, 1u16).slot == .None
+    assert w.delivered(.Wire) == 0u32 && w.is_conserved()
+}
+
+test "a drill mines twice as fast as a miner, and needs a deposit like one" {
+    let w = blank()?
+    w.build(["Mei Ce Se", ".. .. ..", "Rei Ce Se"], pos(1u16, 1u16))?
+    // (`build` lays ore under both and pays for them.)
+    w.run(400)
+    let slow = w.made(.IronOre)
+    let w2 = blank()?
+    w2.build(["Mei Ce Se"], pos(1u16, 1u16))?
+    w2.run(400)
+    let one = w2.made(.IronOre)
+    assert one == 20 && slow == one * 3
+    assert w.is_conserved()
+    // On bare ground a drill is refused.
+    let bare = blank()?
+    grant(mut bare, factory.content.Stack { item: .Steel, count: 4u32 })
+    grant(mut bare, factory.content.Stack { item: .Motor, count: 1u32 })
+    assert bare.apply(.Place { at: pos(3u16, 3u16), kind: .Drill, dir: .East, recipe: .None }) == .Err(.NeedsDeposit)
+}

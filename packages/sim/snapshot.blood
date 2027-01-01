@@ -81,7 +81,7 @@ priv fn check_cell(c: Cell, ore: Option<factory.content.Ore>) -> Result<(), BadS
     if c.kind == .Storage && (c.slot.is_some() || c.progress != 0u16) { return .Err(.Contents) }
     if belt && c.progress.to_u32() > c.kind.belt_ticks() { return .Err(.Contents) }
     if belt && c.slot.is_none() && c.progress != 0u16 { return .Err(.Contents) }
-    if c.kind == .Miner {
+    if c.kind.mines() {
         let .Some(under) = ore else { return .Err(.Deposit) }
         if c.progress.to_u32() >= factory.content.MINER_TICKS { return .Err(.Contents) }
         if c.slot is .Some(item) && item != under.item() { return .Err(.Contents) }

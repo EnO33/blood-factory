@@ -96,6 +96,8 @@ mistake never costs anything but time.
 | Assembler | 20 iron plates + 5 copper plates | Crafts the recipe the player chose. Takes from any side but its front. |
 | Storage | 8 iron plates | Takes anything from any side and delivers it to the stock. |
 | Express conveyor | 1 iron plate + 1 steel | A conveyor that carries 10 tiles per second instead of 4. Dragging it over conveyors replaces them, and the other way round. |
+| Sorter | 6 iron plates + 1 circuit | Takes from its back. The item the player chose (anything a recipe makes) goes straight on; everything else leaves by its right side, or its left if the right is full. With no side to send the rest to, it holds it and the belt stops. |
+| Drill | 4 steel + 1 motor | A miner that extracts two ores per second instead of one. |
 | Dispenser | 8 iron plates | Puts one item per second from the stock onto the tile in front of it. The player chooses which item: anything a recipe makes. |
 
 A building that has stopped shows why. A mark in its corner on the map: amber with an
@@ -243,9 +245,10 @@ is earned by finishing levels, and each thing arrives with the level that first 
 | 2 | Merger | |
 | 3 | Splitter, Assembler | Wire, Gear |
 | 4 | | Circuit |
+| 5 | Sorter | |
 | 7 | | Steel |
 | 8 | Dispenser, Express | Motor |
-| 9 | | Frame, Module |
+| 9 | Drill | Frame, Module |
 | 10 | | Robot |
 | 12 to 19 | | Concrete; Processor; Battery, Fuel; Solar panel; Engine, Hull; Booster, Capsule; Satellite; Rocket |
 

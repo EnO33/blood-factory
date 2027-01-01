@@ -11,6 +11,9 @@ pub const BELT_TICKS: u32 = 5u32
 pub const EXPRESS_TICKS: u32 = 2u32
 
 /// Ticks a miner needs to extract one ore.
+/// Ticks a drill takes to extract one ore: half a miner's.
+pub const DRILL_TICKS: u32 = 10u32
+
 pub const MINER_TICKS: u32 = 20u32
 
 /// A machine accepts an input item until it holds this many crafts' worth of it.
