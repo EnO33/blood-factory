@@ -72,6 +72,12 @@ mistake never costs anything but time.
 | Storage | 8 iron plates | Takes anything from any side and delivers it to the stock. |
 | Dispenser | 8 iron plates | Puts one item per second from the stock onto the tile in front of it. The player chooses which item: anything a recipe makes. |
 
+A building that has stopped shows why. A mark in its corner on the map: amber with an
+exclamation mark when it is waiting for something (a machine without its inputs, a
+dispenser whose item is not in stock), red with a bar when it cannot hand over what it
+holds. Selecting it shows the same in a sentence, with what it holds and, for an assembler,
+its recipe written out.
+
 **Storage and dispenser together** let a factory be built in separate parts: one plant
 fills the stock with steel, and a dispenser somewhere else feeds that steel to another
 machine, with no belt between the two. The stock is one shared warehouse.

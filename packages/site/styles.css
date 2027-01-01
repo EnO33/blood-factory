@@ -150,8 +150,9 @@ html, body {
 .notice {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 210px);
+  bottom: calc(100% + 8px);
   transform: translateX(-50%);
+  width: max-content;
   max-width: calc(100% - 24px);
   padding: 8px 14px;
   border: 1px solid var(--accent);
@@ -296,3 +297,6 @@ html, body {
   -webkit-overflow-scrolling: touch;
 }
 .dock__row--scroll::-webkit-scrollbar { display: none; }
+
+.panel__state { color: #7fd48a; font-size: 12px; }
+.panel__state--stopped { color: var(--accent); }

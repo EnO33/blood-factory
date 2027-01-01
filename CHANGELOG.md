@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Stopped buildings show why: a mark on the map (waiting, or blocked) and, when selected, a
+  sentence with what the building holds and its recipe.
 - Five more levels: bricks, steel, motors, frames and modules, robots. Level 5 now has a
   reward.
 - New building: the dispenser puts items from the stock onto a belt, so a factory can be

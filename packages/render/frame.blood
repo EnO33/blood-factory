@@ -184,6 +184,10 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                     let (dx, dy) = item_offset(c, alpha)
                     push_sprite(mut out, cx + dx, cy + dy, ITEM_SIZE, .North, item_sprite(item), 1.0)
                     count += 1u32
+                } else if mark_sprite(w.status(c)) is .Some(mark) {
+                    // In the corner, upright whatever way the building faces.
+                    push_sprite(mut out, cx + MARK_OFFSET, cy - MARK_OFFSET, MARK_SIZE, .North, mark, 1.0)
+                    count += 1u32
                 }
             }
         }
@@ -201,6 +205,19 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
         count += 1u32
     }
     count
+}
+
+/// Size of a status mark, in tiles, and how far from the tile's centre it sits.
+priv const MARK_SIZE: f32 = 0.42
+priv const MARK_OFFSET: f32 = 0.3
+
+/// The mark drawn on a building in this state, if it deserves one.
+pub fn mark_sprite(status: factory.sim.Status) -> Option<Sprite> {
+    match status {
+        .Working => .None,
+        .Starved => .Some(.MarkStarved),
+        .Blocked => .Some(.MarkBlocked),
+    }
 }
 
 /// Uploads what never changes: the two programs, the unit quad and the atlas.

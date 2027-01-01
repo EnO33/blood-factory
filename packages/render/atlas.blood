@@ -50,15 +50,17 @@ pub enum Sprite {
     ItemModule
     ItemRobot
     Dispenser
+    MarkStarved
+    MarkBlocked
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 33] = [
+pub const SPRITES: [Sprite; 35] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
     .OreStone, .ItemStone, .ItemBrick, .ItemSteel, .ItemMotor, .ItemFrame, .ItemModule, .ItemRobot,
-    .Dispenser,
+    .Dispenser, .MarkStarved, .MarkBlocked,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -97,6 +99,8 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .ItemModule => 30u32,
         .ItemRobot => 31u32,
         .Dispenser => 32u32,
+        .MarkStarved => 33u32,
+        .MarkBlocked => 34u32,
     }
 }
 
@@ -337,6 +341,19 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.2, 0.14, 0.08), slab(x, y, 0.0, -0.5, 0.46, 0.36, 0.06))
             p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.72, 0.3, 0.08))
             over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.4, 0.3, 0.08))
+        }
+        .MarkStarved => {
+            // An amber disc with an exclamation mark: waiting for something.
+            let p = over(CLEAR, rgb(0.05, 0.05, 0.06), disc(x, y, 0.0, 0.0, 0.86))
+            p = over(p, rgb(0.98, 0.72, 0.2), disc(x, y, 0.0, 0.0, 0.74))
+            p = over(p, rgb(0.12, 0.09, 0.03), slab(x, y, 0.0, -0.16, 0.11, 0.34, 0.08))
+            over(p, rgb(0.12, 0.09, 0.03), disc(x, y, 0.0, 0.42, 0.12))
+        }
+        .MarkBlocked => {
+            // A red disc with a bar: no way out.
+            let p = over(CLEAR, rgb(0.05, 0.05, 0.06), disc(x, y, 0.0, 0.0, 0.86))
+            p = over(p, rgb(0.93, 0.3, 0.25), disc(x, y, 0.0, 0.0, 0.74))
+            over(p, rgb(1.0, 0.95, 0.93), slab(x, y, 0.0, 0.0, 0.48, 0.13, 0.05))
         }
         .OreStone => pebbles(x, y, rgb(0.66, 0.62, 0.54), rgb(0.9, 0.87, 0.8)),
         .ItemStone => item_disc(x, y, rgb(0.66, 0.62, 0.54), rgb(0.92, 0.89, 0.82)),

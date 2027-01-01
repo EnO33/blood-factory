@@ -126,12 +126,24 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(true, "game: pause and speed buttons respond")
     b.screenshot("target/game-hud.png")?
 
+    // A building with nothing to work on says so: on the map with a mark, and in its panel.
+    b.tap(b.centre(dock_button("Furnace"))?)?
+    b.tap(Point { x: 300.0, y: 520.0 })?
+    b.wait_for("${PLATES} === 80", 5000, "furnace placed")?
+    b.tap(b.centre(dock_button("Select"))?)?
+    b.tap(Point { x: 300.0, y: 520.0 })?
+    b.wait_for(r#"document.querySelector(".panel__state")"#, 5000, "the furnace's panel")?
+    let state = b.text(text_of(".panel__state"))?
+    r.check(state.contains("Stopped"), "game: an unfed furnace says why it is stopped (${state})")
+    b.screenshot("target/game-panel.png")?
+
     // Saving: an edit is written to localStorage at once, and a reload continues the game.
+    let before = b.number(PLATES)?
     b.tap(b.centre(dock_button("Conveyor"))?)?
     b.drag(Point { x: 60.0, y: 400.0 }, Point { x: 60.0, y: 480.0 }, 8u32)?
     b.wait_for(r#"(localStorage.getItem("blood-factory.save") ?? "").includes('"cells":[[')"#, 5000, "the edit is saved")?
     let left = b.number(PLATES)?
-    r.check(left < 92.0, "game: the edit was saved to localStorage (${(92.0 - left).to_i64()} conveyors)")
+    r.check(left < before, "game: the edit was saved to localStorage (${(before - left).to_i64()} conveyors)")
     // What the page downloaded to get this far (the test server does not compress).
     let loaded = b.text(LOADED_FILES)?
     r.check(loaded.contains("game.wasm"), "game: the page loaded ${loaded}")
