@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Five more levels: bricks, steel, motors, frames and modules, robots. Level 5 now has a
+  reward.
 - New building: the dispenser puts items from the stock onto a belt, so a factory can be
   built in separate parts that share the stock. The build bar now scrolls sideways.
 - Stone deposits, and seven new items: brick, steel, motor, frame, module and robot, with

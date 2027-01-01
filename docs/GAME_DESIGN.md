@@ -166,7 +166,7 @@ furnace and one coal miner fuels two.
 ## Levels
 
 A goal counts items delivered to storage since the level started. Completing a level adds the
-reward to the stock. After level 5 the game continues in free play.
+reward to the stock. After level 10 the game continues in free play.
 
 | # | Title | Deliver | Reward |
 | --- | --- | --- | --- |
@@ -174,7 +174,16 @@ reward to the stock. After level 5 the game continues in free play.
 | 2 | Copper | 20 copper plates | 40 iron plates, 10 copper plates |
 | 3 | Parts | 20 gears, 40 wires | 60 iron plates, 20 copper plates |
 | 4 | Circuits | 15 circuits | 80 iron plates, 20 copper plates |
-| 5 | Full production | 50 gears, 30 circuits | none |
+| 5 | Full production | 50 gears, 30 circuits | 60 iron plates, 20 copper plates |
+| 6 | Bricks | 30 bricks | 40 iron plates, 10 copper plates |
+| 7 | Steel | 20 steel | 40 iron plates, 10 copper plates |
+| 8 | Motors | 15 motors | 40 iron plates, 10 copper plates |
+| 9 | Frames and modules | 10 frames, 10 modules | 40 iron plates, 10 copper plates |
+| 10 | Robots | 20 robots | none |
+
+The first five levels teach belts: everything flows from the mines to one plant. The last
+five teach the stock: each new product gets its own small plant, fed by dispensers with
+what the earlier plants delivered.
 
 ### Tutorial
 
@@ -185,10 +194,10 @@ play". Each level also shows a one-sentence hint under its title.
 
 ### The levels can be finished
 
-`packages/sim/levels_tests.blood` holds a complete solution: 38 commands a player could
-give, on the map of seed 2027, paying real costs from the real stock. It builds 32 buildings
-in four steps and finishes level 5 on tick 6 600, five and a half minutes of game time at
-speed x1:
+`packages/sim/levels_tests.blood` holds a complete solution: 72 commands a player could
+give, on the map of seed 2027, paying real costs from the real stock. It finishes level 10
+on tick 12 810, ten minutes and forty seconds of game time at speed x1. The plants of
+levels 6 to 10 are drawn as text in the test and turned into commands by `plan`:
 
 | Level | Completed on tick | What the solution adds |
 | --- | ---: | --- |
@@ -197,7 +206,12 @@ speed x1:
 | 3 | 2 623 | splitter and gear assembler with its own storage; wire assembler |
 | 4 | 3 568 | circuit assembler where plates and wire meet |
 | 5 | 6 600 | nothing: the plant keeps running |
+| 6 | 7 261 | stone miner and coal miner into a furnace, bricks to a storage |
+| 7 | 8 563 | iron miner, furnace and steel assembler in a row, one coal miner feeding both through a splitter |
+| 8 | 9 520 | dispensers for copper plates and gears, a wire assembler, a motor assembler |
+| 9 | 10 370 | two islands: steel and bricks into frames, circuits and motors into modules |
+| 10 | 12 810 | frames and modules into robots |
 
 The test then replays the recorded commands on a fresh map of the same seed and checks that
-the game ends on the same tick in the same state, and that one tick earlier level 5 was
-still open.
+the game ends on the same tick in the same state, and that one tick earlier the last level
+was still open.
