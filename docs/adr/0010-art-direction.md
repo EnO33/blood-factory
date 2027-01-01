@@ -39,6 +39,11 @@ and moss with a factory built on it.
   the fraction of the tick), so a paused game is still and a game at x4 is four times as
   busy, and a frame can be tested without a GPU.
 
+- **A place that lives.** Shadows of clouds drift slowly over the ground (one more noise
+  lookup in the ground shader, moved by game time), and about one bare tile in nine
+  carries a shrub or a few stones. That scenery is decided by the map's seed and the
+  tile alone: it is not in the simulation or the save, anything can be built on it, and
+  it comes back when the building goes.
 - **Turns.** A conveyor that takes from its side is drawn as a quarter circle. There is
   no second picture for it: the fragment shader bends the straight belt round a corner
   of the cell (across the belt is the distance from the corner, along it the angle), so

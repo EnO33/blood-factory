@@ -103,6 +103,7 @@ precision highp float;
 uniform vec2 u_view;
 uniform vec3 u_camera;
 uniform vec2 u_map;
+uniform vec2 u_clock;
 in vec2 v_uv;
 out vec4 o_color;
 float hash(vec2 p) {
@@ -131,6 +132,9 @@ void main() {
   vec3 color = mix(moss, earth, smoothstep(0.42, 0.68, broad)) * (0.80 + 0.40 * grain);
   // A scatter of pale pebbles.
   color += step(0.988, hash(floor(tile * 9.0))) * 0.04;
+  // The shadows of clouds drift slowly across the ground.
+  float cloud = noise(tile * 0.055 + vec2(u_clock.x * 0.021, u_clock.x * 0.008));
+  color *= 1.0 - 0.26 * smoothstep(0.52, 0.8, cloud);
   // Tile joints, only when zoomed in enough to read them.
   vec2 f = abs(fract(tile) - 0.5);
   float pixel = 1.0 / u_camera.z;
@@ -272,6 +276,36 @@ pub fn game_seconds(tick: u64, alpha: f32) -> f32 {
     ((tick % 4096).to_f32() + alpha) / factory.content.TICKS_PER_SECOND.to_f32()
 }
 
+/// Seconds of game time for what moves slowly and must never jump, like the shadows of
+/// clouds. It wraps after a million ticks, fourteen hours of play.
+pub fn cloud_seconds(tick: u64, alpha: f32) -> f32 {
+    ((tick % 1048576).to_f32() + alpha) / factory.content.TICKS_PER_SECOND.to_f32()
+}
+
+/// What grows or lies on a bare tile: nothing on most, a shrub or a few stones on some.
+/// It is decided by the map's seed and the tile alone, so a map always looks the same,
+/// and it is only a picture: anything can be built on it.
+pub fn decor_at(seed: u64, x: u32, y: u32) -> Option<Decor> {
+    let word = std.rand.splitmix_word(seed ^ 0x5eed, x.to_u64() * 4096 + y.to_u64())
+    let roll = word % 100
+    if roll >= 11 { return .None }
+    // Somewhere in the tile, but never touching its edge, and not all the same size.
+    let dx = ((word >> 8) % 41).to_f32() / 100.0 - 0.2
+    let dy = ((word >> 16) % 41).to_f32() / 100.0 - 0.2
+    let size = 0.45 + ((word >> 24) % 26).to_f32() / 100.0
+    .Some(Decor { sprite: if roll < 7 { .Shrub } else { .Stones }, dx, dy, size, turn: ((word >> 32) % 4).to_f32() * std.f32.HALF_PI })
+}
+
+/// A shrub or some stones on a tile: which, where in the tile, how large, turned how.
+@derive(Copy, Eq, Show)
+pub struct Decor {
+    pub sprite: Sprite
+    pub dx: f32
+    pub dy: f32
+    pub size: f32
+    pub turn: f32
+}
+
 /// How far a running belt of kind `kind` has slid, in cells from 0 to 1: one cell in the
 /// time an item takes to cross it, so the belt and what it carries move together.
 pub fn belt_slide(kind: factory.content.Kind, tick: u64, alpha: f32) -> f32 {
@@ -355,13 +389,18 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
     let view = camera.visible(w.width(), w.height())
     let count: u32 = 0u32
     let seconds = game_seconds(w.tick(), alpha)
-    // Deposits first: everything else is drawn over them.
+    // Deposits first, and what grows on bare ground: everything else is drawn over them.
     for y in view.y0..view.y1 {
         for x in view.x0..view.x1 {
             let at = factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }
             if w.ore_at(at) is .Some(ore) {
                 push_sprite(mut out, x.to_f32() + 0.5, y.to_f32() + 0.5, 1.0, .North, ore_sprite(ore), 1.0)
                 count += 1u32
+            } else if w.cell_at(at).is_none() {
+                if decor_at(w.seed(), x, y) is .Some(d) {
+                    push_turned(mut out, x.to_f32() + 0.5 + d.dx, y.to_f32() + 0.5 + d.dy, d.size, d.turn, d.sprite, 1.0, 0.0)
+                    count += 1u32
+                }
             }
         }
     }
@@ -482,6 +521,7 @@ pub fn Renderer.frame(
     g.uniform_2f("u_view", camera.width, camera.height)
     g.uniform_3f("u_camera", camera.x, camera.y, camera.zoom)
     g.uniform_2f("u_map", w.width().to_f32(), w.height().to_f32())
+    g.uniform_2f("u_clock", cloud_seconds(w.tick(), alpha), 0.0)
     g.draw_fullscreen()
 
     r.count = collect(w, camera, alpha, overlay, mut r.instances)

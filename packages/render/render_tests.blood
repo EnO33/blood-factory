@@ -132,7 +132,7 @@ test "a frame draws one sprite per visible deposit and carried item, and two per
     // Three leftover deposits of the cleared stress block, one under the new miner; then
     // each of the five buildings and the shadow it casts; and the miner's turning drill.
     let empty = collect(w, above(w), 0.0, Overlay {}, mut out)
-    assert empty == 4u32 + 5u32 + 5u32 + 1u32
+    assert empty - scenery(w, above(w)) == 4u32 + 5u32 + 5u32 + 1u32
     assert out.len() == (empty * INSTANCE_BYTES).to_u64()
     // After 26 ticks the first ore is on the second conveyor.
     w.run(26)
@@ -191,7 +191,7 @@ test "the first frame uploads programs and atlas, later frames only draw" {
     let second = web.GpuBuffer.new()
     r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
     assert first.encoded_len() > second.encoded_len() + (ATLAS_COLS * CELL_PX * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
-    assert r.instance_count() == 11u32
+    assert r.instance_count() - scenery(w, above(w)) == 11u32
     // After a lost context everything is uploaded again.
     r.reset()
     let third = web.GpuBuffer.new()
@@ -444,4 +444,56 @@ test "an item on a turn stays half a tile from the corner it goes round" {
     assert std.f32.abs(ex0) < 0.001 && std.f32.abs(ey0 - 0.5) < 0.001
     let (ex1, ey1) = item_offset(factory.sim.Cell { progress: 5u16, ..e }, 0.0)
     assert std.f32.abs(ex1 - 0.5) < 0.001 && std.f32.abs(ey1) < 0.001
+}
+
+/// How many shrubs and stones a frame of `w` through `camera` draws.
+fn scenery(w: factory.sim.World, camera: Camera) -> u32 {
+    let out = std.bytes.Bytes.new()
+    let found = looks(out, collect(w, camera, 0.0, Overlay {}, mut out))
+    (count_of(found, .Shrub) + count_of(found, .Stones)).to_u32()
+}
+
+test "bare ground carries a little scenery, the same for a seed, and none where something stands" {
+    // About one tile in nine, shrubs more often than stones.
+    let shrubs = 0u32
+    let stones = 0u32
+    for y in 0..64u32 {
+        for x in 0..64u32 {
+            if decor_at(7, x, y) is .Some(d) {
+                if d.sprite == .Shrub { shrubs += 1u32 } else { stones += 1u32 }
+                // Inside its tile, upright sizes, never overflowing into a neighbour.
+                assert std.f32.abs(d.dx) <= 0.21 && std.f32.abs(d.dy) <= 0.21 && d.size >= 0.45 && d.size <= 0.71
+                assert decor_at(7, x, y) == .Some(d)
+            }
+        }
+    }
+    assert shrubs > 200u32 && shrubs < 380u32 && stones > 100u32 && stones < 230u32
+    // Another seed, another garden.
+    let same = 0u32
+    for i in 0..200u32 {
+        if decor_at(7, i, 3u32).is_some() == decor_at(8, i, 3u32).is_some() { same += 1u32 }
+    }
+    assert same < 200u32
+    // Nothing grows on a deposit or under a building.
+    let w = scene(["Mei Ce Ce Ce Se"])?
+    let out = std.bytes.Bytes.new()
+    let before = scenery(w, above(w))
+    let covered = 0u32
+    for y in 10..16u16 {
+        for x in 2..16u16 {
+            let at = factory.sim.pos(x, y)
+            if decor_at(w.seed(), x.to_u32(), y.to_u32()).is_some() && w.ore_at(at).is_none() && w.cell_at(at).is_none() {
+                assert w.apply(.Place { at, kind: .Conveyor, dir: .East, recipe: .None }).is_ok()
+                covered += 1u32
+            }
+        }
+    }
+    let _ = out
+    assert covered > 0u32 && scenery(w, above(w)) == before - covered
+}
+
+test "cloud time never jumps within a session, game time wraps on a whole cycle" {
+    assert cloud_seconds(0, 0.0) == 0.0 && cloud_seconds(4096, 0.0) == 204.8
+    assert cloud_seconds(4097, 0.5) > cloud_seconds(4096, 0.5)
+    assert game_seconds(4096, 0.0) == 0.0
 }

@@ -127,6 +127,8 @@ discover it.
 
 - [x] Camera inertia
 
+- [x] Ambient life: drifting cloud shadows, shrubs and stones on bare ground
+
 ## Not done
 
 Things a reader might assume were done and were not:
