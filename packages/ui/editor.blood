@@ -32,7 +32,15 @@ pub fn Editor.new() -> Editor {
 
 /// Whether a drag with the current tool draws on the map (instead of moving the camera).
 priv fn Editor.traces(e: Editor) -> bool {
-    e.tool == .Build(.Conveyor) || e.tool == .Erase
+    e.belt().is_some() || e.tool == .Erase
+}
+
+/// The kind of conveyor in hand, if the tool is one.
+priv fn Editor.belt(e: Editor) -> Option<factory.content.Kind> {
+    match e.tool {
+        .Build(kind) => if kind.is_conveyor() { .Some(kind) } else { .None },
+        _ => .None,
+    }
 }
 
 /// Picks a tool. Choosing one drops the selection and any drag in progress.
@@ -82,9 +90,36 @@ priv fn Editor.trace_dir(e: Editor, i: u64) -> factory.sim.Dir {
     if i + 1 < n { step_dir(e.trace[i], e.trace[i + 1]) } else if n >= 2 { step_dir(e.trace[n - 2], e.trace[n - 1]) } else { e.dir }
 }
 
-/// The commands the finished trace stands for.
-priv fn Editor.trace_commands(e: Editor, w: factory.sim.World) -> Vec<factory.sim.Command> {
+/// What the stock could pay after the commands planned so far.
+priv struct Purse {
+    spare: [u32; 15]
+}
+
+priv fn Purse.of(w: factory.sim.World) -> Purse {
+    let spare: [u32; 15] = [0u32; 15]
+    for i in 0..factory.content.ITEM_COUNT { spare[i] = w.stock(factory.content.ITEMS[i]) }
+    Purse { spare }
+}
+
+priv fn Purse.refund(mut p: Purse, cost: [factory.content.Stack; 2]) {
+    for i in 0..cost.len() { p.spare[cost[i].item.index()] += cost[i].count }
+}
+
+/// Pays `cost` if the purse holds it, and says whether it did.
+priv fn Purse.pay(mut p: Purse, cost: [factory.content.Stack; 2]) -> bool {
+    for i in 0..cost.len() {
+        if p.spare[cost[i].item.index()] < cost[i].count { return false }
+    }
+    for i in 0..cost.len() { p.spare[cost[i].item.index()] -= cost[i].count }
+    true
+}
+
+/// The commands the finished trace stands for, and whether a conveyor was left as it is
+/// because the stock could not pay for its replacement.
+priv fn Editor.trace_commands(e: Editor, w: factory.sim.World) -> (Vec<factory.sim.Command>, bool) {
     let cmds: Vec<factory.sim.Command> = []
+    let purse = Purse.of(w)
+    let short = false
     for i in 0..e.trace.len() {
         let at = e.trace[i]
         if e.tool == .Erase {
@@ -92,13 +127,33 @@ priv fn Editor.trace_commands(e: Editor, w: factory.sim.World) -> Vec<factory.si
             continue
         }
         let dir = e.trace_dir(i)
+        let kind = e.belt() ?? .Conveyor
         match w.cell_at(at) {
-            .None => cmds.push(.Place { at, kind: .Conveyor, dir, recipe: .None }),
-            // Tracing over a conveyor turns it; any other building is left alone.
-            .Some(c) => if c.kind == .Conveyor && c.dir != dir { cmds.push(.Turn { at, dir }) },
+            .None => {
+                // Unpaid tiles are still asked for: the world refuses them and says why.
+                let _ = purse.pay(kind.cost())
+                cmds.push(.Place { at, kind, dir, recipe: .None })
+            }
+            // Tracing over a conveyor of the same kind turns it, over one of the other kind
+            // replaces it (an upgrade); any other building is left alone.
+            .Some(c) => {
+                if c.kind == kind {
+                    if c.dir != dir { cmds.push(.Turn { at, dir }) }
+                } else if c.kind.is_conveyor() {
+                    // Never remove a conveyor that cannot be replaced.
+                    purse.refund(c.kind.cost())
+                    if purse.pay(kind.cost()) {
+                        cmds.push(.Remove { at })
+                        cmds.push(.Place { at, kind, dir, recipe: .None })
+                    } else {
+                        let _ = purse.pay(c.kind.cost())
+                        short = true
+                    }
+                }
+            }
         }
     }
-    cmds
+    (cmds, short)
 }
 
 priv fn tap(mut e: Editor, at: factory.sim.Pos, mut w: factory.sim.World, mut h: factory.sim.History) -> Option<factory.sim.Rejected> {
@@ -150,9 +205,10 @@ pub fn Editor.handle(
         }
         .DragEnd => {
             if !e.trace.is_empty() {
-                let cmds = e.trace_commands(w)
-                if e.tool == .Build(.Conveyor) { e.dir = e.trace_dir(e.trace.len() - 1) }
+                let (cmds, short) = e.trace_commands(w)
+                if e.belt().is_some() { e.dir = e.trace_dir(e.trace.len() - 1) }
                 refused = h.perform(mut w, cmds).refused
+                if short && refused.is_none() { refused = .Some(.CannotAfford) }
             }
             e.trace.clear()
             e.grip = .None
@@ -217,9 +273,9 @@ pub fn Editor.overlay(e: Editor, w: factory.sim.World) -> factory.render.Overlay
         } else {
             let ok = match here {
                 .None => true,
-                .Some(c) => c.kind == .Conveyor,
+                .Some(c) => c.kind.is_conveyor(),
             }
-            ghosts.push(factory.render.Ghost { at, kind: .Conveyor, dir: e.trace_dir(i), ok })
+            ghosts.push(factory.render.Ghost { at, kind: e.belt() ?? .Conveyor, dir: e.trace_dir(i), ok })
         }
     }
     factory.render.Overlay { ghosts, selected: e.selected }

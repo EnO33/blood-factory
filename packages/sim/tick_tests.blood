@@ -22,7 +22,7 @@ test "layouts reject bad tokens and keep the stock and the books intact" {
     let stock = w.stock(.IronPlate)
     assert w.build(["Mei Ce Se"], pos(0u16, 0u16)) == .Ok(())
     assert w.stock(.IronPlate) == stock && w.is_conserved() && w.building_count() == 3
-    assert w.build(["Xe"], pos(0u16, 5u16)) == .Err(.Token)
+    assert w.build(["Qe"], pos(0u16, 5u16)) == .Err(.Token)
     assert w.build(["Cq"], pos(0u16, 5u16)) == .Err(.Token)
     assert w.build(["Cez"], pos(0u16, 5u16)) == .Err(.Token)
     assert w.build(["Mez"], pos(0u16, 5u16)) == .Err(.Token)

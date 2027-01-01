@@ -22,6 +22,7 @@ priv fn kind_of(letter: u8) -> Option<factory.content.Kind> {
         'A' => .Some(.Assembler),
         'S' => .Some(.Storage),
         'D' => .Some(.Dispenser),
+        'X' => .Some(.Express),
         _ => .None,
     }
 }
@@ -69,7 +70,7 @@ priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
 ///   `..`   nothing
 ///   `Ce`   a kind letter and a direction letter (`n`, `e`, `s`, `w`). Kinds: `M` miner,
 ///          `C` conveyor, `P` splitter, `G` merger, `F` furnace, `A` assembler, `S` storage,
-///          `D` dispenser.
+///          `D` dispenser, `X` express conveyor.
 ///   `Mei`  a miner takes a third letter for the ore under it: `i` iron, `c` copper, `k` coal,
 ///          `s` stone.
 ///   `Aeg`  an assembler takes a third letter for its recipe: `w` wire, `g` gear, `c` circuit,

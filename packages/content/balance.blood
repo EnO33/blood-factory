@@ -7,6 +7,9 @@ pub const TICKS_PER_SECOND: u32 = 20u32
 /// Ticks an item needs to cross one conveyor, splitter or merger tile.
 pub const BELT_TICKS: u32 = 5u32
 
+/// Ticks an item takes to cross an express conveyor: 10 tiles per second.
+pub const EXPRESS_TICKS: u32 = 2u32
+
 /// Ticks a miner needs to extract one ore.
 pub const MINER_TICKS: u32 = 20u32
 

@@ -52,15 +52,16 @@ pub enum Sprite {
     Dispenser
     MarkStarved
     MarkBlocked
+    Express
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 35] = [
+pub const SPRITES: [Sprite; 36] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
     .OreStone, .ItemStone, .ItemBrick, .ItemSteel, .ItemMotor, .ItemFrame, .ItemModule, .ItemRobot,
-    .Dispenser, .MarkStarved, .MarkBlocked,
+    .Dispenser, .MarkStarved, .MarkBlocked, .Express,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -101,6 +102,7 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .Dispenser => 32u32,
         .MarkStarved => 33u32,
         .MarkBlocked => 34u32,
+        .Express => 35u32,
     }
 }
 
@@ -146,6 +148,7 @@ pub fn building_sprite(kind: factory.content.Kind, busy: bool) -> Sprite {
         .Assembler => if busy { .AssemblerBusy } else { .Assembler },
         .Storage => .Storage,
         .Dispenser => .Dispenser,
+        .Express => .Express,
     }
 }
 
@@ -341,6 +344,14 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.2, 0.14, 0.08), slab(x, y, 0.0, -0.5, 0.46, 0.36, 0.06))
             p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.72, 0.3, 0.08))
             over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.4, 0.3, 0.08))
+        }
+        .Express => {
+            // The belt with amber rails and three chevrons: it looks faster.
+            let p = over(CLEAR, rgb(0.55, 0.4, 0.12), slab(x, y, 0.0, 0.0, 0.8, 1.0, 0.02))
+            p = over(p, rgb(0.2, 0.23, 0.27), slab(x, y, 0.0, 0.0, 0.62, 1.0, 0.02))
+            p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.62, 0.34, 0.07))
+            p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.12, 0.34, 0.07))
+            over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, 0.38, 0.34, 0.07))
         }
         .MarkStarved => {
             // An amber disc with an exclamation mark: waiting for something.

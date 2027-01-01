@@ -12,13 +12,14 @@ pub enum Kind {
     Assembler
     Storage
     Dispenser
+    Express
 }
 
 /// Number of building kinds.
-pub const KIND_COUNT: u64 = 8
+pub const KIND_COUNT: u64 = 9
 
 /// Every building kind, in index order (also the order of the build bar).
-pub const KINDS: [Kind; 8] = [.Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage, .Dispenser]
+pub const KINDS: [Kind; 9] = [.Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage, .Dispenser, .Express]
 
 /// Position of `k` in `KINDS`.
 pub fn Kind.index(k: Kind) -> u64 {
@@ -31,6 +32,7 @@ pub fn Kind.index(k: Kind) -> u64 {
         .Assembler => 5,
         .Storage => 6,
         .Dispenser => 7,
+        .Express => 8,
     }
 }
 
@@ -50,6 +52,7 @@ pub fn Kind.name(k: Kind, lang: Lang) -> str {
         .Assembler => lang.pick("Assembler", "Atelier"),
         .Storage => lang.pick("Storage", "Entrep\u{00f4}t"),
         .Dispenser => lang.pick("Dispenser", "Sortie"),
+        .Express => lang.pick("Express", "Express"),
     }
 }
 
@@ -64,12 +67,13 @@ pub fn Kind.summary(k: Kind, lang: Lang) -> str {
         .Assembler => lang.pick("Crafts parts from what it is fed. Tap it to choose what it makes.", "Fabrique des pi\u{00e8}ces avec ce qu'il re\u{00e7}oit. Touchez-le pour choisir ce qu'il fabrique."),
         .Storage => lang.pick("Delivers everything it receives to your stock.", "Ajoute tout ce qu'il re\u{00e7}oit \u{00e0} votre stock."),
         .Dispenser => lang.pick("Puts items from your stock onto a belt. Tap it to choose which.", "Sort des objets de votre stock sur un tapis. Touchez-la pour choisir lesquels."),
+        .Express => lang.pick("A conveyor more than twice as fast. Drag it over conveyors to upgrade them.", "Un tapis plus de deux fois plus rapide. Glissez-le sur des tapis pour les am\u{00e9}liorer."),
     }
 }
 
 /// What a building costs. Paid from the stock when placed and refunded in full when removed.
 /// One row per `Kind`, in `KINDS` order; unused slots are `NO_STACK`.
-pub const COSTS: [[Stack; 2]; 8] = [
+pub const COSTS: [[Stack; 2]; 9] = [
     [Stack { item: .IronPlate, count: 10u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 1u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 6u32 }, NO_STACK],
@@ -78,7 +82,17 @@ pub const COSTS: [[Stack; 2]; 8] = [
     [Stack { item: .IronPlate, count: 20u32 }, Stack { item: .CopperPlate, count: 5u32 }],
     [Stack { item: .IronPlate, count: 8u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 8u32 }, NO_STACK],
+    [Stack { item: .IronPlate, count: 1u32 }, Stack { item: .Steel, count: 1u32 }],
 ]
+
+/// Whether `k` is a conveyor: a belt that carries items straight on and can be traced by
+/// dragging.
+pub fn Kind.is_conveyor(k: Kind) -> bool { k == .Conveyor || k == .Express }
+
+/// Ticks an item takes to cross a belt of kind `k`.
+pub fn Kind.belt_ticks(k: Kind) -> u32 {
+    if k == .Express { EXPRESS_TICKS } else { BELT_TICKS }
+}
 
 /// Whether the player chooses what a building of this kind makes or gives out.
 pub fn Kind.has_choice(k: Kind) -> bool { k == .Assembler || k == .Dispenser }

@@ -93,7 +93,7 @@ test "a plan lists the commands of a layout without touching anything" {
         Command.Place { at: pos(11u16, 21u16), kind: .Assembler, dir: .East, recipe: .Some(.Steel) },
         Command.Place { at: pos(12u16, 21u16), kind: .Dispenser, dir: .West, recipe: .Some(.Brick) },
     ]
-    assert plan(["Xe"], pos(0u16, 0u16)) == .Err(.Token)
+    assert plan(["Qe"], pos(0u16, 0u16)) == .Err(.Token)
 }
 
 test "a saved dispenser must say what it gives out and hold nothing else" {
@@ -111,4 +111,40 @@ test "a saved dispenser must say what it gives out and hold nothing else" {
     wrong_item.cells[0].cell.slot = .Some(.Wire)
     wrong_item.cells[0].cell.progress = 0u16
     assert World.restore(wrong_item) is .Err(_)
+}
+
+test "an express conveyor carries an item ten tiles a second, a conveyor four" {
+    let w = stocked(.Gear, 1u32)?
+    w.build([
+        "Deg Xe Xe Xe Xe Xe Xe Xe Xe Xe Xe Se",
+        ".. .. .. .. .. .. .. .. .. .. .. ..",
+        "Dew Ce Ce Ce Ce Ce Ce Ce Ce Ce Ce Se",
+    ], pos(1u16, 1u16))?
+    grant(mut w, factory.content.Stack { item: .Wire, count: 1u32 })
+    // Both leave their dispenser on tick 20. Ten express tiles take 20 ticks, ten conveyor
+    // tiles 50.
+    w.run(20 + 19)
+    assert w.delivered(.Gear) == 0u32 && w.delivered(.Wire) == 0u32
+    w.run(1)
+    assert w.delivered(.Gear) == 1u32 && w.delivered(.Wire) == 0u32
+    w.run(29)
+    assert w.delivered(.Wire) == 0u32
+    w.run(1)
+    assert w.delivered(.Wire) == 1u32
+    assert w.is_conserved()
+}
+
+test "an express conveyor costs a steel and takes from one side like a conveyor" {
+    let w = blank()?
+    let at = pos(5u16, 5u16)
+    assert w.apply(.Place { at, kind: .Express, dir: .East, recipe: .None }) == .Err(.CannotAfford)
+    grant(mut w, factory.content.Stack { item: .Steel, count: 2u32 })
+    let plates = w.stock(.IronPlate)
+    assert w.apply(.Place { at, kind: .Express, dir: .East, recipe: .None }).is_ok()
+    assert w.stock(.Steel) == 1u32 && w.stock(.IronPlate) == plates - 1u32
+    // A conveyor pointing at its back feeds it; its feed side is the back.
+    assert w.apply(.Place { at: pos(4u16, 5u16), kind: .Conveyor, dir: .East, recipe: .None }).is_ok()
+    assert cell(w, 5u16, 5u16).feed == .Some(.Back)
+    assert w.apply(.Remove { at }).is_ok()
+    assert w.stock(.Steel) == 2u32 && w.is_conserved()
 }
