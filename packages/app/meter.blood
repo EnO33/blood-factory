@@ -1,0 +1,94 @@
+/// The debug meter: frame rate and an estimate of what a frame and a tick cost.
+///
+/// The island has no clock of its own, so it cannot time itself. Two numbers reach it from
+/// the host: the time a frame started (`FrameEvent.now_ms`) and, on request, the wall time
+/// just after the island answered (`Cmds.clock`). Their difference is a constant offset
+/// between the two clocks plus the time the island spent. The smallest difference seen is
+/// taken as the offset, and what exceeds it as work. The wall clock ticks in whole
+/// milliseconds, so single readings are coarse; the meter averages over a window.
+///
+/// A tick's cost is the average work of frames that ran ticks, minus the average work of
+/// frames that ran none, divided by the ticks per frame. It is an estimate. Exact tick
+/// costs are measured outside the browser (see docs/PERFORMANCE.md).
+namespace factory.app
+
+/// Frames per report: about half a second at 60 FPS.
+pub const METER_WINDOW: u32 = 30u32
+
+/// What the debug overlay shows.
+@derive(Copy, Eq, Show)
+pub struct Reading {
+    pub fps: u32 = 0u32
+    /// Average time the island spent per frame, in microseconds. `.None` until measured.
+    pub frame_us: Option<u32> = .None
+    /// Estimated cost of one tick, in microseconds. `.None` when the window had no frame
+    /// without ticks to compare against (speed x4), or nothing was measured yet.
+    pub tick_us: Option<u32> = .None
+}
+
+/// Accumulates frame timings and turns them into a `Reading` once per window.
+@derive(Eq, Show)
+pub struct Meter {
+    pub reading: Reading = Reading {}
+    priv frames: u32 = 0u32
+    priv span_ms: f32 = 0.0
+    /// The smallest difference seen between the two clocks: their offset.
+    priv offset_ms: Option<f64> = .None
+    /// Work of frames that ran ticks, their count, and the ticks they ran.
+    priv busy_ms: f64 = 0.0
+    priv busy: u32 = 0u32
+    priv ticks: u32 = 0u32
+    /// Work of frames that ran no tick, and their count.
+    priv idle_ms: f64 = 0.0
+    priv idle: u32 = 0u32
+}
+
+/// Counts a frame that lasted `dt_ms`. Returns true when a new reading is ready.
+pub fn Meter.frame(mut m: Meter, dt_ms: f32) -> bool {
+    m.frames += 1u32
+    m.span_ms += std.f32.clamp(dt_ms, 0.0, 1000.0)
+    if m.frames < METER_WINDOW { return false }
+    m.reading = Reading {
+        fps: if m.span_ms > 0.0 { (m.frames.to_f32() * 1000.0 / m.span_ms + 0.5).to_u32() } else { 0u32 },
+        frame_us: if m.busy + m.idle > 0u32 {
+            .Some(((m.busy_ms + m.idle_ms) * 1000.0 / (m.busy + m.idle).to_f64()).to_u32())
+        } else {
+            .None
+        },
+        tick_us: if m.busy > 0u32 && m.idle > 0u32 && m.ticks > 0u32 {
+            let extra = m.busy_ms / m.busy.to_f64() - m.idle_ms / m.idle.to_f64()
+            let per_frame = m.ticks.to_f64() / m.busy.to_f64()
+            .Some((std.f64.max(extra, 0.0) * 1000.0 / per_frame).to_u32())
+        } else {
+            .None
+        },
+    }
+    m.frames = 0u32
+    m.span_ms = 0.0
+    m.busy_ms = 0.0
+    m.busy = 0u32
+    m.ticks = 0u32
+    m.idle_ms = 0.0
+    m.idle = 0u32
+    true
+}
+
+/// Records one measured frame: it started at `started_ms` on the frame clock, the wall
+/// clock read `wall_ms` just after the island answered, and it ran `ticks` ticks.
+pub fn Meter.sample(mut m: Meter, started_ms: f64, wall_ms: f64, ticks: u32) {
+    let apart = wall_ms - started_ms
+    let offset = match m.offset_ms {
+        .Some(known) => std.f64.min(known, apart),
+        .None => apart,
+    }
+    m.offset_ms = .Some(offset)
+    let work = apart - offset
+    if ticks > 0u32 {
+        m.busy_ms += work
+        m.busy += 1u32
+        m.ticks += ticks
+    } else {
+        m.idle_ms += work
+        m.idle += 1u32
+    }
+}

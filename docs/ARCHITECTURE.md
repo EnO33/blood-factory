@@ -36,8 +36,8 @@ graph TD
 | `sim` | merged | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
 | `persistence` | merged (format version 1) | none | Serialises a world to versioned JSON text and back (ADR 5). |
 | `render` | merged | none | Camera, a sprite atlas painted in code, and frames as `web.GpuBuffer` commands. |
-| `ui` | in progress: gestures, the editor and the build bar; HUD read-outs next | none | The gesture recogniser, the editing tools it drives, and the HUD. |
-| `app` | in progress: frame loop, drawing, touch input and build bar; HUD read-outs and saving next | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
+| `ui` | merged | none | The gesture recogniser, the editing tools it drives, and the HUD. |
+| `app` | merged | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
 | `proto` | merged | none | Rendering prototype kept as a stress test (ADR 2). |
 | `site` | merged | `Fs`, `Stdio`, `Env` | Native program that assembles the static site. |
 | `tools` | merged | `Process`, `Fs`, `Stdio`, `Env`, `Clock` | Native program: build and timed verification. |
@@ -90,6 +90,15 @@ it therefore `provide`s the layers around the code that uses them.
 
 Reading is asynchronous: the island asks for the key on mount and the text arrives later as
 a message.
+
+**Debug overlay.** The island cannot time itself (no clock in the module), so the overlay's
+frame and tick times are estimates built from two host clocks: the time the frame started
+and the wall time read by a `Cmds.clock` command that runs right after the island's other
+commands for that frame (so "frame" includes handing the WebGL commands to the browser).
+The smallest difference seen is taken as the offset between the clocks, what exceeds it as
+work, and a tick's cost as the difference between frames that ran ticks and frames that ran
+none (`packages/app/meter.blood`). The wall clock has millisecond steps, so the numbers are
+averages over 30 frames and marked with `~`. Exact tick costs are in `PERFORMANCE.md`.
 
 **Pacing.** `Pace` turns frame time into whole ticks (20 per second times the speed), keeps
 the remainder, and caps a frame at 8 ticks: a tab that slept drops its backlog instead of

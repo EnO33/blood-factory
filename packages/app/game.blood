@@ -26,6 +26,13 @@ pub struct State {
     pub hud_age: u32
     pub saving: Saving
     pub menu: factory.ui.Menu
+    /// The debug overlay is on.
+    pub debug: bool
+    pub meter: Meter
+    /// Ticks run by the last frame, for the meter.
+    pub ticks: u32
+    /// The tutorial card on screen, if any.
+    pub tutorial: Option<u64>
     /// The seed the host gave at mount, and how many games were started from it.
     pub seed: u64
     pub games: u64
@@ -52,7 +59,12 @@ pub enum Msg {
     Stored(Option<str>)
     /// The page was hidden or shown again.
     Visible(bool)
+    /// The wall clock, read just after a frame was answered (debug overlay only).
+    Clock(web.ClockEvent)
 }
+
+/// Key of the clock reading the debug meter asks for.
+priv const METER_KEY: str = "meter"
 
 /// A new game on a standard map generated from a fresh seed.
 pub fn new_game() -> State needs { Random } {
@@ -70,6 +82,10 @@ pub fn new_game() -> State needs { Random } {
         hud_age: 0u32,
         saving: Saving {},
         menu: factory.ui.Menu {},
+        debug: false,
+        meter: Meter {},
+        ticks: 0u32,
+        tutorial: .None,
         seed: 0,
         games: 0,
         now_ms: 0.0,
@@ -97,6 +113,7 @@ pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.gpu_context { move e => .Context(move e) }
     sub.storage(SAVE_KEY) { move text => .Stored(move text) }
     sub.visible { shown => .Visible(shown) }
+    sub.clock(METER_KEY) { e => .Clock(e) }
 }
 
 /// Hands the storage writes collected by `Storage.Outbox` to the host.
@@ -116,7 +133,8 @@ priv fn adopt(mut s: State, move world: factory.sim.World) {
 /// The stored save arrived: continue that game, or keep the new one.
 priv fn stored(mut s: State, text: Option<str>) needs { Storage } {
     match s.saving.load(text) {
-        .Nothing => {}
+        // A player with no save is new: show how to play.
+        .Nothing => s.tutorial = .Some(0),
         .Game(world) => adopt(mut s, move world),
         .Unreadable(why) => notify(mut s, "${why.message()} A new game was started."),
     }
@@ -127,7 +145,8 @@ priv fn stored(mut s: State, text: Option<str>) needs { Storage } {
 priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool {
     s.camera = s.camera.resized(e.vw, e.vh).clamped(s.world.width(), s.world.height())
     let level = s.world.level()
-    s.world.run(s.pace.advance(e.dt_ms).to_u64())
+    s.ticks = s.pace.advance(e.dt_ms)
+    s.world.run(s.ticks.to_u64())
     let expired = s.notice_frames == 1u32
     if s.notice_frames > 0u32 { s.notice_frames -= 1u32 }
     if expired { s.notice = "" }
@@ -150,8 +169,11 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
         s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), s.editor.overlay(s.world), mut g)
         cmds.gpu(STAGE, g.to_vec())
     }
+    let metered = s.meter.frame(e.dt_ms) && s.debug
+    // Asked last, so the reading is taken after everything this frame did.
+    if s.debug { cmds.clock(METER_KEY) }
     s.hud_age += 1u32
-    expired || completed || s.hud_age >= HUD_FRAMES
+    expired || completed || metered || s.hud_age >= HUD_FRAMES
 }
 
 /// Shows a short message for a few seconds.
@@ -248,6 +270,21 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
         .NewGame => {
             if s.menu.armed { restart(mut s) } else { s.menu.armed = true }
         }
+        .Debug => {
+            s.debug = !s.debug
+            s.meter = Meter {}
+            s.menu = factory.ui.Menu {}
+        }
+        .Help => {
+            s.tutorial = .Some(0)
+            s.menu = factory.ui.Menu {}
+        }
+        .TutorialNext => {
+            s.tutorial = match s.tutorial {
+                .Some(step) => if step + 1 < factory.ui.TUTORIAL.len() { .Some(step + 1) } else { .None },
+                .None => .None,
+            }
+        }
     }
 }
 
@@ -279,6 +316,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             flush(writes, mut cmds)
             true
         }
+        .Clock(e) => {
+            s.meter.sample(s.now_ms, e.epoch_ms.to_f64(), s.ticks)
+            false
+        }
         .Visible(shown) => {
             // A hidden page may be discarded by the browser at any moment: save first.
             if !shown {
@@ -294,6 +335,19 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     if redraw { s.hud_age = 0u32 } else { cmds.skip_draw() }
 }
 
+priv fn debug_info(s: State) -> factory.ui.Debug {
+    factory.ui.Debug {
+        fps: s.meter.reading.fps,
+        frame_us: s.meter.reading.frame_us,
+        tick_us: s.meter.reading.tick_us,
+        tick: s.world.tick(),
+        buildings: s.world.building_count(),
+        sprites: s.renderer.instance_count(),
+        map_width: s.world.width(),
+        map_height: s.world.height(),
+    }
+}
+
 /// What the HUD shows for state `s`.
 pub fn hud(s: State) -> factory.ui.Hud {
     factory.ui.Hud.read(s.world, s.editor, factory.ui.Session {
@@ -302,6 +356,8 @@ pub fn hud(s: State) -> factory.ui.Hud {
         speed: s.pace.speed,
         notice: s.notice.clone(),
         menu: s.menu.clone(),
+        debug: if s.debug { .Some(debug_info(s)) } else { .None },
+        tutorial: s.tutorial,
     })
 }
 

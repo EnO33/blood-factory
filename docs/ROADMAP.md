@@ -55,9 +55,11 @@ documentation.
 
 - [x] `app` (5/n): menu with the save as text (copy), import by pasting, and new game
 
+- [x] `app` (6/6): tutorial (four cards for a new player, and from the menu) and debug
+      overlay (FPS, frame time, estimated tick time, buildings, sprites)
+
 ## Next
 
-- [ ] `app`: tutorial, debug overlay
 - [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1
       save is the contract it will be tested against)
 - [ ] Performance budgets measured and recorded

@@ -29,6 +29,16 @@ export async function testGame({ browser, url, check, phase }: Suite) {
   check((await browser.eval<string>(`document.querySelector("#stage").dataset.bwGpu ?? ""`)) !== "none", "game: WebGL2 is available");
   await Bun.sleep(300);
   await browser.screenshot("target/game.png");
+  // A new player is shown the tutorial: read it through.
+  await browser.waitFor(`!!document.querySelector(".tutorial")`, 5000, "tutorial for a new player");
+  const cards = await browser.eval<string>(`document.querySelector(".tutorial__count").textContent`);
+  for (let i = 0; i < 4; i++) {
+    const next = await browser.eval<{ x: number; y: number }>(`(() => { const r = document.querySelector(".tutorial button").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await browser.tap(next.x, next.y);
+    await Bun.sleep(60);
+  }
+  await browser.waitFor(`!document.querySelector(".tutorial")`, 5000, "tutorial closes after its last card");
+  check(cards === "1 / 4", "game: a new player reads the four tutorial cards");
   const colours = await distinctColours(browser);
   check(colours > 8, `game: the map is drawn (${colours} distinct colours on screen)`);
 
@@ -56,16 +66,21 @@ export async function testGame({ browser, url, check, phase }: Suite) {
   await browser.waitFor(`parseInt(document.querySelector(".chip__count").textContent, 10) === 100`, 5000, "undo refunds the line");
   check(true, "game: one undo removes the whole line");
 
-  // A refused edit tells the player why. The top-left corner of the view has no deposit.
-  const miner = await button("Miner");
-  await browser.tap(miner.x, miner.y);
+  // A refused edit tells the player why: a storage, then a furnace on the same tile. (The
+  // map is random, so the test must not depend on where the deposits are.)
+  const storage = await button("Storage");
+  await browser.tap(storage.x, storage.y);
   await browser.tap(40, 300);
-  await browser.waitFor(`document.querySelector(".notice")?.textContent.includes("deposit")`, 5000, "notice for a miner off a deposit");
+  await browser.waitFor(`parseInt(document.querySelector(".chip__count").textContent, 10) === 92`, 5000, "storage placed");
+  const furnace = await button("Furnace");
+  await browser.tap(furnace.x, furnace.y);
+  await browser.tap(40, 300);
+  await browser.waitFor(`document.querySelector(".notice")?.textContent.includes("already a building")`, 5000, "notice for an occupied tile");
   check(true, "game: a refused edit shows a notice");
 
   // Two fingers zoom; nothing may be built by it.
   await browser.pinch({ x: 195, y: 300 }, 80, 220);
-  check((await plates()) === 100, "game: pinching builds nothing");
+  check((await plates()) === 92, "game: pinching builds nothing");
 
   // Pause and speed.
   const pause = await button("Pause");
@@ -86,6 +101,7 @@ export async function testGame({ browser, url, check, phase }: Suite) {
   await browser.goto(url("/"));
   await browser.waitFor(`!!document.querySelector(".chip__count") && parseInt(document.querySelector(".chip__count").textContent, 10) === ${100 - spent}`, 20000, "the saved game is restored after a reload");
   check(true, "game: a reload continues the saved game");
+  check(!(await browser.eval<boolean>(`!!document.querySelector(".tutorial")`)), "game: a returning player is not shown the tutorial");
 
   // Export and import as text, through the menu.
   const saved = await plates();
@@ -111,5 +127,15 @@ export async function testGame({ browser, url, check, phase }: Suite) {
   await browser.tap(load.x, load.y);
   await browser.waitFor(`!document.querySelector(".menu") && parseInt(document.querySelector(".chip__count").textContent, 10) === ${saved}`, 5000, "the pasted save is loaded");
   check(true, "game: a pasted save replaces the game");
+
+  // Debug overlay: frame rate, frame time, buildings and sprites.
+  await browser.tap(menu.x, menu.y);
+  await browser.waitFor(`!!document.querySelector(".menu")`, 5000, "menu opens for debug");
+  const debug = await browser.eval<{ x: number; y: number }>(`(() => { const b = [...document.querySelectorAll(".menu button")].find(e => e.textContent.includes("Debug")); b.scrollIntoView(); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await browser.tap(debug.x, debug.y);
+  await browser.waitFor(`/\\d+ FPS/.test(document.querySelector(".debug")?.textContent ?? "") && /frame \\d/.test(document.querySelector(".debug").textContent)`, 8000, "debug overlay with a measured frame time");
+  const overlay = await text(browser, ".debug");
+  check(/buildings/.test(overlay) && /sprites/.test(overlay), `game: the debug overlay shows its numbers (${overlay.replace(/\s+/g, " ")})`);
+  await browser.screenshot("target/game-debug.png");
   phase("game page");
 }

@@ -408,3 +408,103 @@ test "a new game needs two presses and starts on another map" {
     on(mut s, .Hud(.NewGame), mut cmds)
     assert s.world.seed() != second && s.world.seed() != first
 }
+
+test "the meter reports the frame rate once per window" {
+    let m = Meter {}
+    for _ in 1..METER_WINDOW { assert !m.frame(16.667) }
+    assert m.frame(16.667)
+    assert m.reading.fps == 60u32
+    assert m.reading.frame_us == .None && m.reading.tick_us == .None
+    for _ in 1..METER_WINDOW { assert !m.frame(33.333) }
+    assert m.frame(33.333) && m.reading.fps == 30u32
+}
+
+test "the meter separates the cost of a tick from the cost of a frame" {
+    let m = Meter {}
+    // The two clocks are 1 000 000 ms apart. One frame that costs nothing calibrates the
+    // offset; after it every frame costs 1 ms, a frame with a tick 0.5 ms more, and every
+    // third frame runs one tick.
+    m.sample(0.0, 1000000.0, 0u32)
+    let _ = m.frame(16.0)
+    for i in 1..METER_WINDOW {
+        let started = i.to_f64() * 16.0
+        let ticks = if i % 3u32 == 0u32 { 1u32 } else { 0u32 }
+        m.sample(started, started + 1000000.0 + 1.0 + ticks.to_f64() * 0.5, ticks)
+        let _ = m.frame(16.0)
+    }
+    let r = m.reading
+    // 29 frames of 1 ms, 9 of them with 0.5 ms more, and one free frame: 1.12 ms on average.
+    assert (r.frame_us ?? 0u32) > 1100u32 && (r.frame_us ?? 0u32) < 1140u32
+    // Frames with a tick cost 1.5 ms, the others 0.95 ms on average: 0.55 ms per tick.
+    assert (r.tick_us ?? 0u32) > 530u32 && (r.tick_us ?? 0u32) < 570u32
+}
+
+test "the meter gives no tick estimate when every frame ran ticks" {
+    let m = Meter {}
+    for i in 0..METER_WINDOW {
+        m.sample(i.to_f64() * 16.0, i.to_f64() * 16.0 + 500.0 + 2.0, 4u32)
+        let _ = m.frame(16.0)
+    }
+    assert m.reading.tick_us == .None && m.reading.frame_us.is_some()
+}
+
+test "a player with no save gets the tutorial, card by card" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    assert hud(s).tutorial == .None
+    on(mut s, .Stored(.None), mut cmds)
+    assert hud(s).tutorial == .Some(0)
+    for step in 1..factory.ui.TUTORIAL.len() {
+        on(mut s, .Hud(.TutorialNext), mut cmds)
+        assert hud(s).tutorial == .Some(step)
+    }
+    on(mut s, .Hud(.TutorialNext), mut cmds)
+    assert hud(s).tutorial == .None
+    // It can be read again from the menu.
+    on(mut s, .Hud(.Menu), mut cmds)
+    on(mut s, .Hud(.Help), mut cmds)
+    assert hud(s).tutorial == .Some(0) && !hud(s).menu.open
+}
+
+test "a returning player is not shown the tutorial" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.Some(factory.persistence.encode(factory.sim.World.standard(5)))), mut cmds)
+    assert hud(s).tutorial == .None
+}
+
+test "the debug overlay reads the clock after each frame and shows its numbers" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    assert hud(s).debug == .None
+    on(mut s, .Hud(.Menu), mut cmds)
+    on(mut s, .Hud(.Debug), mut cmds)
+    assert hud(s).debug.is_some() && !hud(s).menu.open
+    // With the overlay on, a frame sends the WebGL buffer and asks for the wall clock.
+    cmds.clear()
+    on(mut s, frame_at(1000.0), mut cmds)
+    assert writes(mut cmds) == 2
+    // A window of 60 ms frames (one tick each), each answered 2 ms after it started.
+    for i in 0..(METER_WINDOW * 2u32) {
+        let now = 2000.0 + i.to_f64() * 60.0
+        on(mut s, frame_at(now), mut cmds)
+        on(mut s, .Clock(web.ClockEvent { epoch_ms: (now + 500000.0 + (if i == 0u32 { 0.0 } else { 2.0 })).to_i64() }), mut cmds)
+    }
+    let d = hud(s).debug ?? factory.ui.Debug { fps: 0u32, frame_us: .None, tick_us: .None, tick: 0, buildings: 0, sprites: 0u32, map_width: 0u32, map_height: 0u32 }
+    assert d.fps == 17u32 && d.map_width == 64u32 && d.tick == s.world.tick()
+    assert (d.frame_us ?? 0u32) > 1800u32 && (d.frame_us ?? 0u32) <= 2000u32
+    // Every frame ran a tick, so there is nothing to compare against: no tick estimate.
+    assert d.tick_us == .None
+    // Turning it off stops the clock requests.
+    on(mut s, .Hud(.Debug), mut cmds)
+    cmds.clear()
+    on(mut s, frame_at(9000.0), mut cmds)
+    assert writes(mut cmds) == 1
+}
+
+test "durations are shown in milliseconds with two decimals" {
+    assert factory.ui.millis_text(0u32) == "0.00"
+    assert factory.ui.millis_text(1250u32) == "1.25"
+    assert factory.ui.millis_text(230u32) == "0.23"
+    assert factory.ui.millis_text(12055u32) == "12.05"
+}
