@@ -129,6 +129,6 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | how to add a machine, a recipe, a level or a save version, and how to update Blood |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | every measurement, with machine and method |
 | [docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md) | what Blood did well, what was missing, what broke, with reproductions |
-| [docs/adr/](docs/adr/) | one note per decision: toolchain pins, prototype go/no-go, tooling, simulation model, save format, browser floor, canvas and DOM, languages, sound |
+| [docs/adr/](docs/adr/) | one note per decision: toolchain pins, prototype go/no-go, tooling, simulation model, save format, browser floor, canvas and DOM, languages, sound, art direction |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | what is done, what is not, how to resume |
 | [CHANGELOG.md](CHANGELOG.md) | what changed |

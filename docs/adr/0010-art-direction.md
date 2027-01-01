@@ -1,0 +1,51 @@
+# 10. Art direction: an industrial diorama, still painted in code
+
+Date: 2027-01-01. Status: accepted.
+
+## Context
+
+The owner asked for the game to look like a big-budget title and offered to change its
+style. The first look was a diagram: flat sprites on a flat dark grid. Three constraints
+stay: no art files (everything is painted by code), no JavaScript of the project's own,
+and a phone's GPU and battery.
+
+A big-budget look is mostly four things the diagram did not have: a ground with
+material, objects with volume, light that is consistent, and motion everywhere. None of
+them needs drawn art.
+
+## Decision
+
+The game is a **diorama seen from straight above at night**: a small lit table of earth
+and moss with a factory built on it.
+
+- **Ground.** Soil painted in the fragment shader from layered value noise: broad patches
+  of moss and bare earth, a finer grain, pebbles, joints between tiles that appear when
+  zoomed in. It darkens towards the edge of the map and falls into the dark; the corners
+  of the screen fall off like a lens. No texture, no repetition, anchored to the world.
+- **Light from the viewer.** Every sprite is shaded as if lit from straight above:
+  brightest in the middle, darker at its rim (`lit`). A sprite is turned to face four
+  ways, and light from the viewer is the only light that stays right when it turns.
+- **Cast shadows.** The direction a shadow falls cannot turn with the sprite, so shadows
+  are separate sprites: one soft dark square per building, drawn under it and always
+  offset to the bottom right. Machines cast further than belts, which lie on the ground.
+- **Material.** Machines have a casing, a raised lid and bolts; belts have steel rails
+  with a bright line and a rubber bed; items are shaded as balls and plates.
+- **Motion** (next step): belts that run, cogs that turn, furnaces that glow and smoke,
+  driven by game time so that pausing the game stops them.
+
+## What this is not
+
+It is not a AAA game, and no amount of shader work will make it one: those have art
+teams. It is the most that code-painted art in this architecture can honestly reach, and
+the word the project uses for the goal is "diorama", not "AAA".
+
+## Consequences
+
+- The ground shader does five or six noise lookups per pixel instead of none. On the
+  software renderer of the headless test the game page takes about twice as long to test.
+  On a phone's GPU this is small, but it is new work on every pixel of every frame and
+  its cost on a real device is unmeasured; the debug overlay shows the frame rate.
+- One more sprite per building (its shadow).
+- The HUD's icons come from the same atlas, so they changed with it.
+- Screenshots of textured ground are several megabytes; the test driver's WebSocket limits
+  were raised for them.

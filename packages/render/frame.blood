@@ -1,9 +1,9 @@
 /// Frames: one WebGL2 command buffer per animation frame.
 ///
-/// A frame is two draws. The ground (map area and grid) is one full-screen triangle whose
-/// fragment shader works out the tile under each pixel. Everything else (deposits,
-/// buildings, items, overlays) is one instanced draw of textured quads from the atlas,
-/// written back to front.
+/// A frame is two draws. The ground is one full-screen triangle whose fragment shader works
+/// out the tile under each pixel and paints soil there from layered noise, so the terrain
+/// costs no texture and never repeats. Everything else (deposits, shadows, buildings, items,
+/// overlays) is one instanced draw of textured quads from the atlas, written back to front.
 namespace factory.render
 
 priv const PROGRAM_SPRITES: u32 = 1u32
@@ -17,6 +17,12 @@ pub const INSTANCE_BYTES: u32 = 24u32
 
 /// Conveyors are drawn slightly larger than their tile so that a line of them has no seams.
 priv const BELT_SIZE: f32 = 1.07
+
+/// A shadow is drawn this much larger than a tile, and this far down and right of its
+/// building, in tiles.
+priv const SHADOW_SIZE: f32 = 1.3
+priv const MACHINE_SHADOW: f32 = 0.1
+priv const BELT_SHADOW: f32 = 0.04
 
 /// Items are drawn at this fraction of a tile.
 priv const ITEM_SIZE: f32 = 0.5
@@ -65,18 +71,48 @@ uniform vec3 u_camera;
 uniform vec2 u_map;
 in vec2 v_uv;
 out vec4 o_color;
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
 void main() {
   vec2 px = vec2(v_uv.x, 1.0 - v_uv.y) * u_view;
   vec2 tile = u_camera.xy + (px - u_view * 0.5) / u_camera.z;
-  bool inside = tile.x >= 0.0 && tile.y >= 0.0 && tile.x < u_map.x && tile.y < u_map.y;
-  vec3 color = inside ? vec3(0.105, 0.12, 0.14) : vec3(0.035, 0.04, 0.05);
-  if (inside) {
-    vec2 f = abs(fract(tile) - 0.5);
-    float pixel = 1.0 / u_camera.z;
-    float line = smoothstep(0.5 - pixel, 0.5, max(f.x, f.y));
-    float fade = clamp((u_camera.z - 10.0) / 14.0, 0.0, 1.0);
-    color = mix(color, vec3(0.17, 0.19, 0.22), line * fade * 0.7);
+  // Soil: broad patches of moss and bare earth, with a finer grain over both.
+  float broad = noise(tile * 0.17) * 0.6 + noise(tile * 0.43 + 7.3) * 0.4;
+  float grain = noise(tile * 2.3);
+  // The finest grain is smaller than a pixel when zoomed out: skip it there.
+  if (u_camera.z > 14.0) {
+    grain = grain * 0.6 + noise(tile * 6.1 + 3.1) * 0.4;
   }
+  vec3 moss = vec3(0.125, 0.190, 0.160);
+  vec3 earth = vec3(0.225, 0.185, 0.140);
+  vec3 color = mix(moss, earth, smoothstep(0.42, 0.68, broad)) * (0.80 + 0.40 * grain);
+  // A scatter of pale pebbles.
+  color += step(0.988, hash(floor(tile * 9.0))) * 0.04;
+  // Tile joints, only when zoomed in enough to read them.
+  vec2 f = abs(fract(tile) - 0.5);
+  float pixel = 1.0 / u_camera.z;
+  float joint = smoothstep(0.5 - pixel * 1.5, 0.5, max(f.x, f.y));
+  float near = clamp((u_camera.z - 10.0) / 14.0, 0.0, 1.0);
+  color *= 1.0 - 0.26 * joint * near;
+  // The ground darkens towards the edge of the map and falls away into the dark.
+  float inward = min(min(tile.x, tile.y), min(u_map.x - tile.x, u_map.y - tile.y));
+  color *= 0.72 + 0.28 * smoothstep(0.0, 3.0, inward);
+  if (inward < 0.0) {
+    vec3 abyss = vec3(0.020, 0.024, 0.032) * (0.8 + 0.5 * noise(tile * 0.6));
+    color = mix(color, abyss, smoothstep(0.0, 0.15, -inward));
+  }
+  // The corners of the screen fall off a little, like a lens.
+  vec2 q = v_uv - 0.5;
+  color *= 1.0 - 0.42 * dot(q, q);
   o_color = vec4(color, 1.0);
 }
 """
@@ -165,6 +201,17 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                 push_sprite(mut out, x.to_f32() + 0.5, y.to_f32() + 0.5, 1.0, .North, ore_sprite(ore), 1.0)
                 count += 1u32
             }
+        }
+    }
+    // The shadow every building casts, towards the bottom right whatever way it faces.
+    for y in view.y0..view.y1 {
+        for x in view.x0..view.x1 {
+            let .Some(c) = w.cell_at(factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }) else { continue }
+            let flat = c.kind.is_conveyor() || c.kind == .Splitter || c.kind == .Merger
+            // A belt lies on the ground and casts less than a machine that stands on it.
+            let reach = if flat { BELT_SHADOW } else { MACHINE_SHADOW }
+            push_sprite(mut out, x.to_f32() + 0.5 + reach, y.to_f32() + 0.5 + reach, SHADOW_SIZE, .North, .Shadow, if flat { 0.55 } else { 1.0 })
+            count += 1u32
         }
     }
     // Buildings, then the items they carry, so an item is never hidden by the next belt.
