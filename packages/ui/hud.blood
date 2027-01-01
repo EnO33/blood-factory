@@ -243,7 +243,7 @@ priv fn draw_menu(m: Menu, mut v: web.View<Press>) {
         v.field("export", "Save text", m.export, kind: .Area, class: "menu__box", readonly: true) { move text => .ImportText(text) }
         v.button("copy", "Copy the save", .CopySave, class: "btn")
         v.cls_text("div", "menu__title", "Load")
-        v.field("import", "Paste a save here", m.import, kind: .Area, class: "menu__box", placeholder: "Paste a save here") { move text => .ImportText(text) }
+        v.field("import", "Paste a save here", m.import, kind: .Area, class: "menu__box menu__box--input", placeholder: "Paste a save here") { move text => .ImportText(text) }
         v.button("import-go", "Load this save", .Import, class: "btn", disabled: m.import.is_empty())
         v.cls_text("div", "menu__title", "New game")
         v.button("new", if m.armed { "Tap again to erase this factory" } else { "Start a new game" }, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })

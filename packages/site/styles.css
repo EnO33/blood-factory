@@ -280,3 +280,5 @@ html, body {
 }
 .tutorial__count { color: var(--dim); font-size: 12px; }
 .tutorial__text { font-size: 15px; line-height: 1.35; }
+/* iOS Safari zooms the page when a field with text smaller than 16px takes focus. */
+.menu__box--input { font-size: 16px; }
