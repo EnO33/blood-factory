@@ -1,0 +1,314 @@
+/// The tick: one fixed step of the simulation.
+///
+/// A tick has three phases, each a pass over the buildings in tile order:
+///   1. work: conveyors advance their item, miners mine, machines craft;
+///   2. offer: every building with an item ready to leave picks the neighbour it will hand
+///      it to, judging from the state left by phase 1 only;
+///   3. accept: every building takes what was offered to it, arbitrating between several
+///      offers by its own rule.
+/// Offers are decided before anything moves, so the result does not depend on the order in
+/// which buildings are visited: a line of conveyors behaves the same facing east or west.
+namespace factory.sim
+
+/// The sides a splitter can push to, in the order it tries them.
+priv const SPLIT_SIDES: [Side; 3] = [.Front, .Left, .Right]
+
+/// The sides a merger or a machine can take from, in the order it tries them.
+priv const INTAKE_SIDES: [Side; 3] = [.Back, .Left, .Right]
+
+priv fn is_belt(kind: factory.content.Kind) -> bool {
+    kind == .Conveyor || kind == .Splitter || kind == .Merger
+}
+
+/// Whether `c` holds enough inputs and has enough room to craft `spec` once more.
+priv fn can_start(c: Cell, spec: factory.content.RecipeSpec) -> bool {
+    for k in 0..spec.inputs.len() {
+        let s = spec.inputs[k]
+        if c.inv[s.item.index()].to_u32() < s.count { return false }
+    }
+    let out = spec.output
+    c.inv[out.item.index()].to_u32() + out.count <= out.count * factory.content.OUTPUT_BATCHES
+}
+
+/// The recipe an idle machine should start now, if any.
+priv fn next_recipe(c: Cell) -> Option<factory.content.Recipe> {
+    if c.kind == .Assembler {
+        let r = c.recipe?
+        return if can_start(c, r.spec()) { .Some(r) } else { .None }
+    }
+    for i in 0..factory.content.RECIPE_COUNT {
+        let spec = factory.content.RECIPES[i]
+        if spec.machine == c.kind && can_start(c, spec) { return .Some(spec.recipe) }
+    }
+    .None
+}
+
+/// One tick of a furnace or assembler: advance the craft under way, or start one.
+/// Inputs stay in the inventory until the craft ends, so removing a machine mid-craft
+/// loses nothing.
+priv fn World.craft(mut w: World, c: Cell) -> Cell {
+    let cell = c
+    if !cell.crafting {
+        if next_recipe(cell) is .Some(r) {
+            cell.recipe = .Some(r)
+            cell.crafting = true
+            cell.progress = 0u16
+        }
+        return cell
+    }
+    let .Some(r) = cell.recipe else {
+        cell.crafting = false
+        return cell
+    }
+    let spec = r.spec()
+    cell.progress += 1u16
+    if cell.progress.to_u32() >= spec.ticks {
+        for k in 0..spec.inputs.len() {
+            let s = spec.inputs[k]
+            cell.inv[s.item.index()] -= s.count.to_u8()
+            w.used[s.item.index()] += s.count.to_u64()
+        }
+        cell.inv[spec.output.item.index()] += spec.output.count.to_u8()
+        w.made[spec.output.item.index()] += spec.output.count.to_u64()
+        cell.crafting = false
+        cell.progress = 0u16
+    }
+    cell
+}
+
+/// Phase 1: every building does its own work.
+priv fn World.work(mut w: World) {
+    for i in 0..w.active.len() {
+        let at = w.active[i].to_u64()
+        let .Some(c) = w.cells[at] else { continue }
+        match c.kind {
+            .Conveyor | .Splitter | .Merger => {
+                if c.slot.is_some() && c.progress.to_u32() < factory.content.BELT_TICKS {
+                    w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
+                }
+            }
+            .Miner => {
+                if c.slot.is_none() {
+                    if c.progress.to_u32() + 1u32 < factory.content.MINER_TICKS {
+                        w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
+                    } else if ore_under(w, at) is .Some(ore) {
+                        let item = ore.item()
+                        w.made[item.index()] += 1
+                        w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, ..c })
+                    }
+                }
+            }
+            .Furnace | .Assembler => {
+                let next = w.craft(c)
+                w.cells[at] = .Some(next)
+            }
+            .Storage => {}
+        }
+    }
+}
+
+/// The item `c` is ready to hand over this tick, if any.
+priv fn ready(c: Cell) -> Option<factory.content.Item> {
+    match c.kind {
+        .Conveyor | .Splitter | .Merger => {
+            if c.progress.to_u32() >= factory.content.BELT_TICKS { c.slot } else { .None }
+        }
+        .Miner => c.slot,
+        .Furnace | .Assembler => {
+            for i in 0..factory.content.RECIPE_COUNT {
+                let spec = factory.content.RECIPES[i]
+                if spec.machine == c.kind && c.inv[spec.output.item.index()] > 0u8 { return .Some(spec.output.item) }
+            }
+            .None
+        }
+        .Storage => .None,
+    }
+}
+
+/// Whether machine `c` takes one more `item` as an input of what it makes.
+priv fn wants(c: Cell, item: factory.content.Item) -> bool {
+    for i in 0..factory.content.RECIPE_COUNT {
+        let spec = factory.content.RECIPES[i]
+        if spec.machine != c.kind { continue }
+        if c.kind == .Assembler && c.recipe != .Some(spec.recipe) { continue }
+        let need = spec.needs(item)
+        if need > 0u32 { return c.inv[item.index()].to_u32() < need * factory.content.INPUT_BATCHES }
+    }
+    false
+}
+
+/// Whether the building on `target` takes `item` arriving in direction `travel`.
+priv fn World.accepts(w: World, target: u64, item: factory.content.Item, travel: Dir) -> bool {
+    let .Some(c) = w.cells[target] else { return false }
+    let side = c.dir.side_of(travel.toward(.Back))
+    match c.kind {
+        .Conveyor => c.slot.is_none() && c.feed == .Some(side),
+        .Splitter => c.slot.is_none() && side == .Back,
+        .Merger => c.slot.is_none() && side != .Front,
+        .Furnace | .Assembler => side != .Front && wants(c, item),
+        .Storage => true,
+        .Miner => false,
+    }
+}
+
+/// Phase 2: every building with an item ready to leave records where it offers it.
+priv fn World.offer(mut w: World) {
+    for i in 0..w.active.len() {
+        let at = w.active[i].to_u64()
+        let .Some(c) = w.cells[at] else { continue }
+        let code: u8 = 0u8
+        if ready(c) is .Some(item) {
+            if c.kind == .Splitter {
+                // A splitter tries its outputs in turn, starting after the one it served last.
+                for k in 0..3u64 {
+                    let dir = c.dir.toward(SPLIT_SIDES[(c.turn.to_u64() + k) % 3])
+                    if w.neighbor(at, dir) is .Some(target) && w.accepts(target, item, dir) {
+                        code = (dir.index() + 1).to_u8()
+                        break
+                    }
+                }
+            } else if w.neighbor(at, c.dir) is .Some(target) && w.accepts(target, item, c.dir) {
+                code = (c.dir.index() + 1).to_u8()
+            }
+        }
+        w.derived.offers[at] = code
+    }
+}
+
+/// The item offered to the building on `at` (facing `dir`) through its `side`, with the tile
+/// it comes from.
+priv fn World.offered(w: World, at: u64, dir: Dir, side: Side) -> Option<(u64, factory.content.Item)> {
+    let toward = dir.toward(side)
+    let from = w.neighbor(at, toward)?
+    let travel = toward.toward(.Back)
+    if w.derived.offers[from] != (travel.index() + 1).to_u8() { return .None }
+    let source = w.cells[from]?
+    let item = ready(source)?
+    .Some((from, item))
+}
+
+/// Removes `item` from the building on `from`, which offered it in direction `travel`.
+priv fn World.release(mut w: World, from: u64, item: factory.content.Item, travel: Dir) {
+    let .Some(c) = w.cells[from] else { return }
+    w.derived.offers[from] = 0u8
+    if is_belt(c.kind) || c.kind == .Miner {
+        let turn: u8 = if c.kind == .Splitter {
+            // Next time, start with the output after the one just served.
+            match c.dir.side_of(travel) {
+                .Front => 1u8,
+                .Left => 2u8,
+                _ => 0u8,
+            }
+        } else {
+            c.turn
+        }
+        w.cells[from] = .Some(Cell { slot: .None, progress: 0u16, turn, ..c })
+    } else {
+        let cell = c
+        cell.inv[item.index()] -= 1u8
+        w.cells[from] = .Some(cell)
+    }
+}
+
+/// Takes the item offered through `side`, if any, and returns it.
+priv fn World.pull(mut w: World, at: u64, dir: Dir, side: Side) -> Option<factory.content.Item> {
+    let (from, item) = w.offered(at, dir, side)?
+    w.release(from, item, dir.toward(side).toward(.Back))
+    .Some(item)
+}
+
+/// Records one delivery to storage.
+priv fn World.deliver(mut w: World, item: factory.content.Item) {
+    let i = item.index()
+    w.stock[i] += 1u32
+    w.delivered[i] += 1u32
+    w.derived.rates[i] += 1u32
+    w.derived.window[w.derived.second.to_u64() * factory.content.ITEM_COUNT + i] += 1u16
+}
+
+/// Phase 3: every building takes what was offered to it.
+priv fn World.accept(mut w: World) {
+    for i in 0..w.active.len() {
+        let at = w.active[i].to_u64()
+        let .Some(c) = w.cells[at] else { continue }
+        match c.kind {
+            .Conveyor => {
+                if c.slot.is_none() && c.feed is .Some(side) && w.pull(at, c.dir, side) is .Some(item) {
+                    w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, entered: side, ..c })
+                }
+            }
+            .Splitter => {
+                if c.slot.is_none() && w.pull(at, c.dir, .Back) is .Some(item) {
+                    w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, entered: .Back, ..c })
+                }
+            }
+            .Merger => {
+                if c.slot.is_none() {
+                    // A merger serves its inputs in turn, starting after the one it served last.
+                    for k in 0..3u64 {
+                        let served = (c.turn.to_u64() + k) % 3
+                        let side = INTAKE_SIDES[served]
+                        if w.pull(at, c.dir, side) is .Some(item) {
+                            let turn = ((served + 1) % 3).to_u8()
+                            w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, entered: side, turn, ..c })
+                            break
+                        }
+                    }
+                }
+            }
+            .Furnace | .Assembler => {
+                let cell = c
+                for k in 0..INTAKE_SIDES.len() {
+                    // Room is checked again here: two sides may offer the last free place.
+                    if w.offered(at, c.dir, INTAKE_SIDES[k]) is .Some((from, item)) && wants(cell, item) {
+                        w.release(from, item, c.dir.toward(INTAKE_SIDES[k]).toward(.Back))
+                        cell.inv[item.index()] += 1u8
+                    }
+                }
+                w.cells[at] = .Some(cell)
+            }
+            .Storage => {
+                for k in 0..SIDES.len() {
+                    if w.pull(at, c.dir, SIDES[k]) is .Some(item) { w.deliver(item) }
+                }
+            }
+            .Miner => {}
+        }
+    }
+}
+
+/// End of tick: roll the rate window every second and complete the level when its goals
+/// are met.
+priv fn World.settle(mut w: World) {
+    w.tick += 1
+    if w.tick % factory.content.TICKS_PER_SECOND.to_u64() == 0 {
+        let next = (w.derived.second + 1u32) % RATE_SECONDS
+        for i in 0..factory.content.ITEM_COUNT {
+            let slot = next.to_u64() * factory.content.ITEM_COUNT + i
+            w.derived.rates[i] -= w.derived.window[slot].to_u32()
+            w.derived.window[slot] = 0u16
+        }
+        w.derived.second = next
+    }
+    if w.level.to_u64() >= factory.content.LEVEL_COUNT { return }
+    let spec = factory.content.LEVELS[w.level.to_u64()]
+    for k in 0..spec.goals.len() {
+        if w.delivered[spec.goals[k].item.index()] < spec.goals[k].count { return }
+    }
+    for k in 0..spec.reward.len() { grant(mut w, spec.reward[k]) }
+    w.level += 1u32
+    w.delivered = [0u32; 8]
+}
+
+/// Advances the simulation by one tick.
+pub fn World.step(mut w: World) {
+    w.work()
+    w.offer()
+    w.accept()
+    w.settle()
+}
+
+/// Advances the simulation by `ticks` ticks.
+pub fn World.run(mut w: World, ticks: u64) {
+    for _ in 0..ticks { w.step() }
+}

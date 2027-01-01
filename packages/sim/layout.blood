@@ -1,0 +1,143 @@
+/// Layouts: building a factory from text, for tests, benchmarks and scripted scenarios.
+namespace factory.sim
+
+/// Why a layout could not be built.
+@derive(Copy, Eq, Show)
+pub enum BadLayout {
+    /// A token is not `..` or a known kind letter followed by a direction letter.
+    Token
+    /// The layout does not fit on the map at the given origin.
+    OffMap
+    /// A command was rejected: the tile was occupied.
+    Occupied
+}
+
+priv fn kind_of(letter: u8) -> Option<factory.content.Kind> {
+    match letter {
+        'M' => .Some(.Miner),
+        'C' => .Some(.Conveyor),
+        'P' => .Some(.Splitter),
+        'G' => .Some(.Merger),
+        'F' => .Some(.Furnace),
+        'A' => .Some(.Assembler),
+        'S' => .Some(.Storage),
+        _ => .None,
+    }
+}
+
+priv fn dir_of(letter: u8) -> Option<Dir> {
+    match letter {
+        'n' => .Some(.North),
+        'e' => .Some(.East),
+        's' => .Some(.South),
+        'w' => .Some(.West),
+        _ => .None,
+    }
+}
+
+priv fn ore_of(letter: u8) -> Option<factory.content.Ore> {
+    match letter {
+        'i' => .Some(.Iron),
+        'c' => .Some(.Copper),
+        'k' => .Some(.Coal),
+        _ => .None,
+    }
+}
+
+priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
+    match letter {
+        'w' => .Some(.Wire),
+        'g' => .Some(.Gear),
+        'c' => .Some(.Circuit),
+        _ => .None,
+    }
+}
+
+/// Builds the factory drawn by `rows` with its top-left corner on `origin`.
+///
+/// Each row is a list of tokens separated by single spaces, one token per tile:
+///   `..`   nothing
+///   `Ce`   a kind letter and a direction letter (`n`, `e`, `s`, `w`). Kinds: `M` miner,
+///          `C` conveyor, `P` splitter, `G` merger, `F` furnace, `A` assembler, `S` storage.
+///   `Mei`  a miner takes a third letter for the ore under it: `i` iron, `c` copper, `k` coal.
+///   `Aeg`  an assembler takes a third letter for its recipe: `w` wire, `g` gear, `c` circuit.
+///
+/// This is a construction kit, not a player action: it puts the named ore under each miner
+/// and adds each building's cost to the stock before placing it through `World.apply`, so
+/// the stock is unchanged and the conservation law still holds.
+pub fn World.build(mut w: World, rows: [str], origin: Pos) -> Result<(), BadLayout> {
+    for row in 0..rows.len() {
+        let tokens = rows[row].split(" ")
+        for col in 0..tokens.len() {
+            let token: [u8] = tokens[col]
+            if token.len() == 2 && token[0] == '.' && token[1] == '.' { continue }
+            if token.len() < 2 || token.len() > 3 { return .Err(.Token) }
+            let .Some(kind) = kind_of(token[0]) else { return .Err(.Token) }
+            let .Some(dir) = dir_of(token[1]) else { return .Err(.Token) }
+            let at = Pos { x: origin.x + col.to_u16(), y: origin.y + row.to_u16() }
+            let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
+            let recipe: Option<factory.content.Recipe> = .None
+            if token.len() == 3 {
+                if kind == .Miner {
+                    let .Some(ore) = ore_of(token[2]) else { return .Err(.Token) }
+                    w.ores[index] = (ore.index() + 1).to_u8()
+                } else if kind == .Assembler {
+                    let .Some(r) = recipe_of(token[2]) else { return .Err(.Token) }
+                    recipe = .Some(r)
+                } else {
+                    return .Err(.Token)
+                }
+            }
+            let cost = kind.cost()
+            for i in 0..cost.len() { grant(mut w, cost[i]) }
+            if w.apply(.Place { at, kind, dir, recipe }).is_err() { return .Err(.Occupied) }
+        }
+    }
+    .Ok(())
+}
+
+/// One production block of the stress scenario, 16 tiles wide and 3 tall, 34 buildings:
+/// two iron miners merged into a furnace fed with coal from the side, a splitter sending
+/// half the plates to storage and half to a gear assembler.
+priv const STRESS_BLOCK: [str; 3] = [
+    "Mei Ce Ce Ce Ce Ge Ce Fe Ce Ce Pe Ce Ce Aeg Ce Se",
+    "Mei Ce Ce Ce Ce Cn .. Cn .. .. Ce Ce Ce Ce Ce Se",
+    ".. .. .. Mek Ce Ce Ce Cn .. .. .. .. .. .. .. ..",
+]
+
+/// Buildings in one block of the stress scenario.
+pub const STRESS_BLOCK_OBJECTS: u32 = 34u32
+
+priv const STRESS_BLOCK_WIDTH: u32 = 16u32
+priv const STRESS_BLOCK_HEIGHT: u32 = 3u32
+
+/// A world filled with at least `objects` buildings in working production blocks, on a
+/// roughly square map just large enough to hold them. Used by the benchmarks; every kind of
+/// building is present and everything runs.
+pub fn stress_world(objects: u32) -> Result<World, BadMap> {
+    let blocks = std.num.max((objects + STRESS_BLOCK_OBJECTS - 1u32) / STRESS_BLOCK_OBJECTS, 1u32)
+    // Blocks per row: the largest count whose row is no wider than the map is tall.
+    let per_row = loop (n: u32 = 1u32) {
+        let next = n + 1u32
+        let rows = (blocks + next - 1u32) / next
+        if next * STRESS_BLOCK_WIDTH > rows * STRESS_BLOCK_HEIGHT { break n }
+        continue(next)
+    }
+    let rows = (blocks + per_row - 1u32) / per_row
+    let config = MapConfig {
+        width: std.num.max(per_row * STRESS_BLOCK_WIDTH, MIN_MAP_SIDE),
+        height: std.num.max(rows * STRESS_BLOCK_HEIGHT, MIN_MAP_SIDE),
+        seed: 0,
+    }
+    let w = World.new(config)?
+    // The scenario owns the whole map: clear the generated deposits so only its own remain.
+    for i in 0..w.ores.len() { w.ores[i] = 0u8 }
+    for b in 0..blocks {
+        let origin = Pos {
+            x: (b % per_row * STRESS_BLOCK_WIDTH).to_u16(),
+            y: (b / per_row * STRESS_BLOCK_HEIGHT).to_u16(),
+        }
+        if w.build(STRESS_BLOCK, origin).is_err() { return .Err(.TooLarge) }
+    }
+    .Ok(w)
+}

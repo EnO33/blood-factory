@@ -20,4 +20,7 @@ All notable changes to this project are recorded here. The format follows
   16 to 1024 tiles per side, and the world state. ADR 4 and `docs/ARCHITECTURE.md`.
 - `packages/sim`: the four player commands with typed rejections; every command returns its
   inverse. Conveyors take from one side only.
+- `packages/sim`: the tick. Miners, conveyors, splitters, mergers, furnaces, assemblers and
+  storage run in three order-independent phases; levels complete and pay their reward;
+  per-minute delivery rates. Factories can be built from text layouts for tests.
 - `docs/PERFORMANCE.md`: measured install, build, test and CI times, and what was optimised.
