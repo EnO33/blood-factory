@@ -12,7 +12,7 @@ pub const ATLAS_COLS: u32 = 8u32
 pub const ATLAS_ROWS: u32 = 4u32
 
 /// Side of one sprite cell in pixels.
-pub const CELL_PX: u32 = 32u32
+pub const CELL_PX: u32 = 64u32
 
 /// Every picture in the atlas. The order is the cell order, row by row.
 @derive(Copy, Eq, Hash, Show)
@@ -142,8 +142,9 @@ priv fn over(bottom: Paint, top: Paint, cover: f32) -> Paint {
     }
 }
 
-/// Width of the soft edge of every shape: one pixel of the cell.
-priv const EDGE: f32 = 0.0625
+/// Width of the soft edge of every shape: one pixel of the cell (a cell spans -1 to 1, so
+/// this is `2 / CELL_PX`).
+priv const EDGE: f32 = 0.03125
 
 /// Coverage of a shape at signed distance `d` from its outline (negative inside).
 priv fn cover(d: f32) -> f32 { std.f32.clamp(0.5 - d / EDGE, 0.0, 1.0) }
