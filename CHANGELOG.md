@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Time away: a saved factory is owed the time the page was closed, up to half an hour,
+  and greets the player with what it made meanwhile.
 - Machine tiers: foundry and smelter (furnaces twice and four times as fast), factory
   and complex (assemblers), excavator (miner), turbo conveyor. Building a tier over a
   machine of its family replaces it in place, keeping its facing and recipe.

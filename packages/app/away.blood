@@ -1,0 +1,115 @@
+/// Progress while away: a factory that was left running has kept running.
+///
+/// The game cannot run while its page is closed. When a saved game is opened again it is
+/// owed the time it was away: the page notes the wall clock every few seconds while it
+/// plays, reads that note and the clock when it opens, and runs the ticks in between, a
+/// few hundred a frame, behind the title screen. Then it says what the factory made.
+///
+/// At most half an hour is made up. Longer would take seconds to compute on a large
+/// factory, and a game that plays itself for days leaves nothing to come back to.
+namespace factory.app
+
+/// Where the wall clock is noted while the game plays, in milliseconds since 1970.
+pub const SEEN_KEY: str = "blood-factory.seen"
+
+/// The name under which this module asks for the wall clock.
+pub const AWAY_KEY: str = "blood-factory.away"
+
+/// The longest absence that is made up, in ticks: half an hour of game time.
+pub const AWAY_CAP_TICKS: u64 = 36000
+
+/// An absence shorter than this is not worth mentioning: a minute.
+pub const AWAY_MIN_MS: i64 = 60000
+
+/// Ticks made up per frame: the whole half hour takes a second.
+pub const AWAY_STEP: u64 = 600
+
+/// Frames between two notes of the wall clock: about five seconds.
+pub const SEEN_FRAMES: u32 = 300
+
+/// What is known about the absence, and what is still owed.
+pub struct Away {
+    /// The wall clock as last noted by an earlier visit, once storage has answered.
+    pub seen: Option<i64> = .None
+    pub seen_known: bool = false
+    /// The wall clock now, once the host has answered.
+    pub now: Option<i64> = .None
+    /// Whether storage has said if there is a saved game, and whether there was one.
+    pub save_known: bool = false
+    pub resumed: bool = false
+    /// Whether the absence has been worked out (once per visit).
+    pub settled: bool = false
+    /// Ticks still to run, and how many were owed in all.
+    pub owed: u64 = 0
+    pub total: u64 = 0
+    /// Whether the absence was longer than what is made up.
+    pub capped: bool = false
+    /// The stock before the first tick was made up.
+    pub stock: [u32; 38] = [0u32; 38]
+    /// Frames since the wall clock was last asked for.
+    pub frames: u32 = 0u32
+    /// The last reading of the wall clock and the page's own clock at that moment, in
+    /// milliseconds: together they tell the time between two readings.
+    pub read: Option<(i64, f64)> = .None
+    /// Whether this visit has written its first note.
+    pub noted: bool = false
+}
+
+/// The wall clock at `now_ms` of the page's own clock, as far as the last reading tells.
+pub fn Away.wall_at(a: Away, now_ms: f64) -> Option<i64> {
+    let (epoch, at) = a.read?
+    .Some(epoch + std.f64.max(now_ms - at, 0.0).to_i64())
+}
+
+/// The ticks owed for an absence of `away_ms` milliseconds: none under a minute, twenty a
+/// second after that, half an hour's worth at most.
+pub fn owed_ticks(away_ms: i64) -> u64 {
+    if away_ms < AWAY_MIN_MS { return 0 }
+    std.num.min((away_ms / 50).to_u64(), AWAY_CAP_TICKS)
+}
+
+/// Works out the absence once everything is known: whether a game was saved, when it was
+/// last seen, and what time it is. Only a saved game that was seen before is owed anything.
+pub fn Away.settle(mut a: Away, w: factory.sim.World) {
+    if a.settled || !a.save_known || !a.seen_known { return }
+    let .Some(now) = a.now else { return }
+    a.settled = true
+    let .Some(seen) = a.seen else { return }
+    if !a.resumed { return }
+    a.owed = owed_ticks(now - seen)
+    a.total = a.owed
+    a.capped = (now - seen) / 50 > AWAY_CAP_TICKS.to_i64()
+    for i in 0..factory.content.ITEM_COUNT { a.stock[i] = w.stock(factory.content.ITEMS[i]) }
+}
+
+/// Runs the next ticks owed on `w`. Returns true on the call that runs the last of them.
+pub fn Away.catch_up(mut a: Away, mut w: factory.sim.World) -> bool {
+    if a.owed == 0 { return false }
+    let step = std.num.min(a.owed, AWAY_STEP)
+    w.run(step)
+    a.owed -= step
+    a.owed == 0
+}
+
+/// What the factory gained while away, for the card that greets the player: the five
+/// items whose stock grew most.
+pub fn Away.report(a: Away, w: factory.sim.World) -> factory.ui.Welcome {
+    let gains: [factory.content.Stack; 5] = [factory.content.NO_STACK; 5]
+    let taken: [bool; 38] = [false; 38]
+    for slot in 0..gains.len() {
+        let best = factory.content.ITEM_COUNT
+        let most = 0u32
+        for i in 0..factory.content.ITEM_COUNT {
+            let now = w.stock(factory.content.ITEMS[i])
+            if taken[i] || now <= a.stock[i] { continue }
+            if now - a.stock[i] > most {
+                most = now - a.stock[i]
+                best = i
+            }
+        }
+        if best == factory.content.ITEM_COUNT { break }
+        taken[best] = true
+        gains[slot] = factory.content.Stack { item: factory.content.ITEMS[best], count: most }
+    }
+    factory.ui.Welcome { minutes: (a.total / 1200).to_u32(), capped: a.capped, gains }
+}

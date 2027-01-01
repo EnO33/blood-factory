@@ -307,6 +307,21 @@ are ever retuned, and a save from before they existed loads unchanged. A test ch
 that nothing is unlocked later than the first level that asks for it or earlier than what
 makes its inputs.
 
+### Time away
+
+A factory that was left running has kept running. While the game plays, the page notes
+the wall clock every five seconds (`blood-factory.seen`). When a saved game is opened
+again, the time between that note and now is owed to it: twenty ticks a second, none
+under a minute, half an hour at most. The ticks are run six hundred a frame behind the
+title screen, so the whole half hour takes a second, and a card then says how long the
+factory ran and which five items its stock gained most of.
+
+The cap is a decision, not a limit of the machine alone: half an hour of a thousand
+buildings is about a second of computing, and a game that plays itself for days leaves
+nothing to come back to. Levels finished and milestones passed meanwhile are not
+announced one by one; the card is the news. The time is ordinary simulation time, so
+nothing about it is special in the save or in a replay.
+
 ### Milestones
 
 Beside the levels the game counts what the factory has done in all: fourteen milestones,

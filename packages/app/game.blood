@@ -31,6 +31,10 @@ pub struct State {
     pub low: bool
     /// The milestones this game had passed when last looked at, as bits.
     pub feats: u64
+    /// What is owed for the time the page was closed.
+    pub away: Away
+    /// The greeting after an absence, until the player continues.
+    pub welcome: Option<factory.ui.Welcome>
     /// Whether the objective shows its hint.
     pub hint: bool
     /// The title screen, while it is up.
@@ -85,6 +89,10 @@ pub enum Msg {
     StoredSound(Option<str>)
     /// The stored choice of quality arrived.
     StoredQuality(Option<str>)
+    /// The wall clock noted by the last visit arrived (or there was none).
+    StoredSeen(Option<str>)
+    /// The wall clock, for the time away.
+    Wall(web.ClockEvent)
     /// The page was hidden or shown again.
     Visible(bool)
     /// The wall clock, read just after a frame was answered (debug overlay only).
@@ -113,6 +121,8 @@ pub fn new_game() -> State needs { Random } {
         sound: SoundBox {},
         low: false,
         feats: 0,
+        away: Away {},
+        welcome: .None,
         hint: true,
         title: .Fresh,
         glide: Glide {},
@@ -150,6 +160,8 @@ pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
     cmds.storage_get(LANG_KEY)
     cmds.storage_get(SOUND_KEY)
     cmds.storage_get(QUALITY_KEY)
+    cmds.storage_get(SEEN_KEY)
+    cmds.clock(AWAY_KEY)
 }
 
 /// Where the player's choice of the low quality look is kept: `low`, or nothing.
@@ -191,6 +203,8 @@ pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.storage(LANG_KEY) { move code => .StoredLang(move code) }
     sub.storage(SOUND_KEY) { move choice => .StoredSound(move choice) }
     sub.storage(QUALITY_KEY) { move choice => .StoredQuality(move choice) }
+    sub.storage(SEEN_KEY) { move text => .StoredSeen(move text) }
+    sub.clock(AWAY_KEY) { e => .Wall(e) }
     sub.visible { shown => .Visible(shown) }
     sub.clock(METER_KEY) { e => .Clock(e) }
 }
@@ -270,6 +284,18 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
     // The map glides on after a push; the edge of the map stops it.
     s.camera = s.glide.frame(s.camera, e.dt_ms, s.gestures.fingers() > 0)
     s.camera = s.camera.resized(e.vw, e.vh).clamped(s.world.width(), s.world.height())
+    // Time owed for an absence is made up first, a few hundred ticks a frame; when the
+    // last of it is run the player is told what the factory made. What was passed
+    // meanwhile is in that greeting, not in notices of its own.
+    if s.away.catch_up(mut s.world) {
+        s.welcome = .Some(s.away.report(s.world))
+        s.feats = feats_of(s.world)
+    }
+    s.away.frames += 1u32
+    if s.away.settled && s.away.frames >= SEEN_FRAMES {
+        s.away.frames = 0u32
+        cmds.clock(AWAY_KEY)
+    }
     let level = s.world.level()
     s.ticks = s.pace.advance(e.dt_ms)
     s.world.run(s.ticks.to_u64())
@@ -464,7 +490,10 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
             }
         }
         .Hint => s.hint = !s.hint,
-        .Continue => s.completed = .None,
+        .Continue => {
+            // The level card first, if both are waiting.
+            if s.completed.is_some() { s.completed = .None } else { s.welcome = .None }
+        }
         .Play => s.title = .Gone,
         .Quality => {
             set_quality(mut s, !s.low)
@@ -510,7 +539,37 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                 StorageLog.drain()
             }
             flush(writes, mut cmds)
+            s.away.save_known = true
+            s.away.resumed = s.title == .Resumed
+            s.away.settle(s.world)
+            note_seen(mut s, mut cmds)
             true
+        }
+        .StoredSeen(text) => {
+            // A note that is not a number is no note.
+            s.away.seen = match text {
+                .Some(t) => {
+                    let n = std.num.parse_u64(t) ?? 0
+                    if n > 0 { .Some(n.to_i64()) } else { .None }
+                }
+                .None => .None,
+            }
+            s.away.seen_known = true
+            s.away.settle(s.world)
+            note_seen(mut s, mut cmds)
+            false
+        }
+        .Wall(e) => {
+            s.away.read = .Some((e.epoch_ms, s.now_ms))
+            if s.away.settled {
+                // The note a later visit will read: the game was running at this time.
+                if e.epoch_ms > 0i64 { cmds.storage_set(SEEN_KEY, "${e.epoch_ms}") }
+            } else {
+                s.away.now = .Some(e.epoch_ms)
+                s.away.settle(s.world)
+                note_seen(mut s, mut cmds)
+            }
+            false
         }
         .StoredSound(choice) => {
             s.sound.on = choice != .Some("off")
@@ -537,6 +596,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                     StorageLog.drain()
                 }
                 flush(writes, mut cmds)
+                // And note the time: the absence starts now, not at the last reading.
+                if s.away.settled && s.away.wall_at(s.now_ms) is .Some(wall) { cmds.storage_set(SEEN_KEY, "${wall}") }
             }
             false
         }
@@ -554,6 +615,15 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         if !audio.is_empty() { cmds.audio(move audio) }
     }
     if redraw { s.hud_age = 0u32 } else { cmds.skip_draw() }
+}
+
+/// Writes this visit's first note of the wall clock as soon as the absence is settled:
+/// the time owed is owed once, and a page reloaded a moment later owes nothing.
+priv fn note_seen(mut s: State, mut cmds: web.Cmds<Msg>) {
+    if !s.away.settled || s.away.noted { return }
+    let .Some(now) = s.away.now else { return }
+    s.away.noted = true
+    if now > 0i64 { cmds.storage_set(SEEN_KEY, "${now}") }
 }
 
 /// The milestones the factory `w` has passed, as bits.
@@ -641,6 +711,7 @@ pub fn hud(s: State) -> factory.ui.Hud {
         hint: s.hint,
         completed: s.completed,
         title: s.title,
+        welcome: s.welcome,
         menu: s.menu.clone(),
         debug: if s.debug { .Some(debug_info(s)) } else { .None },
         tutorial: s.tutorial,

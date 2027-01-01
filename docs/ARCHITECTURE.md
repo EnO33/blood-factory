@@ -143,6 +143,11 @@ the map or anything else that moves the camera ends the glide. It is a pure func
 the camera, the frame's duration and whether the screen is touched, so it is tested
 without a browser.
 
+**Time away** is `packages/app/away.blood`: what is known about the absence (the note
+in storage, the clock now, whether a game was saved), `settle` once all three have
+arrived, `catch_up` a few hundred ticks a frame, `report` for the card. The wall clock
+comes from the host as a message like everything else.
+
 **The HUD is DOM.** `packages/ui/hud.blood` draws it as blood-web views with its own message
 type (`Press`), which the island lifts into its own with `View.scope`.
 
