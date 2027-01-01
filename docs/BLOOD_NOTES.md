@@ -142,6 +142,20 @@ inherit the caller's ambient `needs`"). So the `provide` block has to be written
 of the three places the island needs it. Consistent, but it rules out the
 "run this under these layers" helper.
 
+### An array's length must be a written-out number
+
+```blood
+const ITEM_COUNT: u64 = 15
+let stock: [u32; ITEM_COUNT] = [0u32; ITEM_COUNT]
+// syntax_error: expected a written-out number as the array's length, as in `[u8; 4]`
+```
+
+Every per-item array in the simulation, the save and the HUD is therefore `[T; 15]` with
+the 15 repeated (33 places). Adding seven items meant replacing `; 8]` by `; 15]` across
+eight files; the compiler then checked every one, since a table of the wrong length does
+not type-check, but the number cannot be named. A `Vec` would work and cost an allocation
+per world and per cell.
+
 ### `??` does not take a `Result`
 
 `a ?? b` works on an `Option` and on a call that `fails`, but not on a `Result<T, E>` value:

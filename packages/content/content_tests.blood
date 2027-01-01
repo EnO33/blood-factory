@@ -9,7 +9,7 @@ test "item, ore, kind and recipe indexes match their tables" {
 
 test "out-of-range indexes are rejected, not trapped" {
     assert Item.from_index(ITEM_COUNT) == .None
-    assert Ore.from_index(3) == .None
+    assert Ore.from_index(ORES.len()) == .None
     assert Kind.from_index(KIND_COUNT) == .None
     assert Recipe.from_index(std.u64.MAX) == .None
 }

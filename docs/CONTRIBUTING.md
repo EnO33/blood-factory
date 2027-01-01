@@ -142,7 +142,8 @@ Example: a crusher that turns ore into more ore.
 The rule is in [ADR 5](adr/0005-save-format.md): every version ever shipped must load.
 
 1. `packages/persistence/save.blood`: add `SaveV<N>` next to the others, raise `VERSION`,
-   and write `migrate_v<N-1>` from the previous struct to the new one. `decode` chains
+   and write a migration function from the previous struct to the new one, named for what
+   it changes (`migrate_item_lists`; the linter refuses names that end in a version). `decode` chains
    migrations, so a version 1 save goes 1 → 2 → ... → N.
 2. Make `encode` write the new struct.
 3. `packages/persistence/save_tests.blood`: add a golden save for the new version (a real

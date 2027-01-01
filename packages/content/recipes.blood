@@ -9,13 +9,21 @@ pub enum Recipe {
     Wire
     Gear
     Circuit
+    Brick
+    Steel
+    Motor
+    Frame
+    Module
+    Robot
 }
 
 /// Number of recipes.
-pub const RECIPE_COUNT: u64 = 5
+pub const RECIPE_COUNT: u64 = 11
 
 /// Every recipe, in index order.
-pub const RECIPE_LIST: [Recipe; 5] = [.IronPlate, .CopperPlate, .Wire, .Gear, .Circuit]
+pub const RECIPE_LIST: [Recipe; 11] = [
+    .IronPlate, .CopperPlate, .Wire, .Gear, .Circuit, .Brick, .Steel, .Motor, .Frame, .Module, .Robot,
+]
 
 /// Position of `r` in `RECIPE_LIST`.
 pub fn Recipe.index(r: Recipe) -> u64 {
@@ -25,6 +33,12 @@ pub fn Recipe.index(r: Recipe) -> u64 {
         .Wire => 2,
         .Gear => 3,
         .Circuit => 4,
+        .Brick => 5,
+        .Steel => 6,
+        .Motor => 7,
+        .Frame => 8,
+        .Module => 9,
+        .Robot => 10,
     }
 }
 
@@ -48,7 +62,7 @@ pub struct RecipeSpec {
 }
 
 /// One row per `Recipe`, in `RECIPE_LIST` order.
-pub const RECIPES: [RecipeSpec; 5] = [
+pub const RECIPES: [RecipeSpec; 11] = [
     RecipeSpec {
         recipe: .IronPlate, machine: .Furnace,
         inputs: [Stack { item: .IronOre, count: 2u32 }, Stack { item: .Coal, count: 1u32 }],
@@ -73,6 +87,39 @@ pub const RECIPES: [RecipeSpec; 5] = [
         recipe: .Circuit, machine: .Assembler,
         inputs: [Stack { item: .IronPlate, count: 1u32 }, Stack { item: .Wire, count: 3u32 }],
         output: Stack { item: .Circuit, count: 1u32 }, ticks: 60u32,
+    },
+    RecipeSpec {
+        recipe: .Brick, machine: .Furnace,
+        inputs: [Stack { item: .Stone, count: 2u32 }, Stack { item: .Coal, count: 1u32 }],
+        output: Stack { item: .Brick, count: 2u32 }, ticks: 40u32,
+    },
+    // Steel is made in an assembler, not a furnace: a furnace chooses its recipe from what
+    // arrives and sends out whatever a furnace can make, so one that was fed iron plates
+    // to make steel would send the plates straight out again.
+    RecipeSpec {
+        recipe: .Steel, machine: .Assembler,
+        inputs: [Stack { item: .IronPlate, count: 2u32 }, Stack { item: .Coal, count: 1u32 }],
+        output: Stack { item: .Steel, count: 1u32 }, ticks: 60u32,
+    },
+    RecipeSpec {
+        recipe: .Motor, machine: .Assembler,
+        inputs: [Stack { item: .Gear, count: 1u32 }, Stack { item: .Wire, count: 2u32 }],
+        output: Stack { item: .Motor, count: 1u32 }, ticks: 60u32,
+    },
+    RecipeSpec {
+        recipe: .Frame, machine: .Assembler,
+        inputs: [Stack { item: .Steel, count: 2u32 }, Stack { item: .Brick, count: 1u32 }],
+        output: Stack { item: .Frame, count: 1u32 }, ticks: 80u32,
+    },
+    RecipeSpec {
+        recipe: .Module, machine: .Assembler,
+        inputs: [Stack { item: .Circuit, count: 2u32 }, Stack { item: .Motor, count: 1u32 }],
+        output: Stack { item: .Module, count: 1u32 }, ticks: 80u32,
+    },
+    RecipeSpec {
+        recipe: .Robot, machine: .Assembler,
+        inputs: [Stack { item: .Frame, count: 1u32 }, Stack { item: .Module, count: 1u32 }],
+        output: Stack { item: .Robot, count: 1u32 }, ticks: 120u32,
     },
 ]
 

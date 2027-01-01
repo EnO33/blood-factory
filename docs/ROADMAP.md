@@ -82,6 +82,8 @@ discover it.
 - [x] French: every text in English and French, a page per language (`/fr/`), language
       buttons in the menu, the choice remembered — ADR 8
 
+- [x] Stone, brick, steel, motor, frame, module and robot; save format version 3
+
 ## Not done
 
 Things a reader might assume were done and were not:

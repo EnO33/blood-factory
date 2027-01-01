@@ -40,6 +40,7 @@ priv fn ore_of(letter: u8) -> Option<factory.content.Ore> {
         'i' => .Some(.Iron),
         'c' => .Some(.Copper),
         'k' => .Some(.Coal),
+        's' => .Some(.Stone),
         _ => .None,
     }
 }
@@ -49,6 +50,11 @@ priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
         'w' => .Some(.Wire),
         'g' => .Some(.Gear),
         'c' => .Some(.Circuit),
+        's' => .Some(.Steel),
+        'm' => .Some(.Motor),
+        'f' => .Some(.Frame),
+        'o' => .Some(.Module),
+        'r' => .Some(.Robot),
         _ => .None,
     }
 }
@@ -59,8 +65,10 @@ priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
 ///   `..`   nothing
 ///   `Ce`   a kind letter and a direction letter (`n`, `e`, `s`, `w`). Kinds: `M` miner,
 ///          `C` conveyor, `P` splitter, `G` merger, `F` furnace, `A` assembler, `S` storage.
-///   `Mei`  a miner takes a third letter for the ore under it: `i` iron, `c` copper, `k` coal.
-///   `Aeg`  an assembler takes a third letter for its recipe: `w` wire, `g` gear, `c` circuit.
+///   `Mei`  a miner takes a third letter for the ore under it: `i` iron, `c` copper, `k` coal,
+///          `s` stone.
+///   `Aeg`  an assembler takes a third letter for its recipe: `w` wire, `g` gear, `c` circuit,
+///          `s` steel, `m` motor, `f` frame, `o` module, `r` robot.
 ///
 /// This is a construction kit, not a player action: it puts the named ore under each miner
 /// and adds each building's cost to the stock before placing it through `World.apply`, so

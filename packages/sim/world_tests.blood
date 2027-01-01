@@ -65,7 +65,7 @@ test "the same seed gives the same map and another seed a different one" {
     assert !a.view_of().eq(c.view_of())
 }
 
-test "every seed and size puts all three ores near the centre" (seed: u64, mut random: std.Tape) {
+test "every seed and size puts every ore near the centre" (seed: u64, mut random: std.Tape) {
     let width = 16u32 + random.pick(240).to_u32()
     let height = 16u32 + random.pick(240).to_u32()
     let w = new_world(width, height, seed)?
@@ -77,8 +77,16 @@ test "every seed and size puts all three ores near the centre" (seed: u64, mut r
     let x1 = std.num.min(cx + reach, width)
     let y1 = std.num.min(cy + reach, height)
     // A starting deposit has radius 3: at least the 13 tiles of its core, none shared.
-    for i in 0..factory.content.ORES.len() {
+    for i in 0..factory.content.FIRST_ORES {
         assert count_ore(w, factory.content.ORES[i], x0, y0, x1, y1) >= 13
+    }
+    // Ores added later start on the nearest free ground, which on a narrow map can be a
+    // few tiles further out: the first three deposits fill its width.
+    let far = reach + 8u32
+    let fx0 = if cx > far { cx - far } else { 0u32 }
+    let fy0 = if cy > far { cy - far } else { 0u32 }
+    for i in factory.content.FIRST_ORES..factory.content.ORES.len() {
+        assert count_ore(w, factory.content.ORES[i], fx0, fy0, std.num.min(cx + far, width), std.num.min(cy + far, height)) >= 13
     }
 }
 

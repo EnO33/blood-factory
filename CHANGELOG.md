@@ -55,6 +55,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Stone deposits, and seven new items: brick, steel, motor, frame, module and robot, with
+  their six recipes. The map keeps the deposits every seed already had.
+- Save format version 3 (longer per-item lists); versions 1 and 2 are migrated when loaded.
 - The game speaks French as well as English: `/fr/` opens in French, and the menu switches
   language at any time and remembers the choice.
 - The browser test reports which files the game page downloads and their size.

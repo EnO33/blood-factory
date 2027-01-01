@@ -37,6 +37,7 @@ another version of the game. Loading one must never trap.
 | --- | --- | --- |
 | 1 | the world | |
 | 2 | `view`: the tile at the centre of the screen, the zoom and the game speed, as whole numbers (thousandths) | `migrate_v1`: every field carried over, no view, so the game opens centred on the map at speed x1 |
+| 3 | fifteen items instead of eight: `stock`, `delivered`, `used` and a machine's inventory are lists of 15 numbers | `migrate_item_lists`: new items were added after the existing ones, so every list keeps its numbers and gains zeros |
 
 ## Consequences
 
