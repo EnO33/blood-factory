@@ -39,3 +39,6 @@ All notable changes to this project are recorded here. The format follows
 - Map generation: on maps smaller than 32 tiles per side two starting deposits could
   overlap, leaving one with fewer than 8 tiles. Found by running the property test with
   300 seeds.
+- Assemblers pushed their input items out of their front when those items are the output
+  of another assembler recipe (a circuit assembler passed its wire straight through). Found
+  by the test that plays the five levels.

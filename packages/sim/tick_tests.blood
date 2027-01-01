@@ -122,6 +122,20 @@ test "an assembler makes gears from plates and honours its recipe" {
     assert w.is_conserved()
 }
 
+test "a circuit assembler keeps the wire it is fed and turns it into circuits" {
+    // Copper becomes wire, iron becomes plates, and both meet in a circuit assembler.
+    let w = built([
+        "Mec Ce Fe Aew Ce Ce Aec Ce Se",
+        ".. .. Cn .. .. .. Cn .. ..",
+        ".. .. Mnk .. Mek Ce Fn Cw Mwi",
+    ])?
+    w.run(3000)
+    assert w.stock(.Circuit) >= 20u32
+    // Wire is an input here: none of it may come out the other end.
+    assert w.stock(.Wire) == 0u32
+    assert w.is_conserved()
+}
+
 test "a splitter shares its input evenly between its three outputs" {
     let w = built([
         ".. .. .. Sn ..",
