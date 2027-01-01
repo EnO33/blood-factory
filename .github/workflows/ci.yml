@@ -10,7 +10,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer commit on a pull request replaces the run in progress; on main every commit
+  # finishes, so a deployment is never cancelled half way.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -28,6 +30,7 @@ jobs:
 
       # One Blood program runs check, lint, test, the site build and the headless browser
       # test, and writes per-step timings to the job summary. Run the same thing locally.
+      # GitHub Pages serves project sites from /<repository-name>/.
       - name: Verify
         run: blood run factory.tools.main -- verify --base "/${{ github.event.repository.name }}"
 
@@ -38,3 +41,27 @@ jobs:
           name: screenshots
           path: target/*.png
           if-no-files-found: ignore
+
+      # The site that was just verified is the one that gets deployed: no second build.
+      - name: Upload site for GitHub Pages
+        if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  # Deploys only after `verify` succeeded on a push to main.
+  deploy:
+    name: deploy to GitHub Pages
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
