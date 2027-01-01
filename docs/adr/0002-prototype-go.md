@@ -72,5 +72,5 @@ pointer events.
 - Rendering is limited to what the BWGL command buffer offers: float vertex attributes only,
   `drawArrays` and `drawArraysInstanced`, RGBA textures. That is enough for a 2D sprite game.
 - The freestanding WASM module has no clock. Frame time comes from the host's frame event;
-  see ADR 4 for how the simulation uses it.
+  see ADR 4 for how the simulation is driven.
 - The prototype stays in the repository as a rendering stress test.

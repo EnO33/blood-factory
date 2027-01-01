@@ -1,3 +1,4 @@
 {
-  "lexicon": true
+  "lexicon": true,
+  "affine": ["factory.sim.Stream"]
 }

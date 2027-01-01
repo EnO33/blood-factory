@@ -16,9 +16,14 @@ documentation.
 
 - [x] `content`: typed items, recipes, buildings, levels — `GAME_DESIGN.md`
 
+- [x] `sim` (1/4): geometry, seeded map generation with configurable size, world — ADR 4
+
 ## Next
 
-- [ ] `sim`: deterministic fixed-step simulation, commands, undo
+- [ ] `sim` (2/4): commands (place, remove, turn, set recipe), typed rejections, undo
+- [ ] `sim` (3/4): ticks (miners, conveyors, splitters, mergers, machines, storage) and the
+      tick benchmark at 1k and 10k objects
+- [ ] `sim` (4/4): property tests (conservation, replay), model checking of conveyor and splitter
 - [ ] `persistence`: versioned save format with migrations
 - [ ] `render`: world rendering over `web.GpuBuffer`
 - [ ] `ui`: HUD, build bar, input gestures
