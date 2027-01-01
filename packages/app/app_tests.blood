@@ -267,8 +267,9 @@ test "mounting asks for the stored save and nothing is written before the answer
     let s = first_state()
     let cmds = web.Cmds.new<Msg>()
     on_mount(mut s, web.Env { seed: (1, 2) }, mut cmds)
-    // Four reads: the save, the language, the sound and the quality preferences.
-    assert cmds.host_count() == 4
+    // Six asks: the save, the language, the sound and the quality preferences, the note
+    // of when the game was last seen, and the wall clock.
+    assert cmds.host_count() == 6
     s.sound.on = false
     cmds.clear()
     // Frames pass, even a long time: one WebGL buffer per frame and no storage write.
@@ -980,4 +981,107 @@ test "passing a milestone is announced once; a loaded game's milestones are not 
     assert later.feats == 1
     on(mut later, frame_at(16.0), mut cmds)
     assert !hud(later).notice.contains("Milestone")
+}
+
+/// A saved game with one line at work: a dispenser feeding an assembler from the stock.
+fn running_save() -> str {
+    let w = factory.sim.World.standard(5)
+    assert w.build(["Dei Ce Aeg Ce Se"], factory.sim.pos(20u16, 20u16)).is_ok()
+    factory.persistence.encode(w, .None)
+}
+
+/// Opens `save` after `away_ms` of absence and returns the state once everything is known.
+fn returned(move save: Option<str>, away_ms: i64) -> State {
+    let s = first_state()
+    let cmds = web.Cmds.new<Msg>()
+    on_mount(mut s, web.Env { seed: (1, 2) }, mut cmds)
+    on(mut s, .Stored(move save), mut cmds)
+    on(mut s, .StoredSeen(.Some("1700000000000")), mut cmds)
+    on(mut s, .Wall(web.ClockEvent { epoch_ms: 1700000000000i64 + away_ms }), mut cmds)
+    s
+}
+
+test "a factory left running is owed the time away, made up behind the title screen" {
+    // Ten minutes away: twelve thousand ticks, run six hundred a frame.
+    let s = returned(.Some(running_save()), 600000i64)
+    let cmds = web.Cmds.new<Msg>()
+    assert s.away.settled && s.away.owed == 12000 && s.welcome == .None
+    let start = s.world.tick()
+    on(mut s, frame_at(16.0), mut cmds)
+    assert s.world.tick() >= start + AWAY_STEP && s.away.owed == 12000 - AWAY_STEP
+    for i in 0..19u32 { on(mut s, frame_at(32.0 + i.to_f32().to_f64() * 16.0), mut cmds) }
+    assert s.away.owed == 0 && s.world.tick() >= start + 12000
+    // The greeting: ten minutes, not capped, and gears in what was made.
+    let back = s.welcome ?? factory.ui.Welcome { minutes: 0u32, capped: true, gains: [factory.content.NO_STACK; 5] }
+    assert back.minutes == 10u32 && !back.capped
+    // (The starting hundred plates make fifty gears at most.)
+    assert back.gains[0].item == .Gear && back.gains[0].count >= 40u32 && back.gains[1].count == 0u32
+    assert s.world.is_conserved()
+    // It is shown once the title is left, and closes on Continue.
+    on(mut s, .Hud(.Play), mut cmds)
+    assert hud(s).welcome.is_some()
+    on(mut s, .Hud(.Continue), mut cmds)
+    assert hud(s).welcome == .None
+}
+
+test "half an hour at most is made up, under a minute nothing, and a new game nothing" {
+    assert owed_ticks(59999i64) == 0 && owed_ticks(60000i64) == 1200
+    assert owed_ticks(30i64 * 60000i64) == AWAY_CAP_TICKS && owed_ticks(100i64 * 3600000i64) == AWAY_CAP_TICKS
+    // A clock that went backwards owes nothing.
+    assert owed_ticks(-5000i64) == 0
+    let long = returned(.Some(running_save()), 5i64 * 3600000i64)
+    assert long.away.owed == AWAY_CAP_TICKS && long.away.capped
+    let short = returned(.Some(running_save()), 30000i64)
+    assert short.away.settled && short.away.owed == 0
+    let fresh = returned(.None, 5i64 * 3600000i64)
+    assert fresh.away.settled && fresh.away.owed == 0 && fresh.welcome == .None
+}
+
+test "while the game plays it notes the wall clock every few seconds" {
+    let s = returned(.Some(running_save()), 0i64)
+    let cmds = web.Cmds.new<Msg>()
+    let _ = writes(mut cmds)
+    // Once settled, a reading of the clock is written down.
+    on(mut s, .Wall(web.ClockEvent { epoch_ms: 1700000123456i64 }), mut cmds)
+    assert writes(mut cmds) == 1
+    // And the clock is asked for again after three hundred frames, not before.
+    for i in 0..299u32 { on(mut s, frame_at(16.0 + i.to_f32().to_f64() * 16.0), mut cmds) }
+    assert s.away.frames == 299u32
+    on(mut s, frame_at(9000.0), mut cmds)
+    assert s.away.frames == 0u32
+}
+
+test "the time owed is owed once: the note is rewritten as soon as it is settled, and when the page is hidden" {
+    let s = first_state()
+    let cmds = web.Cmds.new<Msg>()
+    on_mount(mut s, web.Env { seed: (1, 2) }, mut cmds)
+    on(mut s, .Stored(.Some(running_save())), mut cmds)
+    on(mut s, .StoredSeen(.Some("1700000000000")), mut cmds)
+    let _ = writes(mut cmds)
+    // The clock's answer settles the absence, and the new time is written at once.
+    on(mut s, .Wall(web.ClockEvent { epoch_ms: 1700000600000i64 }), mut cmds)
+    assert s.away.settled && s.away.noted && writes(mut cmds) == 1
+    // Hiding the page notes the time it is hidden at: the last reading plus what the
+    // page's own clock has counted since.
+    on(mut s, frame_at(4000.0), mut cmds)
+    assert s.away.wall_at(4000.0) == .Some(1700000604000i64)
+    let _ = writes(mut cmds)
+    on(mut s, .Visible(false), mut cmds)
+    assert writes(mut cmds) >= 1
+}
+
+test "after the greeting the game is played as usual" {
+    // A saved game with nothing built: the time away changes nothing in it.
+    let s = returned(.Some(factory.persistence.encode(factory.sim.World.standard(5), .None)), 1200000i64)
+    let cmds = web.Cmds.new<Msg>()
+    for i in 0..60u32 { on(mut s, frame_at(16.0 + i.to_f32().to_f64() * 16.0), mut cmds) }
+    assert s.welcome.is_some() && s.away.owed == 0
+    on(mut s, .Hud(.Play), mut cmds)
+    on(mut s, .Hud(.Continue), mut cmds)
+    assert s.welcome == .None
+    let before = s.world.building_count()
+    on(mut s, .Hud(.Pick(.Build(.Conveyor))), mut cmds)
+    on(mut s, .Down(finger(1i32, 200.0, 560.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, 200.0, 560.0)), mut cmds)
+    assert hud(s).notice == "" && s.world.building_count() == before + 1
 }

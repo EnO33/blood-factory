@@ -200,9 +200,22 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     // What the page downloaded to get this far (the test server does not compress).
     let loaded = b.text(LOADED_FILES)?
     r.check(loaded.contains("game.wasm"), "game: the page loaded ${loaded}")
+    // The page is told it was last seen twenty minutes ago: the factory is owed that time.
+    // The note is written by a script the browser runs before the page's own, on the
+    // next load only: the game notes the time when it is left, which would overwrite a
+    // note written while it is open.
+    let hook = b.send("Page.addScriptToEvaluateOnNewDocument", r#"{"source":"localStorage.setItem('blood-factory.seen', String(Date.now() - 1200000))"}"#)?
     b.goto("${site}/")?
+    let _ = b.send("Page.removeScriptToEvaluateOnNewDocument", "{\"identifier\":${quoted(text_field(hook, "identifier"))}}")?
     // A returning player is offered to continue.
     enter(mut b, "Continue")?
+    b.wait_for(r#"document.querySelector(".card__title")?.textContent.includes("Welcome back")"#, 20000, "the greeting after an absence")?
+    let greeting = b.text(text_of(".card"))?
+    std.time.sleep(std.time.millis(500))
+    b.screenshot("target/game-welcome.png")?
+    b.tap(b.centre(r#"document.querySelector(".card button")"#)?)?
+    b.wait_for(r#"!document.querySelector(".card")"#, 5000, "the greeting closes")?
+    r.check(greeting.contains("20 min"), "game: a factory left for twenty minutes is owed them (${greeting})")
     b.wait_for("${PLATES} === ${left.to_i64()}", 20000, "the saved game is restored after a reload")?
     r.check(true, "game: a reload continues the saved game")
     r.check(!b.holds(r#"document.querySelector(".tutorial")"#)?, "game: a returning player is not shown the tutorial")

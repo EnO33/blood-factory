@@ -168,6 +168,8 @@ discover it.
 
 - [x] Three tiers of miners, furnaces, assemblers and conveyors, upgraded in place
 
+- [x] Progress while away, capped at half an hour
+
 ## Not done
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been

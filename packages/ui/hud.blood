@@ -50,6 +50,17 @@ pub enum Press {
     Play
 }
 
+/// What greets a player whose factory ran while they were away.
+@derive(Copy, Eq, Show)
+pub struct Welcome {
+    /// Minutes of game time that were made up.
+    pub minutes: u32
+    /// Whether the absence was longer than what is made up.
+    pub capped: bool
+    /// What the stock gained most of; unused slots are `NO_STACK`.
+    pub gains: [factory.content.Stack; 5]
+}
+
 /// The title screen: shown when the page opens, over the game already running behind it.
 @derive(Copy, Eq, Show)
 pub enum Title {
@@ -168,6 +179,8 @@ pub struct Hud {
     /// The level that was just completed and is being announced, if any.
     pub completed: Option<u64>
     pub title: Title
+    /// The greeting after an absence, until the player continues.
+    pub welcome: Option<Welcome>
 }
 
 /// The figures of the game so far, for the menu.
@@ -201,6 +214,7 @@ pub struct Session {
     pub hint: bool
     pub completed: Option<u64>
     pub title: Title
+    pub welcome: Option<Welcome>
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -243,6 +257,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         hint: session.hint,
         completed: session.completed,
         title: session.title,
+        welcome: session.welcome,
     }
 }
 
@@ -694,6 +709,26 @@ pub fn facing_class(d: factory.sim.Dir) -> str {
     }
 }
 
+/// The card that greets a player after an absence: how long the factory ran and what it
+/// made meanwhile.
+priv fn draw_welcome(back: Welcome, lang: factory.content.Lang, mut v: web.View<Press>) {
+    v.cls_text("div", "rays", "")
+    v.cls("div", "card") { v =>
+        v.cls_text("div", "card__title", lang.pick("Welcome back", "Bon retour"))
+        let most = if back.capped { lang.pick(" (the most that is made up)", " (le maximum rattrap\u{00e9})") } else { "" }
+        v.cls_text("div", "card__text", "${lang.pick("Your factory kept running for", "Votre usine a continu\u{00e9} de tourner pendant")} ${back.minutes} min${most}.")
+        if back.gains[0].count > 0u32 {
+            v.cls("div", "card__row") { v =>
+                v.cls_text("span", "card__label", lang.pick("Made", "Produit"))
+                for i in 0..back.gains.len() {
+                    if back.gains[i].count > 0u32 { draw_stack(back.gains[i], "+", mut v) }
+                }
+            }
+        }
+        v.button("welcome-continue", lang.pick("Continue", "Continuer"), .Continue, class: "btn is-on")
+    }
+}
+
 /// The title screen: the game's name over the game itself, a way in, and the languages.
 priv fn draw_title(title: Title, level: u64, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls("div", "title") { v =>
@@ -736,6 +771,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
     if h.menu.open { draw_menu(h.menu, h.stats, Settings { lang: h.lang, sound: h.sound, low: h.low }, mut v) }
     if h.tutorial is .Some(step) { draw_tutorial(step, h.lang, mut v) }
     if h.completed is .Some(done) { draw_completed(done, h.lang, mut v) }
+    if h.welcome is .Some(back) && h.completed.is_none() { draw_welcome(back, h.lang, mut v) }
     v.cls("div", "dock") { v =>
         // The notice floats just above the dock, however tall the dock is.
         if !h.notice.is_empty() { v.cls_text("div", "notice", h.notice) }
