@@ -364,7 +364,8 @@ priv fn draw_goal(h: Hud, mut v: web.View<Press>) {
         if h.hint { v.cls_text("div", "goal__hint", factory.content.level_hint(h.level, h.lang)) }
         for i in 0..h.goals.len() {
             let g = h.goals[i]
-            let class = on_class("goal__row", g.have >= g.need)
+            // Each delivery swaps the class, which starts the count's little jump again.
+            let class = on_class(tick_class("goal__row", g.have), g.have >= g.need)
             v.cls("div", class) { v =>
                 icon(mut v, factory.render.item_sprite(g.item))
                 v.cls_text("span", "goal__item", g.item.name(h.lang))
@@ -408,6 +409,19 @@ priv fn draw_unlocks(level: u64, label: str, class: str, lang: factory.content.L
     }
 }
 
+/// `base` plus one of two classes that look the same, chosen by whether `count` is odd:
+/// a count that moves swaps them, and the browser plays their animation again. Feedback
+/// for every delivery, with nothing to remember between two frames.
+pub fn tick_class(base: str, count: u32) -> str {
+    if count == 0u32 {
+        base
+    } else if count % 2u32 == 0u32 {
+        "${base} tick-a"
+    } else {
+        "${base} tick-b"
+    }
+}
+
 /// The stock: one chip per item the player owns or is producing, with its rate per minute.
 priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
     v.cls("div", "stock") { v =>
@@ -417,7 +431,7 @@ priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
             let key = "stock-${i}"
             v.el("span", key: key, class: "chip", label: item.name(h.lang)) { v =>
                 icon(mut v, factory.render.item_sprite(item))
-                v.cls_text("span", "chip__count", "${h.stock[i]}")
+                v.cls_text("span", tick_class("chip__count", h.stock[i]), "${h.stock[i]}")
                 if h.rates[i] > 0u32 { v.cls_text("span", "chip__rate", "+${h.rates[i]}/min") }
             }
         }
@@ -724,16 +738,19 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
                     v.cls_text("span", "btn__cost", cost_text(kind))
                 }
             }
-            for i in 0..factory.content.KIND_COUNT {
-                let kind = factory.content.KINDS[i]
-                if kind.unlocked(h.level) { continue }
-                let key = "build-${i}"
-                let name = kind.name(h.lang)
-                v.el("button", key: key, class: "btn btn--build is-locked", label: name, disabled: true) { v =>
-                    v.attr("type", "button")
-                    icon(mut v, factory.render.building_sprite(kind, false))
-                    v.cls_text("span", "btn__name", name)
-                    v.cls_text("span", "btn__cost", "${h.lang.pick("Lv", "Niv.")} ${kind.unlocked_at() + 1}")
+            // Then what is still to earn, the soonest first.
+            for level in (h.level + 1)..factory.content.LEVEL_COUNT {
+                for i in 0..factory.content.KIND_COUNT {
+                    let kind = factory.content.KINDS[i]
+                    if kind.unlocked_at() != level { continue }
+                    let key = "build-${i}"
+                    let name = kind.name(h.lang)
+                    v.el("button", key: key, class: "btn btn--build is-locked", label: name, disabled: true) { v =>
+                        v.attr("type", "button")
+                        icon(mut v, factory.render.building_sprite(kind, false))
+                        v.cls_text("span", "btn__name", name)
+                        v.cls_text("span", "btn__cost", "${h.lang.pick("Lv", "Niv.")} ${level + 1}")
+                    }
                 }
             }
         }

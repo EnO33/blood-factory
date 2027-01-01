@@ -63,6 +63,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Feedback: the objective's count jumps and its bar glows on every delivery, stock
+  counts blink when they change, a refusal shakes. Machines cast a contact shadow;
+  assemblers light the ground and throw sparks, miners raise dust, storages flash as
+  they take an item.
 - Assemblers and dispensers wear a badge of the item they are set to. The card of a
   completed level lands with turning rays of light behind it.
 - Cloud shadows drift over the map; shrubs and stones dot the bare ground; the turning

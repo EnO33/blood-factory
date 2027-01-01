@@ -588,3 +588,31 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .btn--build.is-new, .card__unlocks .unlock { animation: none; }
 }
+
+/* ---- Every delivery is felt: the count jumps, the bar glows, the chip blinks. ---- */
+.goal__fill { transition: width 0.25s ease-out; }
+.goal__count { display: inline-block; transform-origin: right center; }
+.goal__row.tick-a .goal__count { animation: jump-a 0.32s ease-out; }
+.goal__row.tick-b .goal__count { animation: jump-b 0.32s ease-out; }
+.goal__row.tick-a .goal__bar { animation: shine-a 0.45s ease-out; }
+.goal__row.tick-b .goal__bar { animation: shine-b 0.45s ease-out; }
+@keyframes jump-a { 0% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }
+@keyframes jump-b { 0% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }
+@keyframes shine-a { 0% { box-shadow: 0 0 10px rgba(255, 215, 119, 0.9); } 100% { box-shadow: 0 0 0 rgba(255, 215, 119, 0); } }
+@keyframes shine-b { 0% { box-shadow: 0 0 10px rgba(255, 215, 119, 0.9); } 100% { box-shadow: 0 0 0 rgba(255, 215, 119, 0); } }
+.goal__row.is-on .goal__count::after { content: " \2713"; }
+.chip__count.tick-a { animation: blink-a 0.3s ease-out; }
+.chip__count.tick-b { animation: blink-b 0.3s ease-out; }
+@keyframes blink-a { 0% { color: #ffd777; } 100% { color: inherit; } }
+@keyframes blink-b { 0% { color: #ffd777; } 100% { color: inherit; } }
+/* A refusal is felt too: the notice shakes its head. */
+.notice { animation: refuse 0.32s ease-out; }
+@keyframes refuse {
+  0% { transform: translateX(-50%) translateX(-7px); }
+  35% { transform: translateX(-50%) translateX(6px); }
+  70% { transform: translateX(-50%) translateX(-3px); }
+  100% { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal__row .goal__count, .goal__row .goal__bar, .chip__count, .notice { animation: none !important; }
+}

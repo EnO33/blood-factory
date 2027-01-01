@@ -36,6 +36,9 @@ priv const DRILL_SPEED: f32 = 7.0
 priv const BADGE_SIZE: f32 = 0.36
 priv const BADGE_OFFSET: f32 = 0.27
 
+/// The dark patch under a machine where it meets the ground, in tiles.
+priv const OCCLUSION_SIZE: f32 = 1.5
+
 /// Items are drawn at this fraction of a tile.
 priv const ITEM_SIZE: f32 = 0.5
 
@@ -333,13 +336,25 @@ priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u3
         .Assembler => {
             if !c.crafting { return 0u32 }
             push_turned(mut out, cx, cy, 1.0, seconds * COG_SPEED + phase * 6.2831853, .Cog, 1.0, 0.0)
-            1u32
+            // Its work light breathes on the ground around it.
+            push_turned(mut out, cx, cy, 2.0, 0.0, .GlowCool, 0.2 + 0.06 * std.f32.sin(seconds * 3.0 + phase * 6.2831853), 0.0)
+            // Two sparks fly off, each its own way, and burn out.
+            for k in 0..2u32 {
+                let age = (seconds * 1.3 + phase + k.to_f32() * 0.5) % 1.0
+                let heading = (phase * 17.0 + k.to_f32() * 2.4 + std.f32.floor(seconds * 1.3 + phase + k.to_f32() * 0.5) * 1.9) % 6.2831853
+                let reach = 0.2 + 0.5 * age
+                push_turned(mut out, cx + std.f32.cos(heading) * reach, cy + std.f32.sin(heading) * reach, 0.26, heading, .Spark, 1.0 - age, 0.0)
+            }
+            4u32
         }
         .Miner => {
             if c.slot.is_some() { return 0u32 }
             // The drill: smaller and faster than an assembler's cog.
             push_turned(mut out, cx, cy, 0.86, seconds * DRILL_SPEED + phase * 6.2831853, .Cog, 1.0, 0.0)
-            1u32
+            // Dust rises from the shaft.
+            let age = (seconds * 0.7 + phase) % 1.0
+            push_turned(mut out, cx - 0.2 + 0.4 * phase, cy - 0.1 - 0.45 * age, 0.28 + 0.34 * age, 0.0, .Puff, 0.38 * (1.0 - age), 0.0)
+            2u32
         }
         .Furnace => {
             if !c.crafting { return 0u32 }
@@ -356,6 +371,24 @@ priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u3
         }
         _ => 0u32,
     }
+}
+
+/// How close the tile (`x`, `y`) is to receiving an item from a belt that points at it:
+/// 0 when nothing is about to arrive, rising to 1 as the item reaches the end of its belt.
+pub fn arriving(w: factory.sim.World, x: u32, y: u32, alpha: f32) -> f32 {
+    let best = 0.0
+    for i in 0..factory.sim.DIRS.len() {
+        let d = factory.sim.DIRS[i]
+        // The neighbour that would have to face `d` to point here.
+        let nx = x.to_i64() - d.dx().to_i64()
+        let ny = y.to_i64() - d.dy().to_i64()
+        if nx < 0 || ny < 0 || nx >= w.width().to_i64() || ny >= w.height().to_i64() { continue }
+        let .Some(c) = w.cell_at(factory.sim.Pos { x: nx.to_u16(), y: ny.to_u16() }) else { continue }
+        if !c.kind.is_conveyor() || c.dir != d || c.slot.is_none() { continue }
+        let t = std.f32.clamp((c.progress.to_f32() + alpha) / c.kind.belt_ticks().to_f32(), 0.0, 1.0)
+        best = std.f32.max(best, std.f32.clamp((t - 0.5) * 2.0, 0.0, 1.0))
+    }
+    best
 }
 
 /// Where the item carried by belt `c` is, relative to the centre of its tile: it comes in
@@ -417,6 +450,11 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
             let reach = if flat { BELT_SHADOW } else { MACHINE_SHADOW }
             push_sprite(mut out, x.to_f32() + 0.5 + reach, y.to_f32() + 0.5 + reach, SHADOW_SIZE, .North, .Shadow, if flat { 0.55 } else { 1.0 })
             count += 1u32
+            if !flat {
+                // Where a machine meets the ground, all round it, less light gets in.
+                push_sprite(mut out, x.to_f32() + 0.5, y.to_f32() + 0.5, OCCLUSION_SIZE, .North, .Shadow, 0.55)
+                count += 1u32
+            }
         }
     }
     // Buildings, then the items they carry, so an item is never hidden by the next belt.
@@ -442,6 +480,14 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                         push_sprite(mut out, cx, cy, grown * (if belt { BELT_SIZE } else { 1.0 }), c.dir, sprite, 1.0)
                     }
                     count += 1u32 + push_motion(mut out, c, x, y, seconds)
+                    if c.kind == .Storage {
+                        // A storage lights up as it takes an item in.
+                        let taking = arriving(w, x, y, alpha)
+                        if taking > 0.0 {
+                            push_turned(mut out, cx, cy, 1.7, 0.0, .Glow, 0.6 * taking, 0.0)
+                            count += 1u32
+                        }
+                    }
                 } else if belt && c.slot is .Some(item) {
                     let (dx, dy) = item_offset(c, alpha)
                     push_sprite(mut out, cx + dx, cy + dy, ITEM_SIZE, .North, item_sprite(item), 1.0)

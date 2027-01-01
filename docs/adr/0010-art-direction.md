@@ -46,6 +46,11 @@ and moss with a factory built on it.
   it comes back when the building goes.
 - **Readable at a glance.** A machine set to a recipe wears a small picture of what it
   makes in its lower left corner, so a factory can be read without selecting anything.
+- **Light and contact.** A machine darkens the ground all round its base (a second,
+  centred shadow), so it sits on the ground instead of floating over it. A working
+  assembler lights the ground with a pale blue work light and throws sparks; a miner
+  raises dust; a storage flashes warm as it takes an item in. Lights are additive
+  sprites, like the furnace's glow.
 - **Turns.** A conveyor that takes from its side is drawn as a quarter circle. There is
   no second picture for it: the fragment shader bends the straight belt round a corner
   of the cell (across the belt is the distance from the corner, along it the angle), so

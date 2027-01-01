@@ -81,10 +81,12 @@ pub enum Sprite {
     ItemCapsule
     ItemSatellite
     ItemRocket
+    GlowCool
+    Spark
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 64] = [
+pub const SPRITES: [Sprite; 66] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
@@ -94,6 +96,7 @@ pub const SPRITES: [Sprite; 64] = [
     .Shadow, .Cog, .Glow, .Puff, .Shrub, .Stones,
     .OreSand, .OreSulfur, .ItemSand, .ItemSulfur, .ItemGlass, .ItemConcrete, .ItemProcessor, .ItemBattery,
     .ItemSolar, .ItemFuel, .ItemEngine, .ItemHull, .ItemBooster, .ItemCapsule, .ItemSatellite, .ItemRocket,
+    .GlowCool, .Spark,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -163,6 +166,8 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .ItemCapsule => 61u32,
         .ItemSatellite => 62u32,
         .ItemRocket => 63u32,
+        .GlowCool => 64u32,
+        .Spark => 65u32,
     }
 }
 
@@ -381,7 +386,7 @@ priv fn belt_in(x: f32, y: f32, rail: Paint, mark: Paint) -> Paint {
 pub fn Sprite.slides(s: Sprite) -> bool { s == .Conveyor || s == .Express }
 
 /// Whether a sprite is light: drawn added to what is under it.
-pub fn Sprite.is_light(s: Sprite) -> bool { s == .Glow }
+pub fn Sprite.is_light(s: Sprite) -> bool { s == .Glow || s == .GlowCool || s == .Spark }
 
 priv fn item_disc(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
     let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.58))
@@ -654,6 +659,18 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .Glow => {
             let away = std.f32.clamp(1.0 - std.f32.hypot(x, y) / 0.86, 0.0, 1.0)
             Paint { r: 1.0, g: 0.52, b: 0.16, a: away * away }
+        }
+        .GlowCool => {
+            // The work light of a machine: a pale blue pool on the ground around it.
+            let away = std.f32.clamp(1.0 - std.f32.hypot(x, y) / 0.9, 0.0, 1.0)
+            Paint { r: 0.45, g: 0.72, b: 1.0, a: away * away }
+        }
+        .Spark => {
+            // A spark: a white-hot point with four short rays.
+            let r = std.f32.hypot(x, y)
+            let core = std.f32.clamp(1.0 - r / 0.35, 0.0, 1.0)
+            let rays = std.f32.clamp(1.0 - r / 0.95, 0.0, 1.0) * std.f32.clamp(1.0 - 9.0 * std.f32.min(std.f32.abs(x), std.f32.abs(y)), 0.0, 1.0)
+            Paint { r: 1.0, g: 0.86, b: 0.5, a: std.f32.clamp(core * core + rays, 0.0, 1.0) }
         }
         .Puff => {
             // A puff of smoke: pale grey, soft all the way to its edge.
