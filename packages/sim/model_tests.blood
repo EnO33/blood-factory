@@ -1,0 +1,268 @@
+/// Model checking of the conveyor and the splitter.
+///
+/// Each model wraps the real simulation: a model state is the smallest description of a tiny
+/// factory, `step` rebuilds that factory, runs the real `World.step` (or lets the environment
+/// act) and reads the next state back. `verify` then visits every reachable state, so the
+/// properties below hold for every interleaving of ticks, arrivals and blockages, not just
+/// the ones a test author thought of.
+namespace factory.sim
+
+/// Ticks an item needs on one belt tile, as a `u8` for the packed states.
+const BELT: u8 = 5u8
+
+/// The two item kinds fed alternately, so that order is observable.
+const FIRST: factory.content.Item = .IronOre
+const SECOND: factory.content.Item = .Coal
+
+/// Packs a belt slot: 0 is empty; otherwise 1 + progress for `FIRST`, 7 + progress for `SECOND`.
+fn pack(c: Cell) -> u8 {
+    match c.slot {
+        .None => 0u8,
+        .Some(item) => (if item == FIRST { 1u8 } else { 7u8 }) + c.progress.to_u8(),
+    }
+}
+
+/// Puts the packed slot `code` into the belt on `at`, entering the item in the books.
+fn unpack(mut w: World, at: Pos, code: u8) {
+    if code == 0u8 { return }
+    let .Some(index) = w.index_of(at) else { return }
+    let .Some(c) = w.cells[index] else { return }
+    let item = if code < 7u8 { FIRST } else { SECOND }
+    let progress = (if code < 7u8 { code - 1u8 } else { code - 7u8 }).to_u16()
+    w.cells[index] = .Some(Cell { slot: .Some(item), progress, ..c })
+    w.made[item.index()] += 1
+}
+
+fn held(code: u8) -> u64 { if code == 0u8 { 0 } else { 1 } }
+
+// ── Conveyor ─────────────────────────────────────────────────────────────────
+
+/// A line of three conveyors ending in a storage that may be there (`open`) or not.
+@derive(Copy, Eq, Hash, Show)
+struct Line {
+    belts: [u8; 3]
+    open: bool
+    /// Which item kind the environment feeds next (0 or 1) and which must arrive next.
+    next_in: u8
+    next_out: u8
+    /// 0 fine, 1 an item was lost or duplicated, 2 items arrived out of order.
+    fault: u8
+}
+
+@derive(Copy, Eq, Show)
+enum LineAct {
+    Tick
+    Feed
+    Open
+    Close
+}
+
+@derive(Copy)
+struct LineModel {}
+
+fn line_world(s: Line) -> Option<World> {
+    let w = blank() ?? return .None
+    if w.build(["Ce Ce Ce"], pos(1u16, 1u16)).is_err() { return .None }
+    if s.open && w.build(["Se"], pos(4u16, 1u16)).is_err() { return .None }
+    for i in 0..3u16 { unpack(mut w, pos(1u16 + i, 1u16), s.belts[i.to_u64()]) }
+    .Some(w)
+}
+
+fn line_tick(s: Line) -> Option<Line> {
+    let w = line_world(s)?
+    w.step()
+    let next = s
+    for i in 0..3u16 { next.belts[i.to_u64()] = pack(cell(w, 1u16 + i, 1u16)) }
+    let first = w.delivered(FIRST)
+    let second = w.delivered(SECOND)
+    let before = held(s.belts[0]) + held(s.belts[1]) + held(s.belts[2])
+    let after = held(next.belts[0]) + held(next.belts[1]) + held(next.belts[2])
+    if before != after + (first + second).to_u64() || !w.is_conserved() || first + second > 1u32 {
+        next.fault = 1u8
+    } else if first + second == 1u32 {
+        let arrived: u8 = if first == 1u32 { 0u8 } else { 1u8 }
+        if arrived != s.next_out { next.fault = 2u8 }
+        next.next_out = 1u8 - s.next_out
+    }
+    .Some(next)
+}
+
+impl verify.Model<Line, LineAct> for LineModel {
+    fn init(_m: Self, mut out: Vec<Line>) {
+        out.push(Line { belts: [0u8; 3], open: true, next_in: 0u8, next_out: 0u8, fault: 0u8 })
+    }
+
+    fn actions(_m: Self, s: Line, mut out: Vec<LineAct>) {
+        if s.fault != 0u8 { return }
+        out.push(.Tick)
+        if s.belts[0] == 0u8 { out.push(.Feed) }
+        out.push(if s.open { LineAct.Close } else { LineAct.Open })
+    }
+
+    fn step(_m: Self, s: Line, a: LineAct) -> Option<Line> {
+        match a {
+            .Tick => line_tick(s),
+            .Feed => {
+                if s.belts[0] != 0u8 { return .None }
+                let next = s
+                next.belts[0] = if s.next_in == 0u8 { 1u8 } else { 7u8 }
+                next.next_in = 1u8 - s.next_in
+                .Some(next)
+            }
+            .Open => if s.open { .None } else { .Some(Line { open: true, ..s }) },
+            .Close => if s.open { .Some(Line { open: false, ..s }) } else { .None },
+        }
+    }
+
+    fn check(_m: Self, s: Line, mut broken: Vec<verify.FailureId>) {
+        if s.fault == 1u8 { broken.push(verify.FailureId.invariant("conveyor", .Custom("an item was lost or duplicated"))) }
+        if s.fault == 2u8 { broken.push(verify.FailureId.invariant("conveyor", .Custom("items arrived out of order"))) }
+        for i in 0..3u64 {
+            let code = s.belts[i]
+            let progress = if code == 0u8 { 0u8 } else if code < 7u8 { code - 1u8 } else { code - 7u8 }
+            if progress > BELT { broken.push(verify.FailureId.invariant("conveyor", .Custom("an item travelled past the end of its tile"))) }
+        }
+        // Progress: with the storage in place and nothing more fed, the line always empties.
+        if s.fault == 0u8 {
+            let cur = Line { open: true, ..s }
+            for _ in 0..(3u64 * (BELT.to_u64() + 1) + 1) {
+                cur = line_tick(cur) ?? cur
+            }
+            if cur.belts != [0u8; 3] { broken.push(verify.FailureId.invariant("conveyor", .Custom("the line did not drain"))) }
+        }
+    }
+}
+
+test "model check: a conveyor line never loses, duplicates, reorders or strands an item" {
+    let space = verify.spec<LineModel, Line, LineAct>(LineModel {}).explore(verify.ExploreOptions { name: "conveyor" })
+    // Three belts, two item kinds, six progress values, an open or closed end: the walk must
+    // have visited a real state space, not a handful of states.
+    assert space.is_exhausted()
+    assert space.states_len() == 508
+}
+
+// ── Splitter ─────────────────────────────────────────────────────────────────
+
+/// A conveyor feeding a splitter whose three outputs are conveyors that may be there or not.
+/// The environment empties an output as soon as an item lands on it, and counts it.
+@derive(Copy, Eq, Hash, Show)
+struct Split {
+    /// Packed slots of the input conveyor and of the splitter.
+    input: u8
+    splitter: u8
+    /// The splitter's rotation.
+    turn: u8
+    /// Which outputs exist: front, left, right.
+    open: [bool; 3]
+    /// Items received per output since the outputs last changed, minus the smallest count
+    /// among the outputs that exist.
+    sent: [u8; 3]
+    /// 0 fine, 1 an item was lost or duplicated, 2 an item waited although an output was free.
+    fault: u8
+}
+
+@derive(Copy, Eq, Show)
+enum SplitAct {
+    Tick
+    Feed
+    Toggle(u8)
+}
+
+@derive(Copy)
+struct SplitModel {}
+
+/// Positions of the three outputs around a splitter on (2, 2) facing east.
+const OUTPUTS: [Pos; 3] = [Pos { x: 3u16, y: 2u16 }, Pos { x: 2u16, y: 1u16 }, Pos { x: 2u16, y: 3u16 }]
+const OUTPUT_TOKENS: [str; 3] = ["Ce", "Cn", "Cs"]
+
+fn split_world(s: Split) -> Option<World> {
+    let w = blank() ?? return .None
+    if w.build(["Ce Pe"], pos(1u16, 2u16)).is_err() { return .None }
+    for k in 0..3u64 {
+        if s.open[k] && w.build([OUTPUT_TOKENS[k]], OUTPUTS[k]).is_err() { return .None }
+    }
+    unpack(mut w, pos(1u16, 2u16), s.input)
+    unpack(mut w, pos(2u16, 2u16), s.splitter)
+    let .Some(index) = w.index_of(pos(2u16, 2u16)) else { return .None }
+    let .Some(c) = w.cells[index] else { return .None }
+    w.cells[index] = .Some(Cell { turn: s.turn, ..c })
+    .Some(w)
+}
+
+fn split_tick(s: Split) -> Option<Split> {
+    let w = split_world(s)?
+    w.step()
+    let next = s
+    next.input = pack(cell(w, 1u16, 2u16))
+    next.splitter = pack(cell(w, 2u16, 2u16))
+    next.turn = cell(w, 2u16, 2u16).turn
+    let arrived: u64 = 0
+    for k in 0..3u64 {
+        if s.open[k] && w.cell_at(OUTPUTS[k]) is .Some(out) && out.slot.is_some() {
+            arrived += 1
+            next.sent[k] += 1u8
+        }
+    }
+    let before = held(s.input) + held(s.splitter)
+    let after = held(next.input) + held(next.splitter)
+    let ready = s.splitter != 0u8 && s.splitter - 1u8 == BELT
+    let any_open = s.open[0] || s.open[1] || s.open[2]
+    if before != after + arrived || arrived > 1 || !w.is_conserved() {
+        next.fault = 1u8
+    } else if ready && any_open && arrived == 0 {
+        next.fault = 2u8
+    }
+    // Keep the counts small: only differences between existing outputs matter.
+    let low: u8 = 255u8
+    for k in 0..3u64 {
+        if next.open[k] && next.sent[k] < low { low = next.sent[k] }
+    }
+    for k in 0..3u64 {
+        if next.open[k] { next.sent[k] -= low }
+    }
+    .Some(next)
+}
+
+impl verify.Model<Split, SplitAct> for SplitModel {
+    fn init(_m: Self, mut out: Vec<Split>) {
+        out.push(Split { input: 0u8, splitter: 0u8, turn: 0u8, open: [true; 3], sent: [0u8; 3], fault: 0u8 })
+    }
+
+    fn actions(_m: Self, s: Split, mut out: Vec<SplitAct>) {
+        if s.fault != 0u8 { return }
+        out.push(.Tick)
+        if s.input == 0u8 { out.push(.Feed) }
+        for k in 0..3u8 { out.push(.Toggle(k)) }
+    }
+
+    fn step(_m: Self, s: Split, a: SplitAct) -> Option<Split> {
+        match a {
+            .Tick => split_tick(s),
+            .Feed => if s.input == 0u8 { .Some(Split { input: 1u8, ..s }) } else { .None },
+            .Toggle(k) => {
+                if k > 2u8 { return .None }
+                let next = s
+                next.open[k.to_u64()] = !s.open[k.to_u64()]
+                // Fairness is judged afresh whenever the set of outputs changes.
+                next.sent = [0u8; 3]
+                .Some(next)
+            }
+        }
+    }
+
+    fn check(_m: Self, s: Split, mut broken: Vec<verify.FailureId>) {
+        if s.fault == 1u8 { broken.push(verify.FailureId.invariant("splitter", .Custom("an item was lost or duplicated"))) }
+        if s.fault == 2u8 { broken.push(verify.FailureId.invariant("splitter", .Custom("an item waited although an output was free"))) }
+        if s.turn > 2u8 { broken.push(verify.FailureId.invariant("splitter", .Custom("the rotation left its range"))) }
+        // Fairness: while the same outputs exist, none gets two items more than another.
+        for k in 0..3u64 {
+            if s.open[k] && s.sent[k] > 1u8 { broken.push(verify.FailureId.invariant("splitter", .Custom("an output was served twice ahead of another"))) }
+        }
+    }
+}
+
+test "model check: a splitter never loses an item, never idles with a free output, and shares fairly" {
+    let space = verify.spec<SplitModel, Split, SplitAct>(SplitModel {}).explore(verify.ExploreOptions { name: "splitter" })
+    assert space.is_exhausted()
+    assert space.states_len() == 1140
+}
