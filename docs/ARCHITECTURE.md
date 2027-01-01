@@ -33,7 +33,7 @@ graph TD
 | Package | State | Capabilities | Role |
 | --- | --- | --- | --- |
 | `content` | merged | none | Typed constant tables. No behaviour beyond lookups. |
-| `sim` | in progress: map, world, commands and ticks; undo and replay next | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
+| `sim` | merged: map, world, commands, ticks, undo and replay; model checking next | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
 | `persistence` | planned | none | Serialises a world to versioned text and back, with migrations. |
 | `render` | planned | none | Turns world state and a camera into `web.GpuBuffer` frames. |
 | `ui` | planned | none | HUD views and the gesture recogniser that turns pointer events into intents. |
@@ -55,8 +55,9 @@ See [ADR 4](adr/0004-simulation-model.md). In short:
 - **Seeded.** All randomness comes from one SplitMix64 stream seeded by the map seed.
 - **Configurable map.** Width and height are fields of `MapConfig` (16 to 1024 per side,
   64 x 64 by default). Nothing in `sim` assumes a size.
-- **Commands.** Player actions are values applied to the world; each returns its inverse, which
-  is what undo and replay are built on.
+- **Commands.** Player actions are values applied to the world; each returns its inverse.
+  `History` groups them per gesture for undo and journals them with their tick; `replay`
+  applies a journal to a starting world and reproduces the session exactly.
 
 ## Performance
 

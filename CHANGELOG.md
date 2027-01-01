@@ -26,6 +26,8 @@ All notable changes to this project are recorded here. The format follows
 - `packages/bench` and `tools/wasm-bench.ts`: tick benchmarks, native and in WebAssembly.
   `verify` fails when a tick at 10 000 objects exceeds 8 ms.
 - `verify` runs every property test with 200 seeds.
+- `packages/sim`: undo of grouped player actions and a journal that replays a session
+  exactly.
 - `docs/PERFORMANCE.md`: measured install, build, test and CI times, and what was optimised.
 
 ### Fixed

@@ -1,0 +1,101 @@
+/// History: what the player did, kept so it can be undone and replayed.
+namespace factory.sim
+
+/// How many player actions can be undone. Older ones are forgotten.
+pub const UNDO_LIMIT: u64 = 64
+
+/// One command that changed the world, with the tick it was applied on.
+@derive(Copy, Eq, Show)
+pub struct Entry {
+    pub tick: u64
+    pub command: Command
+}
+
+/// What became of one player action.
+@derive(Copy, Eq, Show)
+pub struct Outcome {
+    /// Commands that changed the world.
+    pub applied: u64
+    /// The first rejection, if any command was refused.
+    pub refused: Option<Rejected>
+}
+
+/// The record of a game session: an undo stack of player actions and a journal of every
+/// command that changed the world. The journal replays the session exactly (see `replay`).
+pub struct History {
+    /// One group per player action: the commands that undo it, in the order to apply them.
+    priv undo: Vec<Vec<Command>>
+    priv journal: Vec<Entry>
+}
+
+pub fn History.new() -> History { History { undo: [], journal: [] } }
+
+/// Applies `commands` as one player action, for example every conveyor of a dragged line.
+/// Rejected commands are skipped; the rest are journaled and can be undone together.
+pub fn History.perform(mut h: History, mut w: World, commands: [Command]) -> Outcome {
+    let inverses: Vec<Command> = []
+    let refused: Option<Rejected> = .None
+    for i in 0..commands.len() {
+        match w.apply(commands[i]) {
+            .Ok(inverse) => {
+                h.journal.push(Entry { tick: w.tick(), command: commands[i] })
+                inverses.push(inverse)
+            }
+            .Err(why) => if refused.is_none() { refused = .Some(why) },
+        }
+    }
+    let applied = inverses.len()
+    if applied > 0 {
+        // Undo runs backwards: the last command applied is the first undone.
+        let group: Vec<Command> = Vec.with_capacity(applied)
+        for i in 0..applied { group.push(inverses[applied - 1 - i]) }
+        if h.undo.len() == UNDO_LIMIT {
+            let kept: Vec<Vec<Command>> = Vec.with_capacity(UNDO_LIMIT)
+            for i in 1..h.undo.len() { kept.push(h.undo[i].clone()) }
+            h.undo = move kept
+        }
+        h.undo.push(move group)
+    }
+    Outcome { applied, refused }
+}
+
+/// Whether there is a player action left to undo.
+pub fn History.can_undo(h: History) -> bool { !h.undo.is_empty() }
+
+/// Undoes the most recent player action. The undoing commands are journaled like any other,
+/// so a replay reproduces the undo too. An inverse can be refused (re-placing a removed
+/// building needs its cost in stock); it is then skipped and reported.
+pub fn History.undo(mut h: History, mut w: World) -> Outcome {
+    let .Ok(group) = try h.undo.pop() else { return Outcome { applied: 0, refused: .None } }
+    let applied: u64 = 0
+    let refused: Option<Rejected> = .None
+    for i in 0..group.len() {
+        match w.apply(group[i]) {
+            .Ok(_) => {
+                h.journal.push(Entry { tick: w.tick(), command: group[i] })
+                applied += 1
+            }
+            .Err(why) => if refused.is_none() { refused = .Some(why) },
+        }
+    }
+    Outcome { applied, refused }
+}
+
+/// Every command that changed the world, oldest first.
+pub fn History.journal(h: History) -> [Entry] { h.journal }
+
+/// Replays `journal` on `start` and runs on to tick `until`: each command is applied when the
+/// world reaches the tick it was recorded on. With the world the journal was recorded from,
+/// the result equals the recorded session tick for tick, because the simulation is a pure
+/// function of its state and commands. Entries dated before `start` or out of order are
+/// applied as soon as they are reached; a command the world refuses is skipped.
+pub fn replay(move start: World, journal: [Entry], until: u64) -> World {
+    let w = start
+    for i in 0..journal.len() {
+        if journal[i].tick > until { break }
+        if journal[i].tick > w.tick() { w.run(journal[i].tick - w.tick()) }
+        let _ = w.apply(journal[i].command).is_ok()
+    }
+    if until > w.tick() { w.run(until - w.tick()) }
+    w
+}

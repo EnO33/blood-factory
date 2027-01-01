@@ -27,9 +27,10 @@ documentation.
 - [x] Tick benchmark at 1k, 10k and 50k objects, native and WASM; the 8 ms budget is
       enforced in CI (measured: 0.23 ms at 10k in WASM) — `PERFORMANCE.md`
 
+- [x] `sim`: undo history (grouped, 64 deep) and journal with exact replay
+
 ## Next
 
-- [ ] `sim`: undo history and command log (replay)
 - [ ] `sim` (4/4): property tests (conservation, replay), model checking of conveyor and splitter
 - [ ] `persistence`: versioned save format with migrations
 - [ ] `render`: world rendering over `web.GpuBuffer`
