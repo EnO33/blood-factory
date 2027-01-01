@@ -127,6 +127,9 @@ html, body {
   touch-action: manipulation;
 }
 .btn.is-on { border-color: var(--accent); color: var(--accent); background: rgba(240, 180, 64, 0.12); }
+/* A press is felt: the button sinks a little. */
+.btn { transition: transform 0.06s, background-color 0.12s, border-color 0.12s; }
+.btn:active:not(:disabled) { transform: scale(0.95); background: rgba(255, 255, 255, 0.12); }
 .btn:disabled { opacity: 0.4; }
 .btn--build {
   position: relative;
@@ -213,7 +216,9 @@ html, body {
   border-radius: 10px;
   background: var(--panel);
 }
+.goal__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .goal__title { font-weight: 700; color: var(--accent); }
+.goal__fold { color: var(--dim); font-size: 12px; }
 .goal__hint { margin-top: 2px; color: var(--dim); font-size: 12px; }
 .goal__row {
   display: grid;
@@ -344,3 +349,66 @@ html, body {
 .panel__state--stopped { color: var(--accent); }
 
 .stats { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Panels over the map let it show through, blurred, where the browser can. */
+.goal, .chip, .dock, .debug {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* A count with the picture of an item. */
+.stack { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.stack .ico { font-size: 22px; vertical-align: 0; }
+
+/* The card that announces a completed level, in the middle of the screen. */
+.card {
+  position: absolute;
+  left: calc(var(--safe-left) + 16px);
+  right: calc(var(--safe-right) + 16px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #7bd88f;
+  border-radius: 14px;
+  background: rgba(14, 16, 20, 0.97);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  animation: card-in 0.25s ease-out;
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(-46%); }
+  to { opacity: 1; transform: translateY(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card { animation: none; }
+  .btn { transition: none; }
+  .goal__fill { transition: none; }
+}
+.card__title { font-size: 20px; font-weight: 700; color: #7bd88f; }
+.card__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 16px; }
+.card__label { color: var(--dim); font-size: 13px; }
+.card__next { margin-top: 2px; font-weight: 700; color: var(--accent); }
+.card__text { color: var(--dim); font-size: 13px; line-height: 1.35; }
+
+/* The top of the screen lets touches through to the map, except on the objective, which
+   folds when tapped. */
+.goal { pointer-events: auto; }
+
+/* Tool buttons: a picture above a small name, like the build bar but shorter. */
+.btn--tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 48px;
+}
+.btn--tool .ico { font-size: 20px; vertical-align: 0; transition: transform 0.12s; }
+.btn--tool.is-off { opacity: 0.4; }
+.faces-east .ico { transform: rotate(90deg); }
+.faces-south .ico { transform: rotate(180deg); }
+.faces-west .ico { transform: rotate(270deg); }
+.btn--icon { min-height: 48px; }

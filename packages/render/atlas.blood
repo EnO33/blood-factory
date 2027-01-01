@@ -53,15 +53,22 @@ pub enum Sprite {
     MarkStarved
     MarkBlocked
     Express
+    ToolSelect
+    ToolErase
+    ToolFacing
+    ToolUndo
+    ToolPause
+    ToolPlay
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 36] = [
+pub const SPRITES: [Sprite; 42] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
     .OreStone, .ItemStone, .ItemBrick, .ItemSteel, .ItemMotor, .ItemFrame, .ItemModule, .ItemRobot,
     .Dispenser, .MarkStarved, .MarkBlocked, .Express,
+    .ToolSelect, .ToolErase, .ToolFacing, .ToolUndo, .ToolPause, .ToolPlay,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -103,6 +110,12 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .MarkStarved => 33u32,
         .MarkBlocked => 34u32,
         .Express => 35u32,
+        .ToolSelect => 36u32,
+        .ToolErase => 37u32,
+        .ToolFacing => 38u32,
+        .ToolUndo => 39u32,
+        .ToolPause => 40u32,
+        .ToolPlay => 41u32,
     }
 }
 
@@ -162,6 +175,9 @@ priv struct Paint {
 }
 
 priv const CLEAR: Paint = Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
+
+/// The colour of the HUD's tool pictures.
+priv const GLYPH: Paint = Paint { r: 0.88, g: 0.91, b: 0.95, a: 1.0 }
 
 priv fn rgb(r: f32, g: f32, b: f32) -> Paint { Paint { r, g, b, a: 1.0 } }
 
@@ -352,6 +368,41 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.62, 0.34, 0.07))
             p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.12, 0.34, 0.07))
             over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, 0.38, 0.34, 0.07))
+        }
+        // The HUD's tool pictures: flat, light, with no shadow, like glyphs.
+        .ToolSelect => {
+            // A target: a ring and its centre.
+            let ring = disc(x, y, 0.0, 0.0, 0.66) * (1.0 - disc(x, y, 0.0, 0.0, 0.46))
+            let p = over(CLEAR, GLYPH, ring)
+            over(p, GLYPH, disc(x, y, 0.0, 0.0, 0.18))
+        }
+        .ToolErase => {
+            // A cross: a chevron and its mirror image, tip to tip.
+            let p = over(CLEAR, rgb(1.0, 0.5, 0.44), chevron(x, y, 0.0, 0.0, 0.52, 0.1))
+            over(p, rgb(1.0, 0.5, 0.44), chevron(x, 0.0 - y, 0.0, 0.0, 0.52, 0.1))
+        }
+        .ToolFacing => {
+            // An arrow pointing up; the HUD turns it to the way new buildings face.
+            let p = over(CLEAR, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.62, 0.46, 0.11))
+            over(p, rgb(0.98, 0.78, 0.3), slab(x, y, 0.0, 0.08, 0.11, 0.62, 0.05))
+        }
+        .ToolUndo => {
+            // A return arrow: a head pointing left, a shaft, and a half ring coming back.
+            let bend = disc(x, y, 0.2, 0.18, 0.47) * (1.0 - disc(x, y, 0.2, 0.18, 0.27)) * cover(0.2 - x)
+            let p = over(CLEAR, GLYPH, bend)
+            p = over(p, GLYPH, slab(x, y, -0.12, -0.19, 0.36, 0.1, 0.04))
+            p = over(p, GLYPH, slab(x, y, -0.02, 0.55, 0.26, 0.1, 0.04))
+            over(p, GLYPH, chevron(y, x, -0.19, -0.62, 0.34, 0.1))
+        }
+        .ToolPause => {
+            let p = over(CLEAR, GLYPH, slab(x, y, -0.27, 0.0, 0.15, 0.52, 0.05))
+            over(p, GLYPH, slab(x, y, 0.27, 0.0, 0.15, 0.52, 0.05))
+        }
+        .ToolPlay => {
+            // A triangle pointing right: left of its back edge, or outside its slanted
+            // edges, is outside.
+            let outside = std.f32.max(-0.38 - x, std.f32.abs(y) * 0.85 + (x - 0.58) * 0.52)
+            over(CLEAR, GLYPH, cover(outside))
         }
         .MarkStarved => {
             // An amber disc with an exclamation mark: waiting for something.

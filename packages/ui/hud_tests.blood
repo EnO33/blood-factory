@@ -78,3 +78,13 @@ test "a building is affordable when the stock holds every part of its cost" {
     stock[factory.content.Item.Steel.index()] = 1u32
     assert affordable(stock, .Assembler) && affordable(stock, .Express)
 }
+
+test "the facing arrow has a class for each direction" {
+    let seen: Vec<str> = []
+    for i in 0..factory.sim.DIRS.len() {
+        let class = facing_class(factory.sim.DIRS[i])
+        assert class.starts_with("faces-") && !seen.contains(class)
+        seen.push(class)
+    }
+    assert facing_class(.East) == "faces-east"
+}

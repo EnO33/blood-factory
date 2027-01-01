@@ -55,6 +55,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- A completed level is announced by a card with its reward and the next level. The
+  objective folds its hint away when tapped. The tools have pictures, and the arrow of
+  the Turn button points the way new buildings will face. Buttons react to a press, and
+  panels blur the map behind them.
 - The HUD has pictures: buildings in the build bar, items in the stock, the objective, the
   recipes and the figures. A building in hand shows its exact cost and what it does before
   it is placed; buildings the stock cannot pay for are dimmed; goals have progress bars.

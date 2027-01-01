@@ -106,6 +106,9 @@ discover it.
 - [x] Interface: icons from the sprite sheet throughout the HUD, progress bars, the
       building in hand described before it is placed, unaffordable buildings dimmed
 
+- [x] Interface: level-complete card, folding objective, pictures on the tools, press
+      feedback and blurred panels
+
 ## Not done
 
 Things a reader might assume were done and were not:
