@@ -100,6 +100,11 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(after == 89.0, "game: dragging 160 pixels across 16.25-pixel tiles built eleven conveyors (${(100.0 - after).to_i64()} plates spent)")
     b.screenshot("target/game-built.png")?
 
+    // Home screen: the touch icon is a real 180-pixel image and the manifest names the game.
+    let icon = b.number(r#"new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i.naturalWidth); i.onerror = () => resolve(0); i.src = document.querySelector('link[rel="apple-touch-icon"]').href; })"#)?
+    let manifest = b.text(r#"fetch(document.querySelector('link[rel="manifest"]').href).then(r => r.json()).then(m => m.name + " " + m.display + " " + m.icons.length)"#)?
+    r.check(icon == 180.0 && manifest == "Blood Factory standalone 2", "game: the page can be added to a home screen (icon ${icon.to_i64()} px, manifest: ${manifest})")
+
     // Sound: the adapter is in the page, and building something started the audio.
     r.check(b.holds("window.__bw_caps && window.__bw_caps.audio")?, "game: the audio adapter is loaded")
 

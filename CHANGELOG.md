@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The game can be added to a phone's home screen: it has an icon, painted by the game's
+  own drawing code, and a web manifest, and opens full screen from there.
 - A new game can be started on a map of 48, 64, 96 or 128 tiles per side, and opens on a
   view of all its starting deposits.
 - Sound effects for building, removing, undoing, refusals, button presses and completed

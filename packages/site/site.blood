@@ -39,9 +39,14 @@ priv fn add_proto_page(mut site: web.build.Site, css_url: str, gpu_url: str, was
 
 /// The game's page in one language. The island reads the language from the page's address
 /// (`factory.app.page_lang`): English at the root, the others in a folder named by their tag.
-priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_url: str, adapters: [str], wasm_url: str) {
+priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_url: str, adapters: [str], wasm_url: str, shell: Shell) {
     let scripts: Vec<web.Head.Tag> = []
     for i in 0..adapters.len() { scripts.push(web.Head.Tag.script(adapters[i])) }
+    // Opened from the home screen of an iPhone, the page fills the screen like an app.
+    scripts.push(web.Head.Tag.meta("apple-mobile-web-app-capable", "yes"))
+    scripts.push(web.Head.Tag.meta("mobile-web-app-capable", "yes"))
+    scripts.push(web.Head.Tag.meta("apple-mobile-web-app-status-bar-style", "black-translucent"))
+    scripts.push(web.Head.Tag.meta("apple-mobile-web-app-title", "Blood Factory"))
     let head = web.Head {
         title: "Blood Factory",
         description: lang.pick(
@@ -54,12 +59,59 @@ priv fn add_game_page(mut site: web.build.Site, lang: factory.content.Lang, css_
         theme_color: "#0e1014",
         styles: [css_url.clone()],
         preload: wasm_url,
+        icons: web.Icons { png32: shell.icon_32.clone(), apple: shell.icon_180.clone() },
+        manifest: shell.manifest.clone(),
         more: move scripts,
     }
     let path = if lang == .En { "/" } else { "/${lang.code()}" }
     site.add_page(path, head) { v =>
         v.mount(factory.app.app(), src: wasm_url, class: "island", client_only: true)
     }
+}
+
+/// What makes the site installable on a phone's home screen: icons and the web manifest.
+priv struct Shell {
+    icon_32: str
+    icon_180: str
+    manifest: str
+}
+
+/// The game's icon as a PNG, `size` pixels square, painted by the renderer's own code.
+priv fn icon_png(size: u32) -> Vec<u8> fails { image.Error } {
+    image.png_encode(image.Image { w: size, h: size, pixels: factory.render.paint_icon(size) })?
+}
+
+/// Adds the icons and the manifest to the site and returns their addresses.
+priv fn add_shell(mut site: web.build.Site, base_path: str) -> Shell fails { image.Error } {
+    let icon_32 = site.add_asset_bytes("icon-32.png", icon_png(32u32)?)
+    let icon_180 = site.add_asset_bytes("icon-180.png", icon_png(180u32)?)
+    let icon_192 = site.add_asset_bytes("icon-192.png", icon_png(192u32)?)
+    let icon_512 = site.add_asset_bytes("icon-512.png", icon_png(512u32)?)
+    let manifest = web_manifest("${base_path}/", icon_192, icon_512)
+    site.add_raw("site.webmanifest", manifest)
+    Shell { icon_32, icon_180, manifest: "${base_path}/site.webmanifest" }
+}
+
+/// The web manifest: the name, colours and icons a phone uses when the game is added to
+/// its home screen, and the address it opens.
+pub fn web_manifest(start: str, icon_192: str, icon_512: str) -> str {
+    let fields: Vec<str> = [
+        pair("name", "Blood Factory"),
+        pair("short_name", "Factory"),
+        pair("start_url", start),
+        pair("scope", start),
+        pair("display", "standalone"),
+        pair("orientation", "portrait"),
+        pair("background_color", "#0e1014"),
+        pair("theme_color", "#0e1014"),
+        "\"icons\":[{${pair("src", icon_192)},${pair("sizes", "192x192")},${pair("type", "image/png")}},{${pair("src", icon_512)},${pair("sizes", "512x512")},${pair("type", "image/png")}}]",
+    ]
+    "{${std.text.join(fields, ",")}}"
+}
+
+/// One member of a JSON object whose value is text: `"key":"value"`.
+priv fn pair(key: str, value: str) -> str {
+    "${std.json.Value.Str { value: key.clone() }.encode()}:${std.json.Value.Str { value: value.clone() }.encode()}"
 }
 
 priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
@@ -87,8 +139,14 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
     let audio_url = site.add_asset("blood-audio.js", AUDIO_ADAPTER)?
     let proto_url = site.add_asset("proto.wasm", PROTO_WASM)?
     let game_url = site.add_asset("game.wasm", GAME_WASM)?
+    let shell = add_shell(mut site, site.base_path.clone()) catch {
+        _ => {
+            std.sys.Stdio.eprintln("site: cannot encode the icons")
+            return false
+        }
+    }
     for i in 0..factory.content.LANGS.len() {
-        add_game_page(mut site, factory.content.LANGS[i], css_url, [gpu_url.clone(), audio_url.clone()], game_url)
+        add_game_page(mut site, factory.content.LANGS[i], css_url, [gpu_url.clone(), audio_url.clone()], game_url, shell)
     }
     add_proto_page(mut site, css_url, gpu_url, proto_url)
 

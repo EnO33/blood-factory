@@ -16,6 +16,9 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
   [docs/ROADMAP.md](docs/ROADMAP.md) for what is left. The go/no-go rendering prototype
   stays at `/proto/`.
 
+On an iPhone, Share then "Add to Home Screen" gives the game its own icon and the whole
+screen. A game started there keeps its own save, separate from Safari's.
+
 ## How to play
 
 | Gesture | Effect |

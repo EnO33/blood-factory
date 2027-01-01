@@ -193,3 +193,19 @@ test "the overview fits the starting area and never zooms in past the default" {
     // No screen yet: nothing to fit.
     assert Camera.overview(64u32, 64u32, 12u32, 0.0, 0.0).zoom == Camera.centered(64u32, 64u32).zoom
 }
+
+test "the icon is opaque and shows the machine on a dark ground" {
+    let px = paint_icon(64u32)
+    assert px.len() == 64 * 64 * 4
+    for i in 0..(64u64 * 64) { assert px[i * 4 + 3] == 255u8 }
+    // A corner is dark ground; the middle holds the bright gear.
+    let corner = px[0].to_u32() + px[1].to_u32() + px[2].to_u32()
+    let brightest = 0u32
+    for y in 22..42u64 {
+        for x in 22..42u64 {
+            let at = (y * 64 + x) * 4
+            brightest = std.num.max(brightest, px[at].to_u32() + px[at + 1].to_u32() + px[at + 2].to_u32())
+        }
+    }
+    assert corner < 120u32 && brightest > 500u32
+}

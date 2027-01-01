@@ -95,6 +95,9 @@ discover it.
 
 - [x] Map size chosen for a new game (48 to 128); a new game opens on its starting area
 
+- [x] Home-screen install: icons painted in code and encoded by Blood's `image` package,
+      web manifest, full-screen metas
+
 ## Not done
 
 Things a reader might assume were done and were not:
