@@ -84,6 +84,8 @@ discover it.
 
 - [x] Stone, brick, steel, motor, frame, module and robot; save format version 3
 
+- [x] Dispenser (stock to belt), scrolling build bar, layouts as command plans
+
 ## Not done
 
 Things a reader might assume were done and were not:

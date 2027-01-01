@@ -97,9 +97,9 @@ priv fn World.place(
     let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
     if w.cells[index].is_some() { return .Err(.Occupied) }
     if kind == .Miner && w.ores[index] == 0u8 { return .Err(.NeedsDeposit) }
-    let chosen: Option<factory.content.Recipe> = if kind == .Assembler {
-        let r = recipe ?? factory.content.ASSEMBLER_START_RECIPE
-        if r.spec().machine != .Assembler { return .Err(.NotAnAssemblerRecipe) }
+    let chosen: Option<factory.content.Recipe> = if kind.first_choice() is .Some(first) {
+        let r = recipe ?? first
+        if !kind.offers(r) { return .Err(.NotAnAssemblerRecipe) }
         .Some(r)
     } else {
         if recipe.is_some() { return .Err(.NotAnAssembler) }
@@ -143,7 +143,7 @@ priv fn World.remove(mut w: World, at: Pos) -> Result<Command, Rejected> {
     }
     w.active = move kept
     w.refresh_around(index)
-    let recipe: Option<factory.content.Recipe> = if c.kind == .Assembler { c.recipe } else { .None }
+    let recipe: Option<factory.content.Recipe> = if c.kind.has_choice() { c.recipe } else { .None }
     .Ok(.Place { at, kind: c.kind, dir: c.dir, recipe })
 }
 
@@ -159,9 +159,9 @@ priv fn World.turn(mut w: World, at: Pos, dir: Dir) -> Result<Command, Rejected>
 priv fn World.set_recipe(mut w: World, at: Pos, recipe: factory.content.Recipe) -> Result<Command, Rejected> {
     let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
     let .Some(c) = w.cells[index] else { return .Err(.Vacant) }
-    if c.kind != .Assembler { return .Err(.NotAnAssembler) }
-    if recipe.spec().machine != .Assembler { return .Err(.NotAnAssemblerRecipe) }
-    let old = c.recipe ?? factory.content.ASSEMBLER_START_RECIPE
+    let .Some(first) = c.kind.first_choice() else { return .Err(.NotAnAssembler) }
+    if !c.kind.offers(recipe) { return .Err(.NotAnAssemblerRecipe) }
+    let old = c.recipe ?? first
     if old == recipe { return .Err(.NoChange) }
     let emptied = w.unload(c)
     w.cells[index] = .Some(Cell { recipe: .Some(recipe), ..emptied })

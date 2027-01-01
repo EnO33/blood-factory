@@ -185,8 +185,8 @@ pub fn rejection_text(r: factory.sim.Rejected, lang: factory.content.Lang) -> st
         .Vacant => lang.pick("Nothing to change here.", "Rien \u{00e0} modifier ici."),
         .NeedsDeposit => lang.pick("A miner must stand on an ore deposit.", "Une mine doit \u{00ea}tre pos\u{00e9}e sur un gisement."),
         .CannotAfford => lang.pick("Not enough in stock to build this.", "Pas assez de stock pour construire \u{00e7}a."),
-        .NotAnAssembler => lang.pick("Only assemblers have a recipe.", "Seuls les ateliers ont une recette."),
-        .NotAnAssemblerRecipe => lang.pick("An assembler cannot make that.", "Un atelier ne peut pas fabriquer \u{00e7}a."),
+        .NotAnAssembler => lang.pick("This building has nothing to choose.", "Ce b\u{00e2}timent n'a rien \u{00e0} choisir."),
+        .NotAnAssemblerRecipe => lang.pick("This building cannot make that.", "Ce b\u{00e2}timent ne peut pas fabriquer \u{00e7}a."),
         .NoChange => lang.pick("Already set that way.", "C'est d\u{00e9}j\u{00e0} r\u{00e9}gl\u{00e9} ainsi."),
     }
 }
@@ -245,10 +245,10 @@ priv fn draw_selection(c: factory.sim.Cell, lang: factory.content.Lang, mut v: w
         v.cls_text("div", "panel__title", "${c.kind.name(lang)} ${dir_arrow(c.dir)}")
         v.cls_text("div", "panel__text", c.kind.summary(lang))
         v.cls("div", "panel__row") { v =>
-            if c.kind == .Assembler {
+            if c.kind.has_choice() {
                 for i in 0..factory.content.RECIPE_COUNT {
                     let spec = factory.content.RECIPES[i]
-                    if spec.machine != .Assembler { continue }
+                    if !c.kind.offers(spec.recipe) { continue }
                     let key = "recipe-${i}"
                     v.button(key, spec.recipe.name(lang), .Recipe(spec.recipe), class: on_class("btn", c.recipe == .Some(spec.recipe)))
                 }
@@ -356,7 +356,8 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
             v.button("speed", "x${h.speed}", .Speed, class: "btn btn--tool", label: lang.pick("Speed", "Vitesse"))
             v.button("menu", "\u{2630}", .Menu, class: on_class("btn btn--icon", h.menu.open), label: "Menu")
         }
-        v.cls("div", "dock__row") { v =>
+        // More buildings than fit across a phone: this row scrolls sideways.
+        v.cls("div", "dock__row dock__row--scroll") { v =>
             for i in 0..factory.content.KIND_COUNT {
                 let kind = factory.content.KINDS[i]
                 let key = "build-${i}"

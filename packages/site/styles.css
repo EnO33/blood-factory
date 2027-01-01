@@ -129,9 +129,9 @@ html, body {
 .btn.is-on { border-color: var(--accent); color: var(--accent); background: rgba(240, 180, 64, 0.12); }
 .btn:disabled { opacity: 0.4; }
 .btn--build {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 4px 0;
+  flex: 1 0 58px;
+  min-width: 58px;
+  padding: 4px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -286,3 +286,13 @@ html, body {
 /* The selected building's buttons: as many rows as its recipes need. */
 .panel__row { display: flex; flex-wrap: wrap; gap: 4px; }
 .panel__row .btn { flex: 1 1 auto; }
+
+/* The build bar holds more buttons than fit: it scrolls sideways, without a scrollbar. */
+.dock__row--scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.dock__row--scroll::-webkit-scrollbar { display: none; }

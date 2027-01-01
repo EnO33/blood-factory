@@ -1,0 +1,114 @@
+namespace factory.sim
+
+fn stocked(item: factory.content.Item, count: u32) -> World fails { BadMap } {
+    let w = blank()?
+    grant(mut w, factory.content.Stack { item, count })
+    w
+}
+
+test "a dispenser puts one item a second from the stock onto a belt" {
+    let w = stocked(.Gear, 5u32)?
+    w.build(["Deg Ce Ce"], pos(1u16, 1u16))?
+    w.run(19)
+    assert w.stock(.Gear) == 5u32 && cell(w, 1u16, 1u16).slot == .None
+    // Like a miner: taken on tick 20 and handed to the conveyor in the same tick.
+    w.run(1)
+    assert w.stock(.Gear) == 4u32 && cell(w, 2u16, 1u16).slot == .Some(.Gear)
+    assert w.is_conserved()
+    // The belt ends nowhere, so it fills up and the dispenser holds the next gear.
+    w.run(200)
+    assert w.stock(.Gear) == 2u32 && cell(w, 1u16, 1u16).slot == .Some(.Gear)
+    assert w.is_conserved()
+}
+
+test "a dispenser gives out nothing the stock does not hold" {
+    let w = stocked(.Gear, 1u32)?
+    w.build(["Dew Ce Se"], pos(1u16, 1u16))?
+    w.run(400)
+    assert w.stock(.Gear) == 1u32 && w.stock(.Wire) == 0u32
+    assert cell(w, 1u16, 1u16).slot == .None && cell(w, 2u16, 1u16).slot == .None
+}
+
+test "sending stock round to a storage again is not a delivery" {
+    let w = stocked(.Gear, 30u32)?
+    w.build(["Deg Ce Se"], pos(1u16, 1u16))?
+    w.run(1000)
+    // Every gear that left came back: the stock is whole and nothing counts as delivered.
+    assert w.holdings()[factory.content.Item.Gear.index()] == 30 && w.stock(.Gear) >= 27u32
+    assert w.delivered(.Gear) <= 1u32
+    assert w.is_conserved()
+}
+
+test "two dispensers feed an assembler from the stock" {
+    let w = stocked(.Gear, 10u32)?
+    grant(mut w, factory.content.Stack { item: .Wire, count: 20u32 })
+    w.build([
+        ".. Dsg ..",
+        "Dew Aem Se",
+    ], pos(1u16, 1u16))?
+    w.run(2400)
+    // A motor takes one gear and two wires: ten of each pair make ten motors.
+    assert w.stock(.Motor) == 10u32 && w.delivered(.Motor) == 10u32
+    assert w.stock(.Gear) == 0u32 && w.stock(.Wire) == 0u32
+    assert w.is_conserved()
+}
+
+test "a dispenser starts on iron plates, can be set to anything made, and gives back what it holds" {
+    let w = stocked(.Steel, 3u32)?
+    let at = pos(4u16, 4u16)
+    assert w.apply(.Place { at, kind: .Dispenser, dir: .East, recipe: .None }) == .Ok(.Remove { at })
+    assert cell(w, 4u16, 4u16).recipe == .Some(.IronPlate)
+    // Furnace recipes and assembler recipes alike: it gives out what the recipe makes.
+    assert w.apply(.SetRecipe { at, recipe: .Brick }) == .Ok(.SetRecipe { at, recipe: .IronPlate })
+    assert w.apply(.SetRecipe { at, recipe: .Steel }) == .Ok(.SetRecipe { at, recipe: .Brick })
+    assert w.apply(.SetRecipe { at, recipe: .Steel }) == .Err(.NoChange)
+    w.run(20)
+    assert w.stock(.Steel) == 2u32 && cell(w, 4u16, 4u16).slot == .Some(.Steel)
+    // Removing it, or choosing something else, returns the steel it was holding.
+    assert w.apply(.SetRecipe { at, recipe: .Gear }).is_ok()
+    assert w.stock(.Steel) == 3u32 && cell(w, 4u16, 4u16).slot == .None
+    assert w.apply(.Remove { at }) == .Ok(.Place { at, kind: .Dispenser, dir: .East, recipe: .Some(.Gear) })
+    assert w.is_conserved()
+}
+
+test "only buildings with a choice take one" {
+    let w = blank()?
+    let at = pos(4u16, 4u16)
+    assert w.apply(.Place { at, kind: .Storage, dir: .East, recipe: .Some(.Gear) }) == .Err(.NotAnAssembler)
+    assert w.apply(.Place { at, kind: .Assembler, dir: .East, recipe: .Some(.IronPlate) }) == .Err(.NotAnAssemblerRecipe)
+    assert w.apply(.Place { at, kind: .Dispenser, dir: .East, recipe: .Some(.IronPlate) }).is_ok()
+}
+
+test "a plan lists the commands of a layout without touching anything" {
+    let commands = match plan([
+        "Mei Ce ..",
+        ".. Aes Dwb",
+    ], pos(10u16, 20u16)) {
+        .Ok(commands) => commands,
+        .Err(_) => [],
+    }
+    assert commands == [
+        Command.Place { at: pos(10u16, 20u16), kind: .Miner, dir: .East, recipe: .None },
+        Command.Place { at: pos(11u16, 20u16), kind: .Conveyor, dir: .East, recipe: .None },
+        Command.Place { at: pos(11u16, 21u16), kind: .Assembler, dir: .East, recipe: .Some(.Steel) },
+        Command.Place { at: pos(12u16, 21u16), kind: .Dispenser, dir: .West, recipe: .Some(.Brick) },
+    ]
+    assert plan(["Xe"], pos(0u16, 0u16)) == .Err(.Token)
+}
+
+test "a saved dispenser must say what it gives out and hold nothing else" {
+    // A generated map, not a blank one: restoring generates the deposits again.
+    let w = World.new(MapConfig { width: 32u32, height: 32u32, seed: 0 })?
+    grant(mut w, factory.content.Stack { item: .Gear, count: 4u32 })
+    w.build(["Deg Ce"], pos(1u16, 1u16))?
+    w.run(25)
+    let good = w.snapshot()
+    assert World.restore(good) == .Ok(w.clone())
+    let no_choice = good.clone()
+    no_choice.cells[0].cell.recipe = .None
+    assert World.restore(no_choice) == .Err(.Recipe)
+    let wrong_item = good.clone()
+    wrong_item.cells[0].cell.slot = .Some(.Wire)
+    wrong_item.cells[0].cell.progress = 0u16
+    assert World.restore(wrong_item) is .Err(_)
+}

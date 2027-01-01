@@ -87,6 +87,20 @@ priv fn World.work(mut w: World) {
                     w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
                 }
             }
+            .Dispenser => {
+                // Takes one item out of the stock at a miner's pace. What leaves the stock is
+                // no longer delivered: sending it round to a storage again earns nothing.
+                if c.slot.is_none() {
+                    if c.progress.to_u32() + 1u32 < factory.content.MINER_TICKS {
+                        w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
+                    } else if c.recipe is .Some(r) && w.stock[r.spec().output.item.index()] > 0u32 {
+                        let item = r.spec().output.item
+                        w.stock[item.index()] -= 1u32
+                        if w.delivered[item.index()] > 0u32 { w.delivered[item.index()] -= 1u32 }
+                        w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, ..c })
+                    }
+                }
+            }
             .Miner => {
                 if c.slot.is_none() {
                     if c.progress.to_u32() + 1u32 < factory.content.MINER_TICKS {
@@ -113,7 +127,7 @@ priv fn ready(c: Cell) -> Option<factory.content.Item> {
         .Conveyor | .Splitter | .Merger => {
             if c.progress.to_u32() >= factory.content.BELT_TICKS { c.slot } else { .None }
         }
-        .Miner => c.slot,
+        .Miner | .Dispenser => c.slot,
         .Assembler => {
             // Only what its own recipe makes: wire is an output of one assembler recipe and
             // an input of another, and an input must never leave.
@@ -153,7 +167,7 @@ priv fn World.accepts(w: World, target: u64, item: factory.content.Item, travel:
         .Merger => c.slot.is_none() && side != .Front,
         .Furnace | .Assembler => side != .Front && wants(c, item),
         .Storage => true,
-        .Miner => false,
+        .Miner | .Dispenser => false,
     }
 }
 
@@ -197,7 +211,7 @@ priv fn World.offered(w: World, at: u64, dir: Dir, side: Side) -> Option<(u64, f
 priv fn World.release(mut w: World, from: u64, item: factory.content.Item, travel: Dir) {
     let .Some(c) = w.cells[from] else { return }
     w.derived.offers[from] = 0u8
-    if is_belt(c.kind) || c.kind == .Miner {
+    if is_belt(c.kind) || c.kind == .Miner || c.kind == .Dispenser {
         let turn: u8 = if c.kind == .Splitter {
             // Next time, start with the output after the one just served.
             match c.dir.side_of(travel) {
@@ -278,7 +292,7 @@ priv fn World.accept(mut w: World) {
                     if w.pull(at, c.dir, SIDES[k]) is .Some(item) { w.deliver(item) }
                 }
             }
-            .Miner => {}
+            .Miner | .Dispenser => {}
         }
     }
 }
