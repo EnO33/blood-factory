@@ -121,10 +121,10 @@ test "picking a building and tapping the map places it and pays for it" {
     on(mut s, .Down(finger(1i32, px, py)), mut cmds)
     on(mut s, .Up(finger(1i32, px, py)), mut cmds)
     assert s.world.building_count() == 1
-    assert bar(s).plates == factory.content.STARTING_STOCK[0].count - factory.content.Kind.Storage.cost()[0].count
-    assert bar(s).can_undo
+    assert hud(s).stock[factory.content.Item.IronPlate.index()] == factory.content.STARTING_STOCK[0].count - factory.content.Kind.Storage.cost()[0].count
+    assert hud(s).can_undo
     on(mut s, .Hud(.Undo), mut cmds)
-    assert s.world.building_count() == 0 && !bar(s).can_undo
+    assert s.world.building_count() == 0 && !hud(s).can_undo
 }
 
 test "dragging with the conveyor tool traces a line, and a refused edit shows a notice" {
@@ -144,11 +144,11 @@ test "dragging with the conveyor tool traces a line, and a refused edit shows a 
     on(mut s, .Hud(.Pick(.Build(.Miner))), mut cmds)
     on(mut s, .Down(finger(1i32, 260.0, py + 40.0)), mut cmds)
     on(mut s, .Up(finger(1i32, 260.0, py + 40.0)), mut cmds)
-    assert bar(s).notice == factory.ui.rejection_text(.NeedsDeposit)
+    assert hud(s).notice == factory.ui.rejection_text(.NeedsDeposit)
     for _ in 0..200u32 {
         on(mut s, .Frame(web.FrameEvent { dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
     }
-    assert bar(s).notice.is_empty()
+    assert hud(s).notice.is_empty()
 }
 
 test "two fingers zoom the map without building anything" {
@@ -173,4 +173,59 @@ test "the HUD is refreshed a few times a second, not on every frame" {
         if !cmds.is_skip_draw() { redraws += 1u32 }
     }
     assert redraws == 4u32
+}
+
+test "pause stops the simulation and speed cycles through x1, x2 and x4" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    assert next_speed(1u32) == 2u32 && next_speed(2u32) == 4u32 && next_speed(4u32) == 1u32 && next_speed(7u32) == 1u32
+    on(mut s, .Hud(.Speed), mut cmds)
+    assert hud(s).speed == 2u32
+    let before = s.world.tick()
+    on(mut s, .Frame(web.FrameEvent { dt_ms: 100.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    assert s.world.tick() == before + 4
+    on(mut s, .Hud(.Pause), mut cmds)
+    assert hud(s).paused
+    on(mut s, .Frame(web.FrameEvent { dt_ms: 100.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    assert s.world.tick() == before + 4
+    // Building still works while paused.
+    let (x, y) = bare_row(s)
+    on(mut s, .Hud(.Pick(.Build(.Storage))), mut cmds)
+    on(mut s, .Down(finger(1i32, x.to_f32() * 40.0 + 20.0, y.to_f32() * 40.0 + 20.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, x.to_f32() * 40.0 + 20.0, y.to_f32() * 40.0 + 20.0)), mut cmds)
+    assert s.world.building_count() == 1
+}
+
+test "the HUD shows the level's goals and says so when a level is completed" {
+    let s = ready()
+    let h = hud(s)
+    assert h.level == 0 && h.goals.len() == 1
+    assert h.goals[0] == factory.ui.Goal { item: .IronPlate, have: 0u32, need: factory.content.LEVELS[0].goals[0].count }
+    // A furnace line on forced deposits completes level 1 in under a minute at x4.
+    assert s.world.build(["Mei Ce Fe Ce Se", ".. .. Cn .. ..", ".. .. Mnk .. .."], factory.sim.pos(1u16, 1u16)).is_ok()
+    let cmds = web.Cmds.new<Msg>()
+    s.pace.speed = 4u32
+    for _ in 0..400u32 {
+        on(mut s, .Frame(web.FrameEvent { dt_ms: 33.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+        if s.world.level() == 1 { break }
+    }
+    assert s.world.level() == 1
+    assert hud(s).notice.contains("Level 1 complete")
+    assert hud(s).level == 1 && hud(s).goals[0].item == .CopperPlate
+    assert hud(s).rates[factory.content.Item.IronPlate.index()] > 0u32
+}
+
+test "the selected assembler's recipe can be changed and the building removed from the HUD" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    assert s.world.build(["Aeg"], factory.sim.pos(2u16, 2u16)).is_ok()
+    on(mut s, .Down(finger(1i32, 100.0, 100.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, 100.0, 100.0)), mut cmds)
+    assert (hud(s).selected ?? factory.sim.Cell { kind: .Storage, dir: .North }).kind == .Assembler
+    on(mut s, .Hud(.Recipe(.Wire)), mut cmds)
+    assert (hud(s).selected ?? factory.sim.Cell { kind: .Storage, dir: .North }).recipe == .Some(.Wire)
+    on(mut s, .Hud(.Rotate), mut cmds)
+    assert (hud(s).selected ?? factory.sim.Cell { kind: .Storage, dir: .North }).dir == .South
+    on(mut s, .Hud(.Remove), mut cmds)
+    assert hud(s).selected == .None && s.world.building_count() == 0
 }

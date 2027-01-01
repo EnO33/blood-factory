@@ -48,9 +48,11 @@ documentation.
 - [x] `app` (2/n): touch input wired to the editor, build bar, undo, notices. **The game is
       playable**: buildings can be placed, traced, turned, erased and undone by touch
 
+- [x] `app` (3/n): HUD read-outs (objective with progress, stock, rates per minute), pause,
+      speed x1/x2/x4, selection panel (recipe, remove), level-complete notice
+
 ## Next
 
-- [ ] `app`: HUD (stocks, rates, objective), pause and speed, undo
 - [ ] `app`: autosave, export and import
 - [ ] `app`: tutorial, debug overlay
 - [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1

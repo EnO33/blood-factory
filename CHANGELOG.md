@@ -36,6 +36,8 @@ All notable changes to this project are recorded here. The format follows
 - The game is playable by touch: a build bar (select, erase, turn, undo, seven buildings),
   tap to place, drag to trace conveyors, two fingers to pan and zoom, and a notice when an
   edit is refused.
+- HUD: the current objective with its progress, the stock with delivery rates per minute,
+  pause, speed x1/x2/x4, and a panel for the selected building (recipe, remove).
 - A test plays a complete solution of the five levels and replays it exactly.
 - `verify` runs every property test with 200 seeds.
 - Model checking of the conveyor (508 states) and the splitter (1 140 states) against the

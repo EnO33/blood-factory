@@ -8,8 +8,8 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 [docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md).
 
 - **Play:** https://eno33.github.io/blood-factory/
-- **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today you can build a factory by
-  touch and it runs; objectives, stocks, saving and the tutorial are not on screen yet. The
+- **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today the five levels can be played
+  by touch; saving and the tutorial are not there yet, so a reload starts a new game. The
   go/no-go rendering prototype stays at `/proto/`.
 
 ## How to play
@@ -23,6 +23,8 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 | Select, then tap a building | select it; drag moves the map |
 | Two fingers | move the map; pinch to zoom |
 | Undo | take back the last edit, a whole traced line at once |
+| Select an assembler | choose what it makes (wire, gear or circuit) or remove it |
+| Pause, x1 | stop time, or run it at x2 or x4 |
 
 No application JavaScript is written by hand: the game is a freestanding WebAssembly module
 and the only JS in the page is blood-web's own runtime.
