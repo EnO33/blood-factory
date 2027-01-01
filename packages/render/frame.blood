@@ -105,6 +105,7 @@ pub struct Renderer {
     priv count: u32
 }
 
+/// A renderer with nothing uploaded yet; the first frame creates its GPU resources.
 pub fn Renderer.new() -> Renderer {
     Renderer { ready: false, instances: std.bytes.Bytes.new(), count: 0u32 }
 }

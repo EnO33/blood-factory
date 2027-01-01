@@ -38,6 +38,7 @@ priv fn test_site(site: str) -> bool
     !r.failed
 }
 
+/// `serve DIST [BASE]` or `test SITE_URL`; exits 0 when every check passed.
 pub fn main() -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } {
     let args = std.os.args()
     if args.len() >= 2 && args[0] == "serve" {

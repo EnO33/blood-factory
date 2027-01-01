@@ -25,6 +25,7 @@ pub struct Editor {
     priv grip: Option<Point>
 }
 
+/// An editor with the Inspect tool in hand, facing east, nothing selected.
 pub fn Editor.new() -> Editor {
     Editor { tool: .Inspect, dir: .East, selected: .None, trace: [], grip: .None }
 }

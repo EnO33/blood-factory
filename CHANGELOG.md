@@ -55,6 +55,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The browser test reports which files the game page downloads and their size.
+- Documentation completed: `docs/CONTRIBUTING.md`, ADR 6 (browser floor) and ADR 7 (WebGL
+  world, DOM interface), the game's site weight and today's verification timings in
+  `docs/PERFORMANCE.md`, and a "Not done" list in `docs/ROADMAP.md`.
 - The headless browser test is written in Blood (`packages/browser`) instead of TypeScript
   for Bun. Bun is now only used to time the tick benchmark module.
 - Sprites are painted at 64 pixels instead of 32, so they stay sharp when zoomed in on a

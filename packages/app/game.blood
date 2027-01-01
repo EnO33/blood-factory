@@ -98,6 +98,7 @@ pub fn first_state() -> State {
     provide { Random.Fixed(0) } { new_game() }
 }
 
+/// Runs once when the island is mounted in the page.
 pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
     let (high, low) = env.seed
     provide { Random.Fixed(high ^ low) } {
@@ -108,6 +109,7 @@ pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
     cmds.storage_get(SAVE_KEY)
 }
 
+/// The events the island wants from the host.
 pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame { e => .Frame(e) }
     sub.gpu_context { move e => .Context(move e) }
@@ -326,6 +328,7 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
     }
 }
 
+/// Handles one message: updates the state and issues commands to the host.
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     let redraw = match msg {
         .Frame(e) => frame(mut s, e, mut cmds),
@@ -399,6 +402,7 @@ pub fn hud(s: State) -> factory.ui.Hud {
     })
 }
 
+/// The island's DOM: the canvas and what is drawn over it.
 pub fn draw(s: State, mut v: web.View<Msg>) {
     v.el("canvas", id: "stage", class: "stage", label: "Factory map") { v =>
         v.on(web.POINTER_DOWN, prevent: true) { e => .Some(.Down(e)) }
@@ -409,12 +413,14 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     v.scope<Msg, factory.ui.Press>("hud", { move p => .Hud(p) }) { v => factory.ui.draw_hud(hud(s), mut v) }
 }
 
+/// The island as blood-web sees it.
 pub fn app() -> web.App<State, Msg, ()> {
     web.App.from("game", init, draw, on).on_mount(on_mount).listen(listen)
 }
 
 priv fn init(move _props: ()) -> State { first_state() }
 
+/// The module's only entry point: blood-web's runtime calls it for everything.
 @export("bw_call")
 pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
     web.host.dispatch_prod(app(), op, h, arg, input, mut out)

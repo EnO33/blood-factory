@@ -53,6 +53,7 @@ pub struct Gestures {
     priv multi: bool
 }
 
+/// A recogniser with no finger down.
 pub fn Gestures.new() -> Gestures { Gestures { fingers: [], dragging: false, multi: false } }
 
 priv fn Gestures.find(g: Gestures, id: i32) -> Option<u64> {

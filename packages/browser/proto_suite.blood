@@ -1,6 +1,7 @@
 /// The rendering prototype at `/proto/`: WebGL2, touch input and local storage.
 namespace factory.browser
 
+/// The prototype suite.
 pub fn test_proto(mut b: Browser, mut r: Report, site: str)
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
     fails { Stuck } {
