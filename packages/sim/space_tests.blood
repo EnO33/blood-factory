@@ -1,0 +1,57 @@
+namespace factory.sim
+
+/// A world whose stock holds fifty of every item, for dispensers to draw from.
+fn supplied() -> World fails { BadMap } {
+    let w = blank()?
+    for i in 0..factory.content.ITEM_COUNT {
+        grant(mut w, factory.content.Stack { item: factory.content.ITEMS[i], count: 50u32 })
+    }
+    w
+}
+
+/// Builds one machine fed from the left and from below, sending to a storage, runs it for
+/// `ticks`, and returns how many `item` it made.
+fn made_by(rows: [str], item: factory.content.Item, ticks: u64) -> u64 fails { BadMap, BadLayout } {
+    let w = supplied()?
+    w.build(rows, pos(2u16, 2u16))?
+    w.run(ticks)
+    assert w.is_conserved()
+    // What was granted counts as made: leave it out.
+    w.made(item) - 50
+}
+
+test "sand and coal make glass in a furnace, which still smelts what it always did" {
+    assert made_by(["Med Ce Fe Ce Se", ".. .. Mnk .. .."], .Glass, 1200)? >= 20
+    // The same furnace line with iron ore makes plates, not glass.
+    assert made_by(["Mei Ce Fe Ce Se", ".. .. Mnk .. .."], .IronPlate, 1200)? >= 20
+    assert made_by(["Mei Ce Fe Ce Se", ".. .. Mnk .. .."], .Glass, 1200)? == 0
+}
+
+test "every recipe of the space programme runs from its two inputs" {
+    // Inputs that are mined come from a miner, the others from the stock by a dispenser.
+    assert made_by(["Deb Ce Aen Ce Se", ".. .. Mnd .. .."], .Concrete, 1500)? >= 10
+    assert made_by(["Dec Ce Aep Ce Se", ".. .. Dnl .. .."], .Processor, 1500)? >= 5
+    assert made_by(["Deu Ce Aey Ce Se", ".. .. Mnf .. .."], .Battery, 1500)? >= 10
+    assert made_by(["Del Ce Aea Ce Se", ".. .. Dny .. .."], .Solar, 1500)? >= 5
+    assert made_by(["Mek Ce Aee Ce Se", ".. .. Mnf .. .."], .Fuel, 1500)? >= 10
+    assert made_by(["Dem Ce Aex Ce Se", ".. .. Dns .. .."], .Engine, 1500)? >= 5
+    assert made_by(["Def Ce Aeh Ce Se", ".. .. Dnn .. .."], .Hull, 1500)? >= 5
+    assert made_by(["Dex Ce Aet Ce Se", ".. .. Dne .. .."], .Booster, 1500)? >= 5
+    assert made_by(["Deh Ce Aek Ce Se", ".. .. Dnp .. .."], .Capsule, 1500)? >= 5
+    assert made_by(["Dea Ce Aez Ce Se", ".. .. Dnp .. .."], .Satellite, 1500)? >= 5
+    assert made_by(["Dek Ce Aeq Ce Se", ".. .. Dnt .. .."], .Rocket, 1500)? >= 5
+}
+
+test "the ores added later never move the ones a seed already had" {
+    // Seed 2027 on the standard map had 295 tiles of iron, copper and coal before sand and
+    // sulfur existed (counted on the code of that time).
+    let c = MapConfig { width: 64u32, height: 64u32, seed: 2027 }
+    let ores = generate_ores(c)
+    let first = 0u32
+    let later = 0u32
+    for i in 0..ores.len() {
+        if ores[i] >= 1u8 && ores[i] <= 3u8 { first += 1u32 }
+        if ores[i] >= 4u8 { later += 1u32 }
+    }
+    assert first == 295u32 && later > 60u32
+}

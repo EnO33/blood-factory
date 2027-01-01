@@ -8,6 +8,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Two ores (sand, sulfur), fourteen items and twelve recipes: glass, concrete,
+  processors, batteries, solar panels, fuel, engines, hulls, boosters, capsules,
+  satellites and rockets. Save format version 4; older saves are migrated.
 - Workspace pinned to Blood 0.0.29 and blood-web `98c9d05`.
 - Go/no-go prototype at `/proto/`: 1 000 to 50 000 animated WebGL2 sprites, pan and pinch,
   FPS counter, sprite count saved to `localStorage`.

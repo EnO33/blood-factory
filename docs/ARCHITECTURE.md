@@ -34,7 +34,7 @@ graph TD
 | --- | --- | --- | --- |
 | `content` | merged | none | Typed constant tables. No behaviour beyond lookups. |
 | `sim` | merged | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
-| `persistence` | merged (format version 2) | none | Serialises a game to versioned JSON text and back, migrating older versions (ADR 5). |
+| `persistence` | merged (format version 4) | none | Serialises a game to versioned JSON text and back, migrating older versions (ADR 5). |
 | `render` | merged | none | Camera, a sprite atlas painted in code, and frames as `web.GpuBuffer` commands. |
 | `ui` | merged | none | The gesture recogniser, the editing tools it drives, and the HUD. |
 | `app` | merged | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |

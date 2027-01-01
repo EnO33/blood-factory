@@ -12,10 +12,12 @@ pub const FORMAT: str = "blood-factory-save"
 /// - 1: the world.
 /// - 2: adds `view`, where the player was looking and how fast the game ran.
 /// - 3: fifteen items instead of eight, so every per-item list is longer.
-pub const VERSION: u32 = 3u32
+/// - 4: twenty-nine items; the lists are longer again.
+pub const VERSION: u32 = 4u32
 
-/// How many items versions 1 and 2 knew.
+/// How many items versions 1 and 2 knew, and how many version 3 knew.
 priv const ITEMS_V2: u64 = 8
+priv const ITEMS_V3: u64 = 15
 
 /// The fields every version has. Read first, to choose how to read the rest.
 @derive(std.Json)
@@ -96,8 +98,9 @@ pub fn migrate_v1(move old: SaveV1) -> SaveV2 {
     }
 }
 
-/// Version 3 of the save format: the fields of version 2, with per-item lists of fifteen
-/// numbers (`stock`, `delivered`, `used`, and the inventory at the end of a machine's row).
+/// Versions 3 and 4 of the save format: the fields of version 2, with per-item lists
+/// (`stock`, `delivered`, `used`, and the inventory at the end of a machine's row) of
+/// fifteen numbers in version 3 and twenty-nine in version 4.
 @derive(std.Json)
 pub struct SaveV3 {
     pub format: str
@@ -119,18 +122,34 @@ pub struct SaveV3 {
 /// brick before bricks existed.
 pub fn migrate_item_lists(move old: SaveV2) -> SaveV3 {
     let SaveV2 { format, width, height, seed, tick, level, stock, delivered, used, cells, view, .. } = move old
-    let added = factory.content.ITEM_COUNT - ITEMS_V2
-    for _ in 0..added {
-        stock.push(0u32)
-        delivered.push(0u32)
-        used.push(0u64)
+    let save = SaveV3 { format, version: 2u32, width, height, seed, tick, level, stock, delivered, used, cells, view }
+    lengthen(mut save, ITEMS_V2, ITEMS_V3)
+    save.version = 3u32
+    save
+}
+
+/// A version 3 save as a version 4 save: the same fields, with room for the fourteen
+/// items version 4 added after the fifteen that existed.
+pub fn migrate_more_items(move old: SaveV3) -> SaveV3 {
+    let save = move old
+    lengthen(mut save, ITEMS_V3, factory.content.ITEM_COUNT)
+    save.version = VERSION
+    save
+}
+
+/// Pads every per-item list of `save` from `from` to `to` numbers with zeros. New items
+/// always come after the old ones, so every number keeps its place.
+priv fn lengthen(mut save: SaveV3, from: u64, to: u64) {
+    for _ in from..to {
+        save.stock.push(0u32)
+        save.delivered.push(0u32)
+        save.used.push(0u64)
     }
-    for i in 0..cells.len() {
+    for i in 0..save.cells.len() {
         // Only a machine's row ends with an inventory.
-        if cells[i].len() != ROW_LENGTH + ITEMS_V2 { continue }
-        for _ in 0..added { cells[i].push(0u32) }
+        if save.cells[i].len() != ROW_LENGTH + from { continue }
+        for _ in from..to { save.cells[i].push(0u32) }
     }
-    SaveV3 { format, version: 3u32, width, height, seed, tick, level, stock, delivered, used, cells, view }
 }
 
 /// A game read from save text.
@@ -172,7 +191,7 @@ pub fn LoadError.message(e: LoadError, lang: factory.content.Lang) -> str {
 }
 
 priv const ROW_LENGTH: u64 = 9
-priv const MACHINE_ROW_LENGTH: u64 = 24
+priv const MACHINE_ROW_LENGTH: u64 = 38
 
 priv fn is_machine(kind: factory.content.Kind) -> bool { kind == .Furnace || kind == .Assembler }
 
@@ -211,7 +230,7 @@ priv fn decode_cell(row: Vec<u32>) -> Option<factory.sim.Placed> {
         .Some(factory.content.Item.from_index(row[4].to_u64() - 1)?)
     }
     if row[5] > std.u16.MAX.to_u32() || row[6] > 1u32 || row[7] > std.u8.MAX.to_u32() || row[8] > 3u32 { return .None }
-    let inv: [u8; 15] = [0u8; 15]
+    let inv: [u8; 29] = [0u8; 29]
     if row.len() == MACHINE_ROW_LENGTH {
         for i in 0..inv.len() {
             let count = row[ROW_LENGTH + i]
@@ -253,9 +272,9 @@ priv fn to_v3(s: factory.sim.Snapshot, view: Option<View>) -> SaveV3 {
 priv fn from_v3(save: SaveV3) -> Option<factory.sim.Snapshot> {
     let count = factory.content.ITEM_COUNT
     if save.stock.len() != count || save.delivered.len() != count || save.used.len() != count { return .None }
-    let stock: [u32; 15] = [0u32; 15]
-    let delivered: [u32; 15] = [0u32; 15]
-    let used: [u64; 15] = [0u64; 15]
+    let stock: [u32; 29] = [0u32; 29]
+    let delivered: [u32; 29] = [0u32; 29]
+    let used: [u64; 29] = [0u64; 29]
     for i in 0..count {
         stock[i] = save.stock[i]
         delivered[i] = save.delivered[i]
@@ -291,16 +310,18 @@ pub fn decode(text: str) -> Result<Saved, LoadError> {
         let old = std.json.decode<SaveV1>(text) catch {
             bad => return .Err(unreadable(bad))
         }
-        migrate_item_lists(migrate_v1(move old))
+        migrate_more_items(migrate_item_lists(migrate_v1(move old)))
     } else if header.version == 2u32 {
         let old = std.json.decode<SaveV2>(text) catch {
             bad => return .Err(unreadable(bad))
         }
-        migrate_item_lists(move old)
+        migrate_more_items(migrate_item_lists(move old))
     } else {
-        std.json.decode<SaveV3>(text) catch {
+        // Versions 3 and 4 have the same fields and differ by the length of their lists.
+        let read = std.json.decode<SaveV3>(text) catch {
             bad => return .Err(unreadable(bad))
         }
+        if header.version == 3u32 { migrate_more_items(move read) } else { read }
     }
     let view = save.view
     let .Some(snapshot) = from_v3(save) else { return .Err(.Malformed) }

@@ -334,6 +334,15 @@ html, body {
 /* The selected building's buttons: as many rows as its recipes need. */
 .panel__row { display: flex; flex-wrap: wrap; gap: 4px; }
 .panel__row .btn { flex: 1 1 auto; }
+.panel__row--pick {
+  max-height: 142px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.panel__row--pick::-webkit-scrollbar { display: none; }
 
 /* The build bar holds more buttons than fit: it scrolls sideways, without a scrollbar. */
 .dock__row--scroll {

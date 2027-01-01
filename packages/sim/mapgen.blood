@@ -160,7 +160,14 @@ pub fn generate_ores(c: MapConfig) -> Vec<u8> {
     // each other ore.
     for i in factory.content.FIRST_ORES..factory.content.ORES.len() {
         let code = ore_code(factory.content.ORES[i])
-        let (x, y) = free_ground(ores, c, cx, cy - spread)
+        // Stone to the north; the ores that came after it in the two corners the first
+        // three left empty, south-west then south-east.
+        let (ax, ay) = match i - factory.content.FIRST_ORES {
+            0 => (cx, cy - spread),
+            1 => (cx - spread, cy + spread),
+            _ => (cx + spread, cy + spread),
+        }
+        let (x, y) = free_ground(ores, c, ax, ay)
         stamp(mut ores, c, x, y, 3u32, code, mut rng)
         for _ in 0..extra {
             let x = rng.below(c.width)

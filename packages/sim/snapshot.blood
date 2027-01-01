@@ -16,9 +16,9 @@ pub struct Snapshot {
     pub config: MapConfig
     pub tick: u64
     pub level: u32
-    pub stock: [u32; 15]
-    pub delivered: [u32; 15]
-    pub used: [u64; 15]
+    pub stock: [u32; 29]
+    pub delivered: [u32; 29]
+    pub used: [u64; 29]
     /// Buildings in ascending tile order.
     pub cells: Vec<Placed>
 }
@@ -76,7 +76,7 @@ priv fn check_cell(c: Cell, ore: Option<factory.content.Ore>) -> Result<(), BadS
     }
     if !machine {
         if c.recipe.is_some() && c.kind != .Dispenser { return .Err(.Recipe) }
-        if c.crafting || c.inv != [0u8; 15] { return .Err(.Contents) }
+        if c.crafting || c.inv != [0u8; 29] { return .Err(.Contents) }
     }
     if c.kind == .Storage && (c.slot.is_some() || c.progress != 0u16) { return .Err(.Contents) }
     if belt && c.progress.to_u32() > c.kind.belt_ticks() { return .Err(.Contents) }

@@ -55,7 +55,7 @@ test "game time reads as minutes and seconds" {
 
 test "the icon style sheet has one rule per sprite, placed on its cell" {
     let css = icon_css("/assets/sprites.png")
-    assert css.contains("url(\"/assets/sprites.png\")") && css.contains("background-size:8em 8em")
+    assert css.contains("url(\"/assets/sprites.png\")") && css.contains("background-size:8em 12em")
     for i in 0..factory.render.SPRITES.len() {
         assert css.contains(".ico-${factory.render.SPRITES[i].cell()}{")
     }
@@ -68,7 +68,7 @@ test "the icon style sheet has one rule per sprite, placed on its cell" {
 }
 
 test "a building is affordable when the stock holds every part of its cost" {
-    let stock: [u32; 15] = [0u32; 15]
+    let stock: [u32; 29] = [0u32; 29]
     assert !affordable(stock, .Conveyor)
     stock[factory.content.Item.IronPlate.index()] = 100u32
     assert affordable(stock, .Miner) && affordable(stock, .Furnace)

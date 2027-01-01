@@ -20,15 +20,31 @@ pub enum Item {
     Frame
     Module
     Robot
+    Sand
+    Sulfur
+    Glass
+    Concrete
+    Processor
+    Battery
+    Solar
+    Fuel
+    Engine
+    Hull
+    Booster
+    Capsule
+    Satellite
+    Rocket
 }
 
 /// Number of item kinds; the length of every per-item array.
-pub const ITEM_COUNT: u64 = 15
+pub const ITEM_COUNT: u64 = 29
 
 /// Every item, in index order.
-pub const ITEMS: [Item; 15] = [
+pub const ITEMS: [Item; 29] = [
     .IronOre, .CopperOre, .Coal, .IronPlate, .CopperPlate, .Wire, .Gear, .Circuit,
     .Stone, .Brick, .Steel, .Motor, .Frame, .Module, .Robot,
+    .Sand, .Sulfur, .Glass, .Concrete, .Processor, .Battery, .Solar,
+    .Fuel, .Engine, .Hull, .Booster, .Capsule, .Satellite, .Rocket,
 ]
 
 /// Position of `i` in `ITEMS`.
@@ -49,6 +65,20 @@ pub fn Item.index(i: Item) -> u64 {
         .Frame => 12,
         .Module => 13,
         .Robot => 14,
+        .Sand => 15,
+        .Sulfur => 16,
+        .Glass => 17,
+        .Concrete => 18,
+        .Processor => 19,
+        .Battery => 20,
+        .Solar => 21,
+        .Fuel => 22,
+        .Engine => 23,
+        .Hull => 24,
+        .Booster => 25,
+        .Capsule => 26,
+        .Satellite => 27,
+        .Rocket => 28,
     }
 }
 
@@ -75,6 +105,20 @@ pub fn Item.name(i: Item, lang: Lang) -> str {
         .Frame => lang.pick("Frame", "Ch\u{00e2}ssis"),
         .Module => lang.pick("Module", "Module"),
         .Robot => lang.pick("Robot", "Robot"),
+        .Sand => lang.pick("Sand", "Sable"),
+        .Sulfur => lang.pick("Sulfur", "Soufre"),
+        .Glass => lang.pick("Glass", "Verre"),
+        .Concrete => lang.pick("Concrete", "B\u{00e9}ton"),
+        .Processor => lang.pick("Processor", "Processeur"),
+        .Battery => lang.pick("Battery", "Batterie"),
+        .Solar => lang.pick("Solar panel", "Panneau solaire"),
+        .Fuel => lang.pick("Fuel", "Carburant"),
+        .Engine => lang.pick("Engine", "R\u{00e9}acteur"),
+        .Hull => lang.pick("Hull", "Coque"),
+        .Booster => lang.pick("Booster", "Propulseur"),
+        .Capsule => lang.pick("Capsule", "Capsule"),
+        .Satellite => lang.pick("Satellite", "Satellite"),
+        .Rocket => lang.pick("Rocket", "Fus\u{00e9}e"),
     }
 }
 
@@ -95,10 +139,12 @@ pub enum Ore {
     Copper
     Coal
     Stone
+    Sand
+    Sulfur
 }
 
 /// Every ore, in index order.
-pub const ORES: [Ore; 4] = [.Iron, .Copper, .Coal, .Stone]
+pub const ORES: [Ore; 6] = [.Iron, .Copper, .Coal, .Stone, .Sand, .Sulfur]
 
 /// The ores the first version of the map generator knew: the first entries of `ORES`. Ores
 /// after them are laid down afterwards, so that a seed still gives the deposits it gave
@@ -112,6 +158,8 @@ pub fn Ore.item(o: Ore) -> Item {
         .Copper => .CopperOre,
         .Coal => .Coal,
         .Stone => .Stone,
+        .Sand => .Sand,
+        .Sulfur => .Sulfur,
     }
 }
 
@@ -122,6 +170,8 @@ pub fn Ore.index(o: Ore) -> u64 {
         .Copper => 1,
         .Coal => 2,
         .Stone => 3,
+        .Sand => 4,
+        .Sulfur => 5,
     }
 }
 

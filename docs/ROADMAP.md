@@ -129,6 +129,8 @@ discover it.
 
 - [x] Ambient life: drifting cloud shadows, shrubs and stones on bare ground
 
+- [x] Content: sand and sulfur, glass to rockets (14 items, 12 recipes), save format 4
+
 ## Not done
 
 Things a reader might assume were done and were not:
