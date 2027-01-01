@@ -27,6 +27,9 @@ pub struct State {
     pub saving: Saving
     pub menu: factory.ui.Menu
     pub sound: SoundBox
+    /// The camera still has to be set for the start of this game, once the size of the
+    /// screen is known.
+    pub unframed: bool
     /// The sound the message being handled calls for, if any.
     pub cue: Option<Sound>
     /// The language of every text.
@@ -92,6 +95,7 @@ pub fn new_game() -> State needs { Random } {
         saving: Saving {},
         menu: factory.ui.Menu {},
         sound: SoundBox {},
+        unframed: true,
         cue: .None,
         lang: .En,
         debug: false,
@@ -162,9 +166,16 @@ priv fn flush(writes: Vec<(str, str)>, mut cmds: web.Cmds<Msg>) {
 /// belong to the game that was on screen, so they start afresh.
 priv fn adopt(mut s: State, move world: factory.sim.World) {
     s.camera = factory.render.Camera.centered(world.width(), world.height()).resized(s.camera.width, s.camera.height)
+    s.unframed = true
     s.world = move world
     s.history = factory.sim.History.new()
     s.editor = factory.ui.Editor.new()
+}
+
+/// How far around the centre of the map a new game's first view must reach: the starting
+/// deposits, their radius and a margin.
+priv fn start_reach(w: factory.sim.World) -> u32 {
+    factory.sim.start_spread(w.config()) + 4u32
 }
 
 /// Continues with a game read from save text, looking where the player was looking.
@@ -178,6 +189,7 @@ priv fn resume(mut s: State, move saved: factory.persistence.Saved) {
             zoom: v.zoom.to_f32() / 1000.0,
             ..s.camera
         }.clamped(s.world.width(), s.world.height())
+        s.unframed = false
         // A speed the game does not offer (a hand-edited save) falls back to x1.
         s.pace.speed = if is_speed(v.speed) { v.speed } else { SPEEDS[0] }
     }
@@ -206,6 +218,11 @@ priv fn stored(mut s: State, text: Option<str>) needs { Storage } {
 /// One frame: run the ticks it is worth, then draw. Returns whether the HUD is due a
 /// refresh.
 priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    if s.unframed && e.vw > 0.0 && e.vh > 0.0 {
+        // The first frame of a game: look at the whole starting area.
+        s.camera = factory.render.Camera.overview(s.world.width(), s.world.height(), start_reach(s.world), e.vw, e.vh)
+        s.unframed = false
+    }
     s.camera = s.camera.resized(e.vw, e.vh).clamped(s.world.width(), s.world.height())
     let level = s.world.level()
     s.ticks = s.pace.advance(e.dt_ms)
@@ -310,7 +327,11 @@ priv fn import(mut s: State) {
 /// every game started from it.
 priv fn restart(mut s: State) {
     s.games += 1
-    let world = provide { Random.Fixed(std.rand.splitmix_word(s.seed, s.games)) } { new_game().world }
+    let seed = std.rand.splitmix_word(s.seed, s.games)
+    let world = match factory.sim.World.new(factory.sim.MapConfig { width: s.menu.side, height: s.menu.side, seed }) {
+        .Ok(world) => world,
+        .Err(_) => factory.sim.World.standard(seed),
+    }
     adopt(mut s, move world)
     s.saving.edited()
     s.pace = Pace {}
@@ -368,6 +389,12 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
         .Language(lang) => {
             s.lang = lang
             cmds.storage_set(LANG_KEY, lang.code())
+        }
+        .MapSide(side) => {
+            // Only the sizes the menu offers.
+            for i in 0..factory.content.MAP_SIDES.len() {
+                if factory.content.MAP_SIDES[i] == side { s.menu.side = side }
+            }
         }
         .Sound => {
             s.sound.on = !s.sound.on

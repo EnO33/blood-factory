@@ -79,6 +79,11 @@ priv fn stamp(mut ores: Vec<u8>, c: MapConfig, cx: u32, cy: u32, radius: u32, co
     }
 }
 
+/// How far from the centre of the map the starting deposits are laid, in tiles.
+pub fn start_spread(c: MapConfig) -> u32 {
+    std.num.max(std.num.min(c.width, c.height) / 8u32, 4u32)
+}
+
 /// Whether the 13 tiles within two steps of (`cx`, `cy`), the core of a starting deposit,
 /// are all on the map and bare.
 priv fn is_free(ores: Vec<u8>, c: MapConfig, cx: u32, cy: u32) -> bool {
@@ -123,7 +128,7 @@ pub fn generate_ores(c: MapConfig) -> Vec<u8> {
     let cy = c.height / 2u32
     // The starting deposits have radius 3. A spread of at least 4 tiles and a jitter of at
     // most half of what exceeds it keep them from overlapping on any supported map size.
-    let spread = std.num.max(std.num.min(c.width, c.height) / 8u32, 4u32)
+    let spread = start_spread(c)
     let jitter = (spread - 4u32) / 2u32
 
     // Starting deposits: iron to the west, copper to the east, coal to the south.

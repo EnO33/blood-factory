@@ -26,6 +26,16 @@ pub fn Camera.centered(map_width: u32, map_height: u32) -> Camera {
     Camera { x: map_width.to_f32() * 0.5, y: map_height.to_f32() * 0.5, zoom: 32.0, width: 0.0, height: 0.0 }
 }
 
+/// A camera for the start of a game: centred, and zoomed out just enough for the deposits
+/// that lie `reach` tiles around the centre to fit the narrower side of a `width` x
+/// `height` viewport. Never closer than the default zoom.
+pub fn Camera.overview(map_width: u32, map_height: u32, reach: u32, width: f32, height: f32) -> Camera {
+    let c = Camera.centered(map_width, map_height).resized(width, height)
+    let narrow = std.f32.min(width, height)
+    if narrow <= 0.0 || reach == 0u32 { return c }
+    Camera { zoom: std.f32.clamp(narrow / (2u32 * reach).to_f32(), MIN_ZOOM, c.zoom), ..c }
+}
+
 /// The same view in a viewport of another size.
 pub fn Camera.resized(c: Camera, width: f32, height: f32) -> Camera { Camera { width, height, ..c } }
 
