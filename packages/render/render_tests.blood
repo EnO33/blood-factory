@@ -1,0 +1,182 @@
+namespace factory.render
+
+fn close(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.001 }
+
+fn phone() -> Camera {
+    Camera { x: 10.0, y: 20.0, zoom: 32.0, width: 390.0, height: 844.0 }
+}
+
+test "screen and tile coordinates convert both ways" {
+    let c = phone()
+    let (tx, ty) = c.tile_at(195.0, 422.0)
+    assert close(tx, 10.0) && close(ty, 20.0)
+    let (sx, sy) = c.screen_of(11.0, 19.0)
+    assert close(sx, 195.0 + 32.0) && close(sy, 422.0 - 32.0)
+    let (bx, by) = c.tile_at(sx, sy)
+    assert close(bx, 11.0) && close(by, 19.0)
+}
+
+test "a screen point maps to its tile, or to nothing off the map" {
+    let c = phone()
+    assert c.pos_at(195.0, 422.0, 64u32, 64u32) == .Some(factory.sim.pos(10u16, 20u16))
+    assert c.pos_at(195.0 + 33.0, 422.0 - 1.0, 64u32, 64u32) == .Some(factory.sim.pos(11u16, 19u16))
+    // Ten tiles left of the centre is tile x = 0; one more pixel is off the map.
+    assert c.pos_at(195.0 - 319.0, 422.0, 64u32, 64u32) == .Some(factory.sim.pos(0u16, 20u16))
+    assert c.pos_at(195.0 - 321.0, 422.0, 64u32, 64u32) == .None
+    assert c.pos_at(195.0, 422.0, 8u32, 8u32) == .None
+}
+
+test "panning follows the finger and zooming keeps the pinched tile in place" {
+    let c = phone()
+    let moved = c.panned(64.0, -32.0)
+    assert close(moved.x, 8.0) && close(moved.y, 21.0)
+    let (tx, ty) = c.tile_at(100.0, 300.0)
+    let zoomed = c.zoomed(1.7, 100.0, 300.0)
+    let (zx, zy) = zoomed.tile_at(100.0, 300.0)
+    assert close(zoomed.zoom, 32.0 * 1.7) && close(zx, tx) && close(zy, ty)
+    // The zoom stops at its limits.
+    assert close(c.zoomed(100.0, 0.0, 0.0).zoom, MAX_ZOOM)
+    assert close(c.zoomed(0.001, 0.0, 0.0).zoom, MIN_ZOOM)
+}
+
+test "the camera cannot leave the map" {
+    let lost = Camera { x: -50.0, y: 900.0, zoom: 500.0, width: 390.0, height: 844.0 }
+    let back = lost.clamped(64u32, 64u32)
+    assert close(back.x, 0.0) && close(back.y, 64.0) && close(back.zoom, MAX_ZOOM)
+}
+
+test "the visible rectangle covers the screen and stays on the map" {
+    let c = phone()
+    let v = c.visible(64u32, 64u32)
+    // 390 px at 32 px per tile is 12.2 tiles, centred on x = 10: tiles 3 to 16.
+    assert v.x0 == 3u32 && v.x1 == 17u32
+    // 844 px is 26.4 tiles, centred on y = 20: tiles 6 to 33.
+    assert v.y0 == 6u32 && v.y1 == 34u32
+    let far = Camera { x: 1.0, y: 1.0, zoom: 8.0, width: 390.0, height: 844.0 }
+    let all = far.visible(16u32, 16u32)
+    assert all == TileRect { x0: 0u32, y0: 0u32, x1: 16u32, y1: 16u32 }
+}
+
+test "every sprite has its own cell inside the atlas" {
+    let cells = ATLAS_COLS * ATLAS_ROWS
+    for i in 0..SPRITES.len() {
+        assert SPRITES[i].cell() == i.to_u32() && SPRITES[i].cell() < cells
+    }
+    for i in 0..factory.content.ITEM_COUNT {
+        for k in 0..i { assert item_sprite(factory.content.ITEMS[i]) != item_sprite(factory.content.ITEMS[k]) }
+    }
+    for i in 0..factory.content.KIND_COUNT {
+        for k in 0..i { assert building_sprite(factory.content.KINDS[i], false) != building_sprite(factory.content.KINDS[k], false) }
+    }
+}
+
+test "the atlas is premultiplied, every sprite is painted and cell borders are clear" {
+    let px = paint_atlas()
+    let width = ATLAS_COLS * CELL_PX
+    assert px.len() == (width * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
+    for i in 0..(px.len() / 4) {
+        let alpha = px[i * 4 + 3]
+        assert px[i * 4] <= alpha && px[i * 4 + 1] <= alpha && px[i * 4 + 2] <= alpha
+    }
+    for i in 0..SPRITES.len() {
+        let left = SPRITES[i].cell() % ATLAS_COLS * CELL_PX
+        let top = SPRITES[i].cell() / ATLAS_COLS * CELL_PX
+        let painted: u32 = 0u32
+        for y in 0..CELL_PX {
+            for x in 0..CELL_PX {
+                let alpha = px[(((top + y) * width + left + x) * 4u32 + 3u32).to_u64()]
+                if alpha > 0u8 { painted += 1u32 }
+                // The outermost pixels are clear so neighbours never bleed into each other.
+                if x == 0u32 || y == 0u32 || x == CELL_PX - 1u32 || y == CELL_PX - 1u32 { assert alpha == 0u8 }
+            }
+        }
+        assert painted > 60u32
+    }
+}
+
+/// A 32 x 32 map with no deposits but the ones under the layout's miners.
+fn scene(rows: [str]) -> factory.sim.World fails { factory.sim.BadMap, factory.sim.BadLayout } {
+    let w = factory.sim.stress_world(1u32)?
+    // Clear the stress block, then build the layout in a free corner.
+    for y in 0..3u16 {
+        for x in 0..16u16 { let _ = w.apply(.Remove { at: factory.sim.pos(x, y) }) }
+    }
+    w.build(rows, factory.sim.pos(2u16, 8u16))?
+    w
+}
+
+fn above(w: factory.sim.World) -> Camera {
+    Camera { x: 8.0, y: 8.0, zoom: 16.0, width: 400.0, height: 400.0 }.clamped(w.width(), w.height())
+}
+
+test "a frame draws one sprite per visible deposit, building and carried item" {
+    let w = scene(["Mei Ce Ce Ce Se"])?
+    let out = std.bytes.Bytes.new()
+    // Three leftover deposits of the cleared stress block, one under the new miner.
+    let empty = collect(w, above(w), 0.0, Overlay {}, mut out)
+    assert empty == 4u32 + 5u32
+    assert out.len() == (empty * INSTANCE_BYTES).to_u64()
+    // After 26 ticks the first ore is on the second conveyor.
+    w.run(26)
+    assert collect(w, above(w), 0.0, Overlay {}, mut out) == empty + 1u32
+    assert out.len() == ((empty + 1u32) * INSTANCE_BYTES).to_u64()
+}
+
+test "what is off screen is not drawn" {
+    let w = scene(["Mei Ce Ce Ce Se"])?
+    let out = std.bytes.Bytes.new()
+    let away = Camera { x: 14.0, y: 14.0, zoom: 64.0, width: 100.0, height: 100.0 }
+    assert collect(w, away, 0.0, Overlay {}, mut out) == 0u32
+    assert out.is_empty()
+    // Looking at the conveyor on (4, 8) alone.
+    let one = Camera { x: 4.5, y: 8.5, zoom: 64.0, width: 60.0, height: 60.0 }
+    assert collect(w, one, 0.0, Overlay {}, mut out) == 1u32
+}
+
+test "ghosts and the selection are drawn on top" {
+    let w = scene(["Ce"])?
+    let out = std.bytes.Bytes.new()
+    let plain = collect(w, above(w), 0.0, Overlay {}, mut out)
+    let overlay = Overlay {
+        ghosts: [
+            Ghost { at: factory.sim.pos(5u16, 5u16), kind: .Furnace, dir: .East, ok: true },
+            Ghost { at: factory.sim.pos(6u16, 5u16), kind: .Miner, dir: .East, ok: false },
+        ],
+        selected: .Some(factory.sim.pos(2u16, 8u16)),
+    }
+    assert collect(w, above(w), 0.0, overlay, mut out) == plain + 5u32
+}
+
+test "an item crosses its tile from the side it entered to the front" {
+    let c = factory.sim.Cell { kind: .Conveyor, dir: .East, slot: .Some(.IronOre), entered: .Back }
+    let (x0, y0) = item_offset(c, 0.0)
+    assert close(x0, -0.5) && close(y0, 0.0)
+    let (x1, _) = item_offset(factory.sim.Cell { progress: 2u16, ..c }, 0.5)
+    assert close(x1, 0.0)
+    let (x2, _) = item_offset(factory.sim.Cell { progress: 5u16, ..c }, 0.9)
+    // A finished item waits at the front edge; the tick fraction no longer moves it.
+    assert close(x2, 0.5)
+    // Entering from the left of an east-facing belt means coming from the north.
+    let (x3, y3) = item_offset(factory.sim.Cell { entered: .Left, ..c }, 0.0)
+    assert close(x3, 0.0) && close(y3, -0.5)
+    // It moves a little every frame between ticks.
+    let (a, _) = item_offset(c, 0.25)
+    let (b, _) = item_offset(c, 0.75)
+    assert b > a
+}
+
+test "the first frame uploads programs and atlas, later frames only draw" {
+    let w = scene(["Mei Ce Se"])?
+    let r = Renderer.new()
+    let first = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut first)
+    let second = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
+    assert first.encoded_len() > second.encoded_len() + (ATLAS_COLS * CELL_PX * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
+    assert r.instance_count() == 7u32
+    // After a lost context everything is uploaded again.
+    r.reset()
+    let third = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut third)
+    assert third.encoded_len() == first.encoded_len()
+}

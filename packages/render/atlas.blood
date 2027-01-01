@@ -1,0 +1,333 @@
+/// The sprite atlas: every picture in the game, painted by code into one texture.
+///
+/// Each sprite is a function of a point in its cell, with `x` and `y` from -1 to 1 and the
+/// front of a building at the top (`y = -1`). Shapes are coverage functions with soft edges,
+/// composited back to front. Nothing is loaded from a file.
+namespace factory.render
+
+/// Sprites per row of the atlas.
+pub const ATLAS_COLS: u32 = 8u32
+
+/// Rows of the atlas.
+pub const ATLAS_ROWS: u32 = 4u32
+
+/// Side of one sprite cell in pixels.
+pub const CELL_PX: u32 = 32u32
+
+/// Every picture in the atlas. The order is the cell order, row by row.
+@derive(Copy, Eq, Hash, Show)
+pub enum Sprite {
+    OreIron
+    OreCopper
+    OreCoal
+    Miner
+    Conveyor
+    Splitter
+    Merger
+    Furnace
+    Assembler
+    Storage
+    FurnaceLit
+    AssemblerBusy
+    GhostOk
+    GhostBad
+    Select
+    MinerBusy
+    ItemIronOre
+    ItemCopperOre
+    ItemCoal
+    ItemIronPlate
+    ItemCopperPlate
+    ItemWire
+    ItemGear
+    ItemCircuit
+}
+
+/// Every sprite, in cell order.
+pub const SPRITES: [Sprite; 24] = [
+    .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
+    .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
+    .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
+]
+
+/// The atlas cell of `s`: `row * ATLAS_COLS + column`.
+pub fn Sprite.cell(s: Sprite) -> u32 {
+    match s {
+        .OreIron => 0u32,
+        .OreCopper => 1u32,
+        .OreCoal => 2u32,
+        .Miner => 3u32,
+        .Conveyor => 4u32,
+        .Splitter => 5u32,
+        .Merger => 6u32,
+        .Furnace => 7u32,
+        .Assembler => 8u32,
+        .Storage => 9u32,
+        .FurnaceLit => 10u32,
+        .AssemblerBusy => 11u32,
+        .GhostOk => 12u32,
+        .GhostBad => 13u32,
+        .Select => 14u32,
+        .MinerBusy => 15u32,
+        .ItemIronOre => 16u32,
+        .ItemCopperOre => 17u32,
+        .ItemCoal => 18u32,
+        .ItemIronPlate => 19u32,
+        .ItemCopperPlate => 20u32,
+        .ItemWire => 21u32,
+        .ItemGear => 22u32,
+        .ItemCircuit => 23u32,
+    }
+}
+
+/// The sprite of an ore deposit.
+pub fn ore_sprite(ore: factory.content.Ore) -> Sprite {
+    match ore {
+        .Iron => .OreIron,
+        .Copper => .OreCopper,
+        .Coal => .OreCoal,
+    }
+}
+
+/// The sprite of an item on a conveyor.
+pub fn item_sprite(item: factory.content.Item) -> Sprite {
+    match item {
+        .IronOre => .ItemIronOre,
+        .CopperOre => .ItemCopperOre,
+        .Coal => .ItemCoal,
+        .IronPlate => .ItemIronPlate,
+        .CopperPlate => .ItemCopperPlate,
+        .Wire => .ItemWire,
+        .Gear => .ItemGear,
+        .Circuit => .ItemCircuit,
+    }
+}
+
+/// The sprite of a building; `busy` picks the working look where there is one.
+pub fn building_sprite(kind: factory.content.Kind, busy: bool) -> Sprite {
+    match kind {
+        .Miner => if busy { .MinerBusy } else { .Miner },
+        .Conveyor => .Conveyor,
+        .Splitter => .Splitter,
+        .Merger => .Merger,
+        .Furnace => if busy { .FurnaceLit } else { .Furnace },
+        .Assembler => if busy { .AssemblerBusy } else { .Assembler },
+        .Storage => .Storage,
+    }
+}
+
+/// A colour with straight (not premultiplied) alpha, components from 0 to 1.
+@derive(Copy)
+priv struct Paint {
+    r: f32
+    g: f32
+    b: f32
+    a: f32
+}
+
+priv const CLEAR: Paint = Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
+
+priv fn rgb(r: f32, g: f32, b: f32) -> Paint { Paint { r, g, b, a: 1.0 } }
+
+/// `top` at `cover` opacity over `bottom`.
+priv fn over(bottom: Paint, top: Paint, cover: f32) -> Paint {
+    let a = top.a * std.f32.clamp(cover, 0.0, 1.0)
+    let out = a + bottom.a * (1.0 - a)
+    if out <= 0.0 { return CLEAR }
+    Paint {
+        r: (top.r * a + bottom.r * bottom.a * (1.0 - a)) / out,
+        g: (top.g * a + bottom.g * bottom.a * (1.0 - a)) / out,
+        b: (top.b * a + bottom.b * bottom.a * (1.0 - a)) / out,
+        a: out,
+    }
+}
+
+/// Width of the soft edge of every shape: one pixel of the cell.
+priv const EDGE: f32 = 0.0625
+
+/// Coverage of a shape at signed distance `d` from its outline (negative inside).
+priv fn cover(d: f32) -> f32 { std.f32.clamp(0.5 - d / EDGE, 0.0, 1.0) }
+
+priv fn disc(x: f32, y: f32, cx: f32, cy: f32, radius: f32) -> f32 {
+    cover(std.f32.hypot(x - cx, y - cy) - radius)
+}
+
+/// A rectangle centred on (`cx`, `cy`) with half sizes `hw` and `hh` and rounded corners.
+priv fn slab(x: f32, y: f32, cx: f32, cy: f32, hw: f32, hh: f32, round: f32) -> f32 {
+    let dx = std.f32.max(std.f32.abs(x - cx) - (hw - round), 0.0)
+    let dy = std.f32.max(std.f32.abs(y - cy) - (hh - round), 0.0)
+    cover(std.f32.hypot(dx, dy) - round)
+}
+
+/// A chevron pointing up, its tip at (`cx`, `cy`).
+priv fn chevron(x: f32, y: f32, cx: f32, cy: f32, size: f32, thick: f32) -> f32 {
+    let d = std.f32.abs(y - cy - std.f32.abs(x - cx)) * 0.7071
+    let inside = std.f32.abs(x - cx) - size
+    cover(std.f32.max(d - thick, inside))
+}
+
+/// A gear: a disc with `teeth` teeth and a hole.
+priv fn gear(x: f32, y: f32, radius: f32, teeth: f32) -> f32 {
+    let r = std.f32.hypot(x, y)
+    let wave = std.f32.cos(std.f32.atan2(y, x) * teeth)
+    let outer = cover(r - radius - 0.12 * std.f32.clamp(wave * 3.0, -1.0, 1.0))
+    outer * (1.0 - cover(r - radius * 0.32))
+}
+
+/// The body every machine shares: a rounded plate with a lighter top edge and a notch at the
+/// front, so its facing reads at a glance.
+priv fn machine(x: f32, y: f32, body: Paint, trim: Paint) -> Paint {
+    let p = over(CLEAR, rgb(0.05, 0.06, 0.07), slab(x, y, 0.0, 0.03, 0.9, 0.9, 0.2))
+    p = over(p, body, slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.18))
+    p = over(p, trim, slab(x, y, 0.0, -0.62, 0.84, 0.22, 0.18) * 0.55)
+    // Output notch at the front.
+    over(p, rgb(0.93, 0.95, 0.98), chevron(x, y, 0.0, -0.86, 0.22, 0.07))
+}
+
+priv fn pebbles(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
+    let spots: [(f32, f32, f32); 6] = [
+        (-0.45, -0.4, 0.3), (0.35, -0.5, 0.24), (0.5, 0.15, 0.3),
+        (-0.1, 0.05, 0.26), (-0.5, 0.45, 0.25), (0.15, 0.55, 0.28),
+    ]
+    let p = CLEAR
+    for i in 0..spots.len() {
+        let (cx, cy, radius) = spots[i]
+        p = over(p, rgb(colour.r * 0.55, colour.g * 0.55, colour.b * 0.55), disc(x, y, cx, cy + 0.05, radius))
+        p = over(p, colour, disc(x, y, cx, cy, radius * 0.9))
+        p = over(p, light, disc(x, y, cx - radius * 0.3, cy - radius * 0.3, radius * 0.35))
+    }
+    p
+}
+
+/// A belt: a dark track with rails and two chevrons showing the way.
+priv fn belt(x: f32, y: f32) -> Paint {
+    let p = over(CLEAR, rgb(0.13, 0.15, 0.18), slab(x, y, 0.0, 0.0, 0.8, 1.0, 0.02))
+    p = over(p, rgb(0.2, 0.23, 0.27), slab(x, y, 0.0, 0.0, 0.62, 1.0, 0.02))
+    p = over(p, rgb(0.42, 0.47, 0.54), chevron(x, y, 0.0, -0.45, 0.34, 0.075))
+    over(p, rgb(0.42, 0.47, 0.54), chevron(x, y, 0.0, 0.25, 0.34, 0.075))
+}
+
+priv fn item_disc(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
+    let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.58))
+    p = over(p, colour, disc(x, y, 0.0, 0.0, 0.52))
+    over(p, light, disc(x, y, -0.18, -0.2, 0.18))
+}
+
+priv fn item_plate(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
+    let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.06, 0.62, 0.44, 0.1))
+    p = over(p, colour, slab(x, y, 0.0, 0.0, 0.56, 0.38, 0.08))
+    over(p, light, slab(x, y, 0.0, -0.2, 0.46, 0.08, 0.04))
+}
+
+/// The colour of sprite `s` at point (`x`, `y`) of its cell.
+priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
+    match s {
+        .OreIron => pebbles(x, y, rgb(0.5, 0.58, 0.7), rgb(0.78, 0.84, 0.93)),
+        .OreCopper => pebbles(x, y, rgb(0.82, 0.46, 0.24), rgb(0.98, 0.72, 0.5)),
+        .OreCoal => pebbles(x, y, rgb(0.13, 0.13, 0.15), rgb(0.36, 0.36, 0.4)),
+        .Miner | .MinerBusy => {
+            let p = machine(x, y, rgb(0.3, 0.36, 0.45), rgb(0.55, 0.62, 0.72))
+            let bit = if s == .MinerBusy { rgb(0.98, 0.78, 0.3) } else { rgb(0.72, 0.76, 0.82) }
+            p = over(p, rgb(0.1, 0.12, 0.15), disc(x, y, 0.0, 0.12, 0.5))
+            over(p, bit, gear(x, y - 0.12, 0.3, 6.0))
+        }
+        .Conveyor => belt(x, y),
+        .Splitter => {
+            let p = belt(x, y)
+            p = over(p, rgb(0.13, 0.15, 0.18), slab(x, y, 0.0, 0.0, 1.0, 0.5, 0.02))
+            p = over(p, rgb(0.96, 0.74, 0.25), slab(x, y, 0.0, 0.0, 0.5, 0.5, 0.14))
+            // Three ways out: ahead and to both sides.
+            p = over(p, rgb(0.1, 0.1, 0.1), chevron(x, y, 0.0, -0.3, 0.2, 0.06))
+            p = over(p, rgb(0.1, 0.1, 0.1), chevron(y, x, 0.0, -0.3, 0.2, 0.06))
+            over(p, rgb(0.1, 0.1, 0.1), chevron(y, 0.0 - x, 0.0, -0.3, 0.2, 0.06))
+        }
+        .Merger => {
+            let p = belt(x, y)
+            p = over(p, rgb(0.13, 0.15, 0.18), slab(x, y, 0.0, 0.0, 1.0, 0.5, 0.02))
+            p = over(p, rgb(0.3, 0.75, 0.85), slab(x, y, 0.0, 0.0, 0.5, 0.5, 0.14))
+            // Two ways in from the sides, one way out ahead.
+            p = over(p, rgb(0.05, 0.1, 0.12), chevron(x, y, 0.0, -0.3, 0.2, 0.06))
+            p = over(p, rgb(0.05, 0.1, 0.12), chevron(y, 0.0 - x, 0.0, 0.06, 0.16, 0.05))
+            over(p, rgb(0.05, 0.1, 0.12), chevron(y, x, 0.0, 0.06, 0.16, 0.05))
+        }
+        .Furnace | .FurnaceLit => {
+            let p = machine(x, y, rgb(0.5, 0.27, 0.2), rgb(0.72, 0.42, 0.3))
+            p = over(p, rgb(0.1, 0.07, 0.06), slab(x, y, 0.0, 0.18, 0.5, 0.42, 0.2))
+            if s == .FurnaceLit {
+                p = over(p, rgb(0.98, 0.5, 0.12), slab(x, y, 0.0, 0.22, 0.4, 0.32, 0.16))
+                p = over(p, rgb(1.0, 0.86, 0.4), slab(x, y, 0.0, 0.3, 0.24, 0.18, 0.1))
+            }
+            p
+        }
+        .Assembler | .AssemblerBusy => {
+            let p = machine(x, y, rgb(0.16, 0.42, 0.42), rgb(0.3, 0.62, 0.6))
+            let cog = if s == .AssemblerBusy { rgb(0.98, 0.86, 0.45) } else { rgb(0.78, 0.86, 0.86) }
+            over(p, cog, gear(x, y - 0.12, 0.36, 8.0))
+        }
+        .Storage => {
+            let p = over(CLEAR, rgb(0.05, 0.06, 0.07), slab(x, y, 0.0, 0.03, 0.9, 0.9, 0.12))
+            p = over(p, rgb(0.55, 0.4, 0.24), slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.1))
+            p = over(p, rgb(0.36, 0.25, 0.14), slab(x, y, 0.0, 0.0, 0.84, 0.1, 0.02))
+            p = over(p, rgb(0.36, 0.25, 0.14), slab(x, y, 0.0, 0.0, 0.1, 0.84, 0.02))
+            over(p, rgb(0.72, 0.56, 0.36), slab(x, y, 0.0, -0.66, 0.74, 0.08, 0.04))
+        }
+        .GhostOk => over(CLEAR, Paint { r: 0.85, g: 0.95, b: 1.0, a: 0.4 }, slab(x, y, 0.0, 0.0, 0.92, 0.92, 0.2)),
+        .GhostBad => over(CLEAR, Paint { r: 1.0, g: 0.3, b: 0.25, a: 0.5 }, slab(x, y, 0.0, 0.0, 0.92, 0.92, 0.2)),
+        .Select => {
+            let ring = slab(x, y, 0.0, 0.0, 0.96, 0.96, 0.22) * (1.0 - slab(x, y, 0.0, 0.0, 0.82, 0.82, 0.16))
+            over(CLEAR, rgb(0.98, 0.78, 0.3), ring)
+        }
+        .ItemIronOre => item_disc(x, y, rgb(0.5, 0.58, 0.7), rgb(0.8, 0.86, 0.95)),
+        .ItemCopperOre => item_disc(x, y, rgb(0.82, 0.46, 0.24), rgb(0.98, 0.74, 0.52)),
+        .ItemCoal => item_disc(x, y, rgb(0.14, 0.14, 0.16), rgb(0.4, 0.4, 0.45)),
+        .ItemIronPlate => item_plate(x, y, rgb(0.72, 0.77, 0.84), rgb(0.95, 0.97, 1.0)),
+        .ItemCopperPlate => item_plate(x, y, rgb(0.9, 0.55, 0.3), rgb(1.0, 0.8, 0.6)),
+        .ItemWire => {
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.6))
+            p = over(p, rgb(0.93, 0.6, 0.3), disc(x, y, 0.0, 0.0, 0.54))
+            p = over(p, rgb(0.45, 0.25, 0.12), disc(x, y, 0.0, 0.0, 0.36))
+            over(p, rgb(0.93, 0.6, 0.3), disc(x, y, 0.0, 0.0, 0.2))
+        }
+        .ItemGear => {
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), gear(x, y - 0.05, 0.46, 8.0))
+            over(p, rgb(0.95, 0.8, 0.35), gear(x, y, 0.42, 8.0))
+        }
+        .ItemCircuit => {
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.06, 0.6, 0.5, 0.08))
+            p = over(p, rgb(0.2, 0.62, 0.36), slab(x, y, 0.0, 0.0, 0.54, 0.44, 0.06))
+            p = over(p, rgb(0.98, 0.84, 0.4), slab(x, y, -0.22, -0.12, 0.14, 0.14, 0.03))
+            p = over(p, rgb(0.98, 0.84, 0.4), slab(x, y, 0.22, 0.14, 0.14, 0.1, 0.03))
+            over(p, rgb(0.1, 0.3, 0.18), slab(x, y, 0.1, -0.14, 0.26, 0.03, 0.01))
+        }
+    }
+}
+
+/// Paints the whole atlas: `ATLAS_COLS * CELL_PX` by `ATLAS_ROWS * CELL_PX` pixels of
+/// premultiplied RGBA, row by row from the top.
+pub fn paint_atlas() -> Vec<u8> {
+    let width = ATLAS_COLS * CELL_PX
+    let height = ATLAS_ROWS * CELL_PX
+    let out = Vec.filled((width * height * 4u32).to_u64(), 0u8)
+    for i in 0..SPRITES.len() {
+        let s = SPRITES[i]
+        let left = s.cell() % ATLAS_COLS * CELL_PX
+        let top = s.cell() / ATLAS_COLS * CELL_PX
+        for py in 0..CELL_PX {
+            for px in 0..CELL_PX {
+                let x = (px.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
+                let y = (py.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
+                // The outermost pixel of every cell stays clear, so a sprite drawn with
+                // smooth filtering never picks up its neighbour in the atlas.
+                let frame = slab(x, y, 0.0, 0.0, 0.9, 0.9, 0.02)
+                let p = shade(s, x, y)
+                let alpha = p.a * frame
+                let at = (((top + py) * width + left + px) * 4u32).to_u64()
+                out[at] = (p.r * alpha * 255.0 + 0.5).to_u8()
+                out[at + 1] = (p.g * alpha * 255.0 + 0.5).to_u8()
+                out[at + 2] = (p.b * alpha * 255.0 + 0.5).to_u8()
+                out[at + 3] = (alpha * 255.0 + 0.5).to_u8()
+            }
+        }
+    }
+    out
+}
