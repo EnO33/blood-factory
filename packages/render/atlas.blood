@@ -12,7 +12,7 @@ pub const ATLAS_COLS: u32 = 8u32
 pub const ATLAS_ROWS: u32 = 12u32
 
 /// Side of one sprite cell in pixels.
-pub const CELL_PX: u32 = 64u32
+pub const CELL_PX: u32 = 128u32
 
 /// Every picture in the atlas. The order is the cell order, row by row.
 @derive(Copy, Eq, Hash, Show)
@@ -309,9 +309,15 @@ priv fn machine(x: f32, y: f32, body: Paint, trim: Paint) -> Paint {
     // A dark casing, then the body lit from straight above: brightest in the middle.
     let p = over(CLEAR, rgb(0.03, 0.035, 0.045), slab(x, y, 0.0, 0.0, 0.88, 0.88, 0.22))
     p = over(p, lit(body, x, y, 1.0), slab(x, y, 0.0, 0.0, 0.82, 0.82, 0.19))
+    p = bevel(p, x, y, 0.0, 0.0, (0.82, 0.82), 0.19, body)
+    // Cooling slots along the back.
+    for k in 0..5u32 {
+        p = over(p, tone(body, 0.32), slab(x, y, -0.36 + k.to_f32() * 0.18, 0.745, 0.055, 0.028, 0.02))
+    }
     // A raised lid: a dark seam, then a lighter plate inside it.
     p = over(p, tone(body, 0.5), slab(x, y, 0.0, 0.06, 0.66, 0.6, 0.15))
     p = over(p, lit(tone(body, 1.16), x, y, 0.8), slab(x, y, 0.0, 0.06, 0.62, 0.56, 0.13))
+    p = bevel(p, x, y, 0.0, 0.06, (0.62, 0.56), 0.13, tone(body, 1.16))
     // The front edge, in the trim colour, and a bolt in each corner.
     p = over(p, trim, slab(x, y, 0.0, -0.69, 0.56, 0.07, 0.03))
     let bolts: [(f32, f32); 4] = [(-0.66, -0.66), (0.66, -0.66), (-0.66, 0.66), (0.66, 0.66)]
@@ -333,7 +339,20 @@ priv fn tone(c: Paint, factor: f32) -> Paint {
 /// middle of the cell, darker towards its edge. The light comes from the viewer, so a
 /// sprite looks right whichever way it is turned. `depth` scales the effect.
 priv fn lit(c: Paint, x: f32, y: f32, depth: f32) -> Paint {
-    tone(c, 1.12 - 0.34 * depth * (x * x + y * y))
+    // Light comes from above and from the top left, the way the shadows fall.
+    tone(c, 1.1 - depth * (0.26 * (x * x + y * y) + 0.13 * (x + y)))
+}
+
+/// The lit and the shaded edge of a raised plate (`half` wide and high, corners of
+/// `radius`, centred on (`cx`, `cy`)): a thin bright line along its top and left, a thin
+/// dark one along its bottom and right.
+priv fn bevel(p: Paint, x: f32, y: f32, cx: f32, cy: f32, half: (f32, f32), radius: f32, colour: Paint) -> Paint {
+    let (hw, hh) = half
+    let plate = slab(x, y, cx, cy, hw, hh, radius)
+    let bright = plate * (1.0 - slab(x, y, cx + 0.035, cy + 0.035, hw, hh, radius))
+    let dark = plate * (1.0 - slab(x, y, cx - 0.035, cy - 0.035, hw, hh, radius))
+    let q = over(p, Paint { a: 0.75, ..tone(colour, 1.7) }, bright)
+    over(q, Paint { a: 0.7, ..tone(colour, 0.42) }, dark)
 }
 
 /// The shadow a building casts: black, fading out from a rounded square.
@@ -345,18 +364,27 @@ priv fn shadow(x: f32, y: f32) -> Paint {
 }
 
 priv fn pebbles(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
-    let spots: [(f32, f32, f32); 6] = [
-        (-0.45, -0.4, 0.3), (0.35, -0.5, 0.24), (0.5, 0.15, 0.3),
-        (-0.1, 0.05, 0.26), (-0.5, 0.45, 0.25), (0.15, 0.55, 0.28),
+    // Rocks of several sizes, none touching the edge, the small ones between the large.
+    let spots: [(f32, f32, f32); 10] = [
+        (-0.5, -0.46, 0.3), (0.34, -0.54, 0.25), (0.56, 0.1, 0.27), (-0.08, 0.02, 0.29),
+        (-0.55, 0.42, 0.26), (0.16, 0.56, 0.28), (0.0, -0.66, 0.12), (-0.68, -0.04, 0.12),
+        (0.62, 0.62, 0.13), (0.3, -0.14, 0.11),
     ]
-    // A bed of bare rock marks the tile as a deposit even when the ore is dark.
-    let p = over(CLEAR, Paint { r: 0.02, g: 0.025, b: 0.03, a: 0.55 }, slab(x, y, 0.0, 0.03, 0.88, 0.88, 0.32))
-    p = over(p, Paint { r: 0.27, g: 0.285, b: 0.31, a: 0.9 }, slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.3))
+    // The bed of bare rock fills the whole tile, so that the tiles of a deposit join into
+    // one outcrop, a little darker toward each tile's rim.
+    let rim = std.f32.max(std.f32.abs(x), std.f32.abs(y))
+    let bed = tone(Paint { r: 0.25, g: 0.262, b: 0.29, a: 1.0 }, 1.04 - 0.1 * rim * rim)
+    // Specks of ore in the rock.
+    let speck = std.f32.sin(x * 23.0 + y * 7.0) * std.f32.sin(y * 19.0 - x * 11.0)
+    let p = over(bed, Paint { a: 0.35, ..colour }, std.f32.clamp(speck * 3.0 - 1.6, 0.0, 1.0))
     for i in 0..spots.len() {
         let (cx, cy, radius) = spots[i]
-        p = over(p, rgb(colour.r * 0.55, colour.g * 0.55, colour.b * 0.55), disc(x, y, cx, cy + 0.05, radius))
-        p = over(p, colour, disc(x, y, cx, cy, radius * 0.9))
-        p = over(p, light, disc(x, y, cx - radius * 0.3, cy - radius * 0.3, radius * 0.35))
+        // The shade each rock casts on the bed, then the rock: dark below, bright above.
+        p = over(p, Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.5 }, disc(x, y, cx + radius * 0.22, cy + radius * 0.28, radius * 1.02))
+        p = over(p, tone(colour, 0.5), disc(x, y, cx, cy + radius * 0.1, radius))
+        p = over(p, colour, disc(x, y, cx - radius * 0.04, cy - radius * 0.04, radius * 0.88))
+        p = over(p, tone(colour, 1.18), disc(x, y, cx - radius * 0.18, cy - radius * 0.2, radius * 0.6))
+        p = over(p, light, disc(x, y, cx - radius * 0.34, cy - radius * 0.36, radius * 0.27))
     }
     p
 }
@@ -844,9 +872,15 @@ pub fn paint_icon(size: u32) -> Vec<u8> {
     out
 }
 
-/// The atlas with straight (not premultiplied) alpha, as image files store it.
-pub fn paint_atlas_straight() -> Vec<u8> {
-    let px = paint_atlas()
+/// Side of a cell of the icon sheet, in pixels: half the atlas's. The HUD shows icons
+/// at 18 to 34 CSS pixels, so the page need not download the sprites at the size the map
+/// draws them.
+pub const ICON_PX: u32 = 64u32
+
+/// The atlas at half size with straight (not premultiplied) alpha, as image files store
+/// it: `ATLAS_COLS * ICON_PX` by `ATLAS_ROWS * ICON_PX` pixels.
+pub fn paint_icon_sheet() -> Vec<u8> {
+    let px = halved(paint_atlas(), ATLAS_COLS * CELL_PX, ATLAS_ROWS * CELL_PX)
     for i in 0..(px.len() / 4) {
         let alpha = px[i * 4 + 3].to_u32()
         if alpha == 0u32 || alpha == 255u32 { continue }
@@ -855,4 +889,23 @@ pub fn paint_atlas_straight() -> Vec<u8> {
         }
     }
     px
+}
+
+/// An RGBA image of `width` by `height` pixels (both even) at half size: every pixel is
+/// the mean of a block of four. On premultiplied pixels that mean is exact.
+pub fn halved(px: Vec<u8>, width: u32, height: u32) -> Vec<u8> {
+    let w = (width / 2u32).to_u64()
+    let h = (height / 2u32).to_u64()
+    let row = width.to_u64() * 4
+    let out = Vec.filled(w * h * 4, 0u8)
+    for y in 0..h {
+        for x in 0..w {
+            let at = y * 2 * row + x * 8
+            for k in 0..4u64 {
+                let sum = px[at + k].to_u32() + px[at + 4 + k].to_u32() + px[at + row + k].to_u32() + px[at + row + 4 + k].to_u32()
+                out[(y * w + x) * 4 + k] = ((sum + 2u32) / 4u32).to_u8()
+            }
+        }
+    }
+    out
 }

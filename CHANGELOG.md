@@ -63,6 +63,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Sprites are painted at twice the resolution; machines have bevelled casings; deposits
+  are continuous rocky outcrops.
 - Feedback: the objective's count jumps and its bar glows on every delivery, stock
   counts blink when they change, a refusal shakes. Machines cast a contact shadow;
   assemblers light the ground and throw sparks, miners raise dust, storages flash as

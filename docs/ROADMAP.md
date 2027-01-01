@@ -139,6 +139,8 @@ discover it.
 - [x] Feedback and light: delivery jumps in the HUD, contact shadows, work lights, sparks,
       dust, storage flash
 
+- [x] Textures: 128-pixel atlas cells, bevelled casings, deposits as outcrops
+
 ## Not done
 
 Things a reader might assume were done and were not:

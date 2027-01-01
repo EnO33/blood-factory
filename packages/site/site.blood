@@ -85,9 +85,9 @@ priv fn icon_png(size: u32) -> Vec<u8> fails { image.Error } {
 /// icons in the HUD, and returns the address of the style sheet.
 priv fn add_icon_sheet(mut site: web.build.Site) -> str fails { image.Error } {
     let sheet = image.png_encode(image.Image {
-        w: factory.render.ATLAS_COLS * factory.render.CELL_PX,
-        h: factory.render.ATLAS_ROWS * factory.render.CELL_PX,
-        pixels: factory.render.paint_atlas_straight(),
+        w: factory.render.ATLAS_COLS * factory.render.ICON_PX,
+        h: factory.render.ATLAS_ROWS * factory.render.ICON_PX,
+        pixels: factory.render.paint_icon_sheet(),
     })?
     let sheet_url = site.add_asset_bytes("sprites.png", move sheet)
     let css: [u8] = factory.ui.icon_css(sheet_url)

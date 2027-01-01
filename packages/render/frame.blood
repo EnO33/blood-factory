@@ -36,6 +36,10 @@ priv const DRILL_SPEED: f32 = 7.0
 priv const BADGE_SIZE: f32 = 0.36
 priv const BADGE_OFFSET: f32 = 0.27
 
+/// A deposit tile is drawn this large: its edge is clear in the atlas, so at exactly one
+/// tile the ground would show between two of them.
+priv const DEPOSIT_SIZE: f32 = 1.1
+
 /// The dark patch under a machine where it meets the ground, in tiles.
 priv const OCCLUSION_SIZE: f32 = 1.5
 
@@ -431,7 +435,8 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
         for x in view.x0..view.x1 {
             let at = factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }
             if w.ore_at(at) is .Some(ore) {
-                push_sprite(mut out, x.to_f32() + 0.5, y.to_f32() + 0.5, 1.0, .North, ore_sprite(ore), 1.0)
+                // A little over a tile, so that neighbouring tiles join into one outcrop.
+                push_sprite(mut out, x.to_f32() + 0.5, y.to_f32() + 0.5, DEPOSIT_SIZE, .North, ore_sprite(ore), 1.0)
                 count += 1u32
             } else if w.cell_at(at).is_none() {
                 if decor_at(w.seed(), x, y) is .Some(d) {

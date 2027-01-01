@@ -229,23 +229,32 @@ test "the icon is opaque and shows the machine on a dark ground" {
     assert corner < 120u32 && brightest > 500u32
 }
 
-test "the straight-alpha atlas keeps opaque and clear pixels and brightens the soft edges" {
-    let pre = paint_atlas()
-    let straight = paint_atlas_straight()
-    assert pre.len() == straight.len()
-    let softened: u64 = 0
-    for i in 0..(pre.len() / 4) {
-        let alpha = pre[i * 4 + 3]
-        assert straight[i * 4 + 3] == alpha
-        if alpha == 0u8 || alpha == 255u8 {
-            assert straight[i * 4] == pre[i * 4] && straight[i * 4 + 1] == pre[i * 4 + 1]
-        } else {
-            // Dividing by the alpha can only raise a channel.
-            assert straight[i * 4] >= pre[i * 4] && straight[i * 4 + 2] >= pre[i * 4 + 2]
-            softened += 1
-        }
-    }
-    assert softened > 1000
+test "the icon sheet is the atlas at half size, with straight alpha" {
+    let sheet = paint_icon_sheet()
+    assert ICON_PX * 2u32 == CELL_PX
+    assert sheet.len() == (ATLAS_COLS * ICON_PX * ATLAS_ROWS * ICON_PX * 4u32).to_u64()
+    // The middle of the iron plate's cell is opaque and pale; the corner of the cell is clear.
+    let cell = item_sprite(.IronPlate).cell()
+    let left = cell % ATLAS_COLS * ICON_PX
+    let top = cell / ATLAS_COLS * ICON_PX
+    let middle = (((top + ICON_PX / 2u32) * ATLAS_COLS * ICON_PX + left + ICON_PX / 2u32) * 4u32).to_u64()
+    let corner = ((top * ATLAS_COLS * ICON_PX + left) * 4u32).to_u64()
+    assert sheet[middle + 3] == 255u8 && sheet[middle] > 150u8 && sheet[corner + 3] == 0u8
+}
+
+test "halving an image averages blocks of four pixels" {
+    // Two by two pixels: red, green, blue and clear.
+    let px: Vec<u8> = [
+        255u8, 0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8,
+        0u8, 0u8, 255u8, 255u8, 0u8, 0u8, 0u8, 0u8,
+    ]
+    assert halved(px, 2u32, 2u32) == [64u8, 64u8, 64u8, 191u8]
+    // Four by two: two blocks side by side stay apart.
+    let wide: Vec<u8> = [
+        8u8, 8u8, 8u8, 8u8, 8u8, 8u8, 8u8, 8u8, 100u8, 0u8, 0u8, 200u8, 100u8, 0u8, 0u8, 200u8,
+        8u8, 8u8, 8u8, 8u8, 8u8, 8u8, 8u8, 8u8, 100u8, 0u8, 0u8, 200u8, 100u8, 0u8, 0u8, 200u8,
+    ]
+    assert halved(wide, 4u32, 2u32) == [8u8, 8u8, 8u8, 8u8, 100u8, 0u8, 0u8, 200u8]
 }
 
 test "shadows are drawn after the deposits and before every building" {
