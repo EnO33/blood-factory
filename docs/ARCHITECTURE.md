@@ -36,8 +36,8 @@ graph TD
 | `sim` | merged | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
 | `persistence` | merged (format version 1) | none | Serialises a world to versioned JSON text and back (ADR 5). |
 | `render` | merged | none | Camera, a sprite atlas painted in code, and frames as `web.GpuBuffer` commands. |
-| `ui` | in progress: gestures and the editor; HUD views next | none | The gesture recogniser, the editing tools it drives, and the HUD. |
-| `app` | in progress: frame loop and drawing; input, HUD and saving next | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
+| `ui` | in progress: gestures, the editor and the build bar; HUD read-outs next | none | The gesture recogniser, the editing tools it drives, and the HUD. |
+| `app` | in progress: frame loop, drawing, touch input and build bar; HUD read-outs and saving next | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
 | `proto` | merged | none | Rendering prototype kept as a stress test (ADR 2). |
 | `site` | merged | `Fs`, `Stdio`, `Env` | Native program that assembles the static site. |
 | `tools` | merged | `Process`, `Fs`, `Stdio`, `Env`, `Clock` | Native program: build and timed verification. |
@@ -105,6 +105,16 @@ a finger to a command is tested natively:
 | Erase | remove | remove everything crossed |
 
 With any tool, two fingers pan and pinch.
+
+**From the page to the editor.** The canvas has four handlers (pointer down, move, up,
+cancel); the island captures each pointer on its way down so a finger that slides over the
+HUD keeps drawing. blood-web finds the handler of a DOM event by re-running `draw`, so
+`draw` stays small, and the island asks for a real redraw only when something the HUD shows
+may have changed: after a tap, at the end of a drag, on a button press, and otherwise four
+times a second.
+
+**The HUD is DOM.** `packages/ui/hud.blood` draws it as blood-web views with its own message
+type (`Press`), which the island lifts into its own with `View.scope`.
 
 ## Rendering
 

@@ -1,0 +1,89 @@
+/// The HUD: the buttons and read-outs drawn over the map, as blood-web views.
+namespace factory.ui
+
+/// A HUD button was pressed.
+@derive(Copy, Eq, Show)
+pub enum Press {
+    /// Take a tool in hand.
+    Pick(Tool)
+    /// Turn the selection, or the facing of the next building.
+    Rotate
+    /// Undo the last edit.
+    Undo
+}
+
+/// What the build bar shows.
+pub struct Bar {
+    pub tool: Tool
+    pub dir: factory.sim.Dir
+    pub can_undo: bool
+    /// Iron plates in stock: what buildings are paid with.
+    pub plates: u32
+    /// A short message for the player (why an edit was refused), or empty.
+    pub notice: str
+}
+
+/// An arrow for a facing.
+pub fn dir_arrow(d: factory.sim.Dir) -> str {
+    match d {
+        .North => "\u{2191}",
+        .East => "\u{2192}",
+        .South => "\u{2193}",
+        .West => "\u{2190}",
+    }
+}
+
+/// One sentence telling the player why an edit was refused.
+pub fn rejection_text(r: factory.sim.Rejected) -> str {
+    match r {
+        .OffMap => "That is off the map.",
+        .Occupied => "There is already a building here.",
+        .Vacant => "Nothing to change here.",
+        .NeedsDeposit => "A miner must stand on an ore deposit.",
+        .CannotAfford => "Not enough in stock to build this.",
+        .NotAnAssembler => "Only assemblers have a recipe.",
+        .NotAnAssemblerRecipe => "An assembler cannot make that.",
+        .NoChange => "Already set that way.",
+    }
+}
+
+priv fn tool_class(active: bool) -> str {
+    if active { "btn is-on" } else { "btn" }
+}
+
+/// The cost of a building as text, for its button: the iron plates, plus a mark when it
+/// also needs something else.
+priv fn cost_text(kind: factory.content.Kind) -> str {
+    let cost = kind.cost()
+    if cost[1].count > 0u32 { "${cost[0].count}+" } else { "${cost[0].count}" }
+}
+
+/// Draws the build bar: tools on the first row, buildings on the second.
+pub fn draw_bar(bar: Bar, mut v: web.View<Press>) {
+    if !bar.notice.is_empty() {
+        v.cls_text("div", "notice", bar.notice)
+    }
+    v.cls("div", "dock") { v =>
+        v.cls("div", "dock__row") { v =>
+            v.button("inspect", "Select", .Pick(.Inspect), class: tool_class(bar.tool == .Inspect))
+            v.button("erase", "Erase", .Pick(.Erase), class: tool_class(bar.tool == .Erase))
+            v.button("rotate", "Turn ${dir_arrow(bar.dir)}", .Rotate, class: "btn", label: "Turn")
+            v.button("undo", "Undo", .Undo, class: "btn", disabled: !bar.can_undo)
+            v.cls_text("span", "dock__stock", "${bar.plates} plates")
+        }
+        v.cls("div", "dock__row") { v =>
+            for i in 0..factory.content.KIND_COUNT {
+                let kind = factory.content.KINDS[i]
+                let key = "build-${i}"
+                let name = kind.name()
+                let class = if bar.tool == .Build(kind) { "btn btn--build is-on" } else { "btn btn--build" }
+                v.el("button", key: key, class: class, label: name) { v =>
+                    v.attr("type", "button")
+                    v.on_click(.Pick(.Build(kind)))
+                    v.cls_text("span", "btn__name", name)
+                    v.cls_text("span", "btn__cost", cost_text(kind))
+                }
+            }
+        }
+    }
+}

@@ -35,6 +35,8 @@ export class Browser {
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   private sessionId = "";
+  private targetId = "";
+  private device: Device = IPHONE;
   private proc!: ReturnType<typeof Bun.spawn>;
   private profile = "";
   readonly logs: string[] = [];
@@ -79,19 +81,8 @@ export class Browser {
       b.ws.onerror = () => reject(new Error("cannot connect to Chromium"));
     });
     b.ws.onmessage = (ev) => b.onMessage(JSON.parse(String(ev.data)));
-    const { targetId } = await b.send("Target.createTarget", { url: "about:blank" }, false);
-    const { sessionId } = await b.send("Target.attachToTarget", { targetId, flatten: true }, false);
-    b.sessionId = sessionId;
-    await b.send("Page.enable");
-    await b.send("Runtime.enable");
-    await b.send("Emulation.setDeviceMetricsOverride", {
-      width: device.width,
-      height: device.height,
-      deviceScaleFactor: device.dpr,
-      mobile: true,
-    });
-    await b.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-    await b.send("Emulation.setUserAgentOverride", { userAgent: device.userAgent });
+    b.device = device;
+    await b.newTab();
     // A slow launch is almost always the browser process itself; say which part it was.
     const t2 = performance.now();
     if (t2 - t0 > 2000) {
@@ -99,6 +90,29 @@ export class Browser {
       console.log(b.startupLog.trim().split("\n").map((l) => "  chromium: " + l).join("\n"));
     }
     return b;
+  }
+
+  /// Opens a fresh tab with the device emulation and makes it the current page, closing the
+  /// previous one. Each test suite starts in its own tab: in headless Chromium a two-finger
+  /// gesture on one page can leave the synthetic touch input dead on the next page of the
+  /// same tab.
+  async newTab() {
+    const previous = this.targetId;
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" }, false);
+    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true }, false);
+    this.targetId = targetId;
+    this.sessionId = sessionId;
+    await this.send("Page.enable");
+    await this.send("Runtime.enable");
+    await this.send("Emulation.setDeviceMetricsOverride", {
+      width: this.device.width,
+      height: this.device.height,
+      deviceScaleFactor: this.device.dpr,
+      mobile: true,
+    });
+    await this.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await this.send("Emulation.setUserAgentOverride", { userAgent: this.device.userAgent });
+    if (previous) await this.send("Target.closeTarget", { targetId: previous }, false);
   }
 
   private async readEndpoint(): Promise<string> {

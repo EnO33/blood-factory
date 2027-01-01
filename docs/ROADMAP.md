@@ -45,9 +45,11 @@ documentation.
 
 - [x] `ui` (1/2): gesture recogniser and editor (tools, conveyor tracing, selection)
 
+- [x] `app` (2/n): touch input wired to the editor, build bar, undo, notices. **The game is
+      playable**: buildings can be placed, traced, turned, erased and undone by touch
+
 ## Next
 
-- [ ] `app`: wire pointer events to the editor; build bar
 - [ ] `app`: HUD (stocks, rates, objective), pause and speed, undo
 - [ ] `app`: autosave, export and import
 - [ ] `app`: tutorial, debug overlay

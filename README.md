@@ -8,9 +8,21 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 [docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md).
 
 - **Play:** https://eno33.github.io/blood-factory/
-- **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today the site shows the map of a new
-  game; building is not wired to touch input yet. The go/no-go rendering prototype stays at
-  `/proto/`.
+- **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today you can build a factory by
+  touch and it runs; objectives, stocks, saving and the tutorial are not on screen yet. The
+  go/no-go rendering prototype stays at `/proto/`.
+
+## How to play
+
+| Gesture | Effect |
+| --- | --- |
+| Tap a building button, then tap the map | place that building, facing the way the Turn button shows |
+| Tap a building of the kind in hand | turn it |
+| Drag with the conveyor in hand | trace a line of conveyors; it is built when you lift your finger |
+| Erase, then tap or drag | remove buildings (their cost is refunded) |
+| Select, then tap a building | select it; drag moves the map |
+| Two fingers | move the map; pinch to zoom |
+| Undo | take back the last edit, a whole traced line at once |
 
 No application JavaScript is written by hand: the game is a freestanding WebAssembly module
 and the only JS in the page is blood-web's own runtime.
