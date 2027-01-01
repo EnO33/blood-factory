@@ -45,6 +45,43 @@ pub struct World {
     /// Items that left the game (crafted into something else, or locked in buildings as
     /// their cost until they are removed), by item.
     priv used: [u64; 8]
+    /// Index into `factory.content.LEVELS` of the current objective; `LEVEL_COUNT` in free play.
+    priv level: u32
+    /// Items delivered to storage since the current level started, by item.
+    priv delivered: [u32; 8]
+    /// Working memory and statistics derived from the rest. Never part of equality or saves.
+    priv derived: Derived
+}
+
+/// Seconds of delivery history kept for the per-minute rates.
+priv const RATE_SECONDS: u32 = 60u32
+
+/// State that is recomputed as the simulation runs and that does not define the game:
+/// the per-tick offer table and the delivery-rate window. Two worlds that differ only here
+/// are the same game, so `Derived` always compares equal.
+pub struct Derived {
+    /// Per tile, set during a tick: 0, or `Dir.index() + 1` of the way the building on that
+    /// tile offers its ready item.
+    priv offers: Vec<u8>
+    /// Deliveries per second for the last `RATE_SECONDS`, `ITEM_COUNT` counters per second.
+    priv window: Vec<u16>
+    /// The second of `window` being filled.
+    priv second: u32
+    /// Deliveries over the whole window, by item: the rate per minute.
+    priv rates: [u32; 8]
+}
+
+impl std.Eq for Derived {
+    fn eq(_a: Self, _b: Self) -> bool { true }
+}
+
+priv fn Derived.new(tiles: u64) -> Derived {
+    Derived {
+        offers: Vec.filled(tiles, 0u8),
+        window: Vec.filled((RATE_SECONDS.to_u64()) * factory.content.ITEM_COUNT, 0u16),
+        second: 0u32,
+        rates: [0u32; 8],
+    }
 }
 
 /// A new game on a map generated from `config`, or why the map is not supported.
@@ -60,6 +97,9 @@ pub fn World.new(config: MapConfig) -> Result<World, BadMap> {
         stock: [0u32; 8],
         made: [0u64; 8],
         used: [0u64; 8],
+        level: 0u32,
+        delivered: [0u32; 8],
+        derived: Derived.new(tiles),
     }
     for i in 0..factory.content.STARTING_STOCK.len() {
         grant(mut w, factory.content.STARTING_STOCK[i])
@@ -106,10 +146,10 @@ pub fn World.neighbor(w: World, at: u64, d: Dir) -> Option<u64> {
 /// The ore deposit under `p`, if any.
 pub fn World.ore_at(w: World, p: Pos) -> Option<factory.content.Ore> {
     let at = w.index_of(p)?
-    w.ore_index(at)
+    ore_under(w, at)
 }
 
-priv fn World.ore_index(w: World, at: u64) -> Option<factory.content.Ore> {
+priv fn ore_under(w: World, at: u64) -> Option<factory.content.Ore> {
     if w.ores[at] == 0u8 { .None } else { factory.content.Ore.from_index((w.ores[at] - 1u8).to_u64()) }
 }
 
@@ -127,6 +167,15 @@ pub fn World.buildings(w: World) -> [u32] { w.active }
 
 /// How many of `item` the player has in stock.
 pub fn World.stock(w: World, item: factory.content.Item) -> u32 { w.stock[item.index()] }
+
+/// Index of the current level in `factory.content.LEVELS`; `LEVEL_COUNT` means free play.
+pub fn World.level(w: World) -> u64 { w.level.to_u64() }
+
+/// How many of `item` were delivered to storage since the current level started.
+pub fn World.delivered(w: World, item: factory.content.Item) -> u32 { w.delivered[item.index()] }
+
+/// How many of `item` were delivered to storage over the last minute of game time.
+pub fn World.rate_per_minute(w: World, item: factory.content.Item) -> u32 { w.derived.rates[item.index()] }
 
 /// Adds items to the stock from outside the simulation's own production.
 priv fn grant(mut w: World, s: factory.content.Stack) {

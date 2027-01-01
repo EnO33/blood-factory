@@ -33,7 +33,7 @@ graph TD
 | Package | State | Capabilities | Role |
 | --- | --- | --- | --- |
 | `content` | merged | none | Typed constant tables. No behaviour beyond lookups. |
-| `sim` | in progress: map and world; commands and ticks next | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
+| `sim` | in progress: map, world, commands and ticks; undo and replay next | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
 | `persistence` | planned | none | Serialises a world to versioned text and back, with migrations. |
 | `render` | planned | none | Turns world state and a camera into `web.GpuBuffer` frames. |
 | `ui` | planned | none | HUD views and the gesture recogniser that turns pointer events into intents. |

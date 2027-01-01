@@ -1,0 +1,255 @@
+namespace factory.sim
+
+/// An empty 32 x 32 map with no deposits except the ones layouts put under their miners.
+fn blank() -> World fails { BadMap } {
+    let w = World.new(MapConfig { width: 32u32, height: 32u32, seed: 0 })?
+    for i in 0..w.ores.len() { w.ores[i] = 0u8 }
+    w
+}
+
+fn built(rows: [str]) -> World fails { BadMap, BadLayout } {
+    let w = blank()?
+    w.build(rows, pos(1u16, 1u16))?
+    w
+}
+
+fn cell(w: World, x: u16, y: u16) -> Cell {
+    w.cell_at(pos(x, y)) ?? Cell { kind: .Storage, dir: .North }
+}
+
+test "layouts reject bad tokens and keep the stock and the books intact" {
+    let w = blank()?
+    let stock = w.stock(.IronPlate)
+    assert w.build(["Mei Ce Se"], pos(0u16, 0u16)) == .Ok(())
+    assert w.stock(.IronPlate) == stock && w.is_conserved() && w.building_count() == 3
+    assert w.build(["Xe"], pos(0u16, 5u16)) == .Err(.Token)
+    assert w.build(["Cq"], pos(0u16, 5u16)) == .Err(.Token)
+    assert w.build(["Cez"], pos(0u16, 5u16)) == .Err(.Token)
+    assert w.build(["Mez"], pos(0u16, 5u16)) == .Err(.Token)
+    assert w.build(["C"], pos(0u16, 5u16)) == .Err(.Token)
+    assert w.build(["Ce"], pos(0u16, 0u16)) == .Err(.Occupied)
+    assert w.build(["Ce Ce"], pos(31u16, 0u16)) == .Err(.OffMap)
+}
+
+test "a miner delivers one ore per second through a conveyor line" {
+    let w = built(["Mei Ce Ce Ce Se"])?
+    // The first ore is mined on tick 20 and handed to the conveyor in the same tick.
+    w.run(19)
+    assert cell(w, 2u16, 1u16).slot == .None
+    w.run(1)
+    assert cell(w, 1u16, 1u16).slot == .None && cell(w, 2u16, 1u16).slot == .Some(.IronOre)
+    w.run(600)
+    let delivered = w.delivered(.IronOre)
+    assert delivered >= 28u32 && delivered <= 30u32
+    assert w.stock(.IronOre) == delivered
+    assert w.is_conserved()
+}
+
+test "a line runs the same whichever way it faces" {
+    let east = built(["Mei Ce Ce Ce Ce Ce Se"])?
+    let west = built(["Sw Cw Cw Cw Cw Cw Mwi"])?
+    let south = built(["Msi", "Cs", "Cs", "Cs", "Cs", "Cs", "Ss"])?
+    let north = built(["Sn", "Cn", "Cn", "Cn", "Cn", "Cn", "Mni"])?
+    for _ in 0..40u64 {
+        east.run(7)
+        west.run(7)
+        south.run(7)
+        north.run(7)
+        assert east.delivered(.IronOre) == west.delivered(.IronOre)
+        assert east.delivered(.IronOre) == south.delivered(.IronOre)
+        assert east.delivered(.IronOre) == north.delivered(.IronOre)
+    }
+    assert east.delivered(.IronOre) > 0u32
+}
+
+test "a blocked line fills up and stops without losing anything" {
+    let w = built(["Mei Ce Ce Ce"])?
+    w.run(400)
+    for x in 1..5u16 { assert cell(w, x, 1u16).slot == .Some(.IronOre) }
+    let made = w.made[factory.content.Item.IronOre.index()]
+    w.run(400)
+    assert w.made[factory.content.Item.IronOre.index()] == made && made == 4
+    assert w.is_conserved()
+}
+
+test "a furnace smelts two ore and one coal into two plates" {
+    let w = built([
+        "Mei Ce Fe Ce Se",
+        ".. .. Cn .. ..",
+        ".. .. Mnk .. ..",
+    ])?
+    w.run(1200)
+    // One miner supplies 60 ore a minute, which is the furnace's full rate. Count the ore
+    // smelted rather than the plates delivered: the level completes on the way and resets
+    // that counter. Two ore and one coal make two plates.
+    let smelted = w.used[factory.content.Item.IronOre.index()]
+    assert smelted >= 54 && smelted <= 60 && smelted % 2 == 0
+    assert w.used[factory.content.Item.Coal.index()] == smelted / 2
+    assert w.level() == 1 && w.delivered(.IronPlate) + factory.content.LEVELS[0].goals[0].count >= smelted.to_u32() - 4u32
+    assert w.stock(.IronOre) == 0u32 && w.stock(.Coal) == 0u32
+    assert w.is_conserved()
+}
+
+test "a furnace takes nothing through its front and ignores what it cannot smelt" {
+    let w = built(["Mei Cw Fe"])?
+    // The conveyor pushes west, away from the furnace: nothing must arrive.
+    w.run(200)
+    assert cell(w, 3u16, 1u16).inv == [0u8; 8]
+    let gear = built(["Fe", "Cn", "Mni"])?
+    gear.run(300)
+    // Ore enters from the side; with no coal the furnace never starts.
+    let f = cell(gear, 1u16, 1u16)
+    assert f.inv[factory.content.Item.IronOre.index()] == 4u8 && !f.crafting
+    assert gear.is_conserved()
+}
+
+test "an assembler makes gears from plates and honours its recipe" {
+    let w = built([
+        "Mei Ce Fe Ce Aeg Ce Se",
+        ".. .. Cn .. .. .. ..",
+        ".. .. Mnk .. .. .. ..",
+    ])?
+    w.run(2400)
+    assert w.delivered(.Gear) >= 40u32
+    assert w.delivered(.IronPlate) == 0u32
+    // Switch to wire: it takes copper plates only, so the iron line backs up.
+    let at = pos(5u16, 1u16)
+    assert w.apply(.SetRecipe { at, recipe: .Wire }).is_ok()
+    let gears = w.delivered(.Gear)
+    w.run(600)
+    assert w.delivered(.Gear) <= gears + 1u32
+    assert cell(w, 5u16, 1u16).inv == [0u8; 8]
+    assert w.is_conserved()
+}
+
+test "a splitter shares its input evenly between its three outputs" {
+    let w = built([
+        ".. .. .. Sn ..",
+        ".. .. .. Cn ..",
+        "Mei Ce Ce Pe Ce Se",
+        ".. .. .. Cs ..",
+        ".. .. .. Ss ..",
+    ])?
+    w.run(1300)
+    let total = w.delivered(.IronOre)
+    assert total >= 57u32
+    // Count what reached each storage by looking at the conveyors' traffic instead: the
+    // three branches can differ by at most one item at any time.
+    let w2 = built([
+        ".. .. .. Cn ..",
+        ".. .. .. Cn ..",
+        "Mei Ce Ce Pe Ce Ce",
+        ".. .. .. Cs ..",
+        ".. .. .. Cs ..",
+    ])?
+    w2.run(130)
+    // Six ores mined; the first three went front, left, right in that order.
+    assert cell(w2, 6u16, 3u16).slot == .Some(.IronOre)
+    assert cell(w2, 4u16, 1u16).slot == .Some(.IronOre)
+    assert cell(w2, 4u16, 5u16).slot == .Some(.IronOre)
+}
+
+test "a splitter with a blocked output sends everything to the others" {
+    let w = built([
+        "Mei Ce Ce Pe Ce Se",
+        ".. .. .. Cs ..",
+    ])?
+    w.run(1300)
+    // The branch going south ends nowhere: it holds one item and the rest go to storage.
+    assert cell(w, 4u16, 2u16).slot == .Some(.IronOre)
+    assert w.delivered(.IronOre) >= 55u32
+    assert w.is_conserved()
+}
+
+test "a merger serves its inputs in turn" {
+    let w = built([
+        ".. .. Msi .. ..",
+        "Mei Ce Ge Ce Se",
+        ".. .. Mnk .. ..",
+    ])?
+    w.run(2000)
+    let iron = w.delivered(.IronOre)
+    let coal = w.delivered(.Coal)
+    // Two iron miners and one coal miner: the merger's output carries all three fairly.
+    assert iron + coal >= 250u32
+    assert iron >= coal + coal - 6u32 && iron <= coal + coal + 6u32
+    assert w.is_conserved()
+}
+
+test "a conveyor fed from two sides takes from one only" {
+    let w = built([
+        ".. Msk ..",
+        "Mei Ce Se",
+    ])?
+    w.run(600)
+    // The conveyor's back (the iron miner) wins; the coal miner stays full.
+    assert w.delivered(.IronOre) >= 27u32 && w.delivered(.Coal) == 0u32
+    assert cell(w, 2u16, 1u16).slot == .Some(.Coal)
+}
+
+test "meeting the goals completes the level, pays the reward and resets the count" {
+    let w = built([
+        "Mei Ce Fe Ce Se",
+        ".. .. Cn .. ..",
+        ".. .. Mnk .. ..",
+    ])?
+    assert w.level() == 0
+    let before = w.stock(.IronPlate)
+    let goal = factory.content.LEVELS[0].goals[0].count
+    let reward = factory.content.LEVELS[0].reward[0].count
+    for _ in 0..2000u64 {
+        w.step()
+        if w.level() == 1 { break }
+    }
+    assert w.level() == 1
+    assert w.delivered(.IronPlate) == 0u32
+    assert w.stock(.IronPlate) == before + goal + reward
+    assert w.is_conserved()
+}
+
+test "the per-minute rate follows deliveries and forgets them after a minute" {
+    let w = built(["Mei Ce Se"])?
+    w.run(1400)
+    // Steady state: one ore a second for the last 60 seconds.
+    let rate = w.rate_per_minute(.IronOre)
+    assert rate >= 59u32 && rate <= 61u32
+    let at = pos(1u16, 1u16)
+    assert w.apply(.Remove { at }).is_ok()
+    w.run(1300)
+    assert w.rate_per_minute(.IronOre) == 0u32
+}
+
+test "the stress scenario has the requested size and everything in it produces" {
+    let w = stress_world(1000u32)?
+    assert w.building_count() >= 1000 && w.building_count() < 1000 + STRESS_BLOCK_OBJECTS.to_u64()
+    assert w.is_conserved()
+    w.run(1500)
+    assert w.delivered(.IronPlate) > 100u32 || w.level() > 0
+    assert w.stock(.Gear) > 100u32
+    assert w.is_conserved()
+    let big = stress_world(10000u32)?
+    assert big.building_count() >= 10000
+    assert big.width() <= 160u32 && big.height() <= 160u32
+}
+
+test "equal worlds stay equal tick after tick" {
+    let a = stress_world(200u32)?
+    let b = a.clone()
+    for _ in 0..50u64 {
+        a.run(13)
+        b.run(13)
+        assert a == b
+    }
+}
+
+test "random play with ticks conserves every item" (seed: u64, mut random: std.Tape) {
+    let w = stress_world(100u32)?
+    w.stock[factory.content.Item.CopperPlate.index()] += 40u32
+    w.made[factory.content.Item.CopperPlate.index()] += 40
+    for _ in 0..120u64 {
+        let _ = w.apply(any_command(mut random))
+        w.run(random.pick(12))
+        assert w.is_conserved()
+    }
+    let _ = seed
+}

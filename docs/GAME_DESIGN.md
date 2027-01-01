@@ -2,7 +2,6 @@
 
 Rules, recipes and balance of Blood Factory. Every number here is data in
 `packages/content`; when the two disagree, the code is right and this file is stale.
-Sections marked *(planned)* describe rules whose simulation code is not merged yet.
 
 ## The loop
 
@@ -72,6 +71,42 @@ command that undoes it, or is rejected with a reason and changes nothing.
 
 A conveyor takes items from **one** side: the first of back, left, right that has a building
 pushing into it. To join two lines, use a merger.
+
+## How a tick works
+
+The simulation advances in fixed steps, 20 per second of game time. Each tick has three
+phases, each a pass over all buildings:
+
+1. **Work.** A conveyor, splitter or merger moves its item one step along (5 steps per
+   tile). A miner mines (one ore every 20 ticks, held until it can be handed over). A furnace
+   or assembler advances its craft, or starts one when it holds the inputs and has room for
+   the output.
+2. **Offer.** Every building with an item ready to leave chooses the neighbour it offers it
+   to, looking only at the state left by phase 1. A splitter tries its three outputs in
+   rotation, starting after the one it served last.
+3. **Accept.** Every building takes what was offered to it. A conveyor or splitter holds one
+   item, so it accepts only when empty. A merger serves its three inputs in rotation. A
+   machine takes an input until it holds two crafts' worth of it. A storage takes
+   everything.
+
+Because offers are fixed before anything moves, the outcome does not depend on the order in
+which buildings are visited: a line behaves the same facing north, east, south or west (a
+test runs the four side by side). An item moves into a tile only if that tile was empty at
+the start of the phase, so a full line advances like a real queue, one gap at a time.
+
+Details that matter when building:
+
+- A building hands an item over on the same tick it becomes ready, if the neighbour accepts.
+- A furnace or assembler never takes items through its front, and only takes items its
+  recipe uses. A craft's inputs stay inside the machine until the craft ends, so removing a
+  machine mid-craft returns them.
+- **Mixed lines can jam.** A conveyor carrying ore and coal into one furnace side stops for
+  good when the item at its head is one the furnace is full of. Feed each input from its own
+  side instead.
+- A level completes at the end of the tick in which its last goal is met. The reward goes
+  to the stock and the delivery counters restart for the next level.
+- The delivery rate shown per item is the number delivered to storage over the last 60
+  seconds of game time.
 
 ## Conservation
 

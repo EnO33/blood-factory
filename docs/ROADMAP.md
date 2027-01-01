@@ -21,11 +21,13 @@ documentation.
 - [x] `sim` (2/4): commands (place, remove, turn, set recipe) with typed rejections and
       inverses; conservation law
 
+- [x] `sim` (3/4): ticks (miners, conveyors, splitters, mergers, machines, storage), levels,
+      delivery rates; text layouts and the stress scenario
+
 ## Next
 
+- [ ] Tick benchmark at 1k and 10k objects, native and WASM, with the budget enforced in CI
 - [ ] `sim`: undo history and command log (replay)
-- [ ] `sim` (3/4): ticks (miners, conveyors, splitters, mergers, machines, storage) and the
-      tick benchmark at 1k and 10k objects
 - [ ] `sim` (4/4): property tests (conservation, replay), model checking of conveyor and splitter
 - [ ] `persistence`: versioned save format with migrations
 - [ ] `render`: world rendering over `web.GpuBuffer`
