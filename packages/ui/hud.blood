@@ -506,6 +506,25 @@ priv fn draw_stats(s: Stats, lang: factory.content.Lang, mut v: web.View<Press>)
             }
         }
     }
+    // Milestones: what is passed first, with a tick, then what is still ahead with how far.
+    let passed = factory.content.milestones_passed(s.made, s.buildings)
+    let count = 0u64
+    for i in 0..factory.content.MILESTONE_COUNT { if passed & (1u64 << i) != 0 { count += 1 } }
+    v.cls_text("div", "menu__title", "${lang.pick("Milestones", "Paliers")} ${count}/${factory.content.MILESTONE_COUNT}")
+    v.cls("div", "feats") { v =>
+        for i in 0..factory.content.MILESTONE_COUNT {
+            let feat = factory.content.MILESTONES[i]
+            let (have, need) = feat.progress(s.made, s.buildings)
+            let key = "feat-${i}"
+            v.el("div", key: key, class: on_class("feat", have >= need)) { v =>
+                v.cls_text("span", "feat__title", feat.title(lang))
+                v.cls_text("span", "feat__count", if have >= need { "\u{2713}" } else { "${have}/${need}" })
+                v.cls("span", "feat__bar") { v =>
+                    v.cls("span", "feat__fill") { v => v.attr("style", "width:${have * 100 / std.num.max(need, 1)}%") }
+                }
+            }
+        }
+    }
 }
 
 /// The menu: language, the save as text to copy and a box to paste one into, new game,

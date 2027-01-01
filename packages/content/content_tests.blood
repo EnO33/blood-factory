@@ -137,3 +137,24 @@ test "everything is unlocked by the level that first needs it, and the game star
     // The express belt costs steel: it comes once steel has been made.
     assert Kind.Express.unlocked_at() > Recipe.Steel.unlocked_at()
 }
+
+test "milestones count what was made and built, and never more than they ask" {
+    assert MILESTONES.len() == MILESTONE_COUNT && MILESTONE_COUNT <= 64
+    let made: [u64; 38] = [0u64; 38]
+    assert milestones_passed(made, 0) == 0
+    // 300 iron plates: the first milestone and no other.
+    made[Item.IronPlate.index()] = 300
+    assert milestones_passed(made, 10) == 1
+    assert MILESTONES[0].progress(made, 10) == (250, 250) && MILESTONES[1].progress(made, 10) == (300, 2500)
+    // Buildings are the last two.
+    assert milestones_passed(made, 50) == 1 | (1u64 << 12)
+    assert milestones_passed(made, 9999) == 1 | (1u64 << 12) | (1u64 << 13)
+    // Everything at once.
+    for i in 0..ITEM_COUNT { made[i] = 1000000 }
+    assert milestones_passed(made, 9999) == (1u64 << MILESTONE_COUNT) - 1
+    for i in 0..MILESTONE_COUNT {
+        for l in 0..LANGS.len() { assert !MILESTONES[i].title(LANGS[l]).is_empty() }
+        // What a milestone counts can be made: an item with a recipe, or buildings.
+        if MILESTONES[i] is .Made { item, count } { assert count > 0 && producible(item, 12) }
+    }
+}

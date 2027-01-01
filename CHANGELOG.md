@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Milestones: fourteen marks on what the factory has made and built, announced when
+  passed and listed in the menu.
 - Nine items and recipes (pipe, cable, lens, laser, generator, antenna, habitat,
   station, probe) and five levels, 21 to 25. Save format version 5.
 - Two buildings: the sorter, which sends a chosen item straight on and the rest out of

@@ -164,6 +164,8 @@ discover it.
 
 - [x] The station: nine items, nine recipes, levels 21 to 25, save format 5
 
+- [x] Milestones
+
 ## Not done
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been

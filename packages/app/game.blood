@@ -29,6 +29,8 @@ pub struct State {
     pub sound: SoundBox
     /// Whether the player chose the low quality look.
     pub low: bool
+    /// The milestones this game had passed when last looked at, as bits.
+    pub feats: u64
     /// Whether the objective shows its hint.
     pub hint: bool
     /// The title screen, while it is up.
@@ -110,6 +112,7 @@ pub fn new_game() -> State needs { Random } {
         menu: factory.ui.Menu {},
         sound: SoundBox {},
         low: false,
+        feats: 0,
         hint: true,
         title: .Fresh,
         glide: Glide {},
@@ -205,6 +208,8 @@ priv fn adopt(mut s: State, move world: factory.sim.World) {
     s.world = move world
     s.history = factory.sim.History.new()
     s.editor = factory.ui.Editor.new()
+    // What this game had already passed is not news.
+    s.feats = feats_of(s.world)
 }
 
 /// How far around the centre of the map a new game's first view must reach: the starting
@@ -268,6 +273,19 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
     let level = s.world.level()
     s.ticks = s.pace.advance(e.dt_ms)
     s.world.run(s.ticks.to_u64())
+    // A milestone passed since the last frame is announced, the first one if several.
+    let passed = feats_of(s.world)
+    let fresh = passed & (passed ^ s.feats)
+    s.feats = passed
+    if fresh != 0 {
+        for i in 0..factory.content.MILESTONE_COUNT {
+            if fresh & (1u64 << i) != 0 {
+                notify(mut s, "${s.lang.pick("Milestone", "Palier")} : ${factory.content.MILESTONES[i].title(s.lang)}")
+                s.cue = .Some(.Level)
+                break
+            }
+        }
+    }
     let expired = s.notice_frames == 1u32
     if s.notice_frames > 0u32 { s.notice_frames -= 1u32 }
     if expired { s.notice = "" }
@@ -536,6 +554,13 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         if !audio.is_empty() { cmds.audio(move audio) }
     }
     if redraw { s.hud_age = 0u32 } else { cmds.skip_draw() }
+}
+
+/// The milestones the factory `w` has passed, as bits.
+pub fn feats_of(w: factory.sim.World) -> u64 {
+    let made: [u64; 38] = [0u64; 38]
+    for i in 0..factory.content.ITEM_COUNT { made[i] = w.made(factory.content.ITEMS[i]) }
+    factory.content.milestones_passed(made, w.building_count())
 }
 
 /// How long a pop lasts, in milliseconds of real time, and how many may run at once.
