@@ -65,6 +65,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- A more natural land: relief from four sizes of detail down to grit, grass in the
+  hollows, rough earth, ridged rock with veins of ore, and foliage and boulders made of
+  small things instead of drawn shapes. Duller, earthier colours.
 - Scenery: trees, leafy bushes and mossy boulders, with relief and shade; what grows
   sways in the wind.
 - The land is reworked: tufts of grass with flowers, cracked dry earth with half-sunk

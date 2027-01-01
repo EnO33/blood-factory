@@ -185,6 +185,12 @@ noises (the slope to the south, and two to bend the map for the deposits). In th
 headless test the game page's suite takes 19 s instead of 17 s. On a phone it is not
 measured; the low setting skips the scatter outside deposits.
 
+**The land made natural.** The ground's relief is now four lookups of a noise that
+returns its slope (two of them only up close on the fine setting), instead of separate
+lookups for slopes; the scatter is searched only where a stone or a lump may lie. In the
+headless test the game page's suite takes 20 s (19 s before). Painting the atlas takes
+157 ms natively with the leafier crowns. On a phone none of it is measured.
+
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 

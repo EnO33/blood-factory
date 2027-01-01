@@ -157,6 +157,9 @@ discover it.
 
 - [x] Scenery reworked: trees, bushes, boulders, with relief, shade and sway
 
+- [x] Land and scenery made less cartoonish: a height field with grit, veined rock, leafy
+      crowns
+
 ## Not done
 
 - **The four steps of ADR 10 are done but none has been seen moving on a phone**: the
