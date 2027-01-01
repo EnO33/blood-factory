@@ -374,6 +374,37 @@ priv fn draw_goal(h: Hud, mut v: web.View<Press>) {
                 }
             }
         }
+        // What finishing this level earns, to look forward to.
+        if h.hint { draw_unlocks(h.level + 1, h.lang.pick("Unlocks", "D\u{00e9}bloque"), "goal__unlocks", h.lang, mut v) }
+    }
+}
+
+/// The buildings and recipes offered from `level` on, as a row of pictures after `label`.
+/// Draws nothing when that level unlocks nothing.
+priv fn draw_unlocks(level: u64, label: str, class: str, lang: factory.content.Lang, mut v: web.View<Press>) {
+    let any = false
+    for i in 0..factory.content.KIND_COUNT { any = any || factory.content.KINDS[i].unlocked_at() == level }
+    for i in 0..factory.content.RECIPE_COUNT { any = any || factory.content.RECIPE_LIST[i].unlocked_at() == level }
+    if !any || level == 0 { return }
+    v.cls("div", class) { v =>
+        v.cls_text("span", "unlock__label", label)
+        for i in 0..factory.content.KIND_COUNT {
+            let kind = factory.content.KINDS[i]
+            if kind.unlocked_at() != level { continue }
+            v.cls("span", "unlock unlock--kind") { v =>
+                icon(mut v, factory.render.building_sprite(kind, false))
+                v.cls_text("span", "unlock__name", kind.name(lang))
+            }
+        }
+        for i in 0..factory.content.RECIPE_COUNT {
+            let recipe = factory.content.RECIPE_LIST[i]
+            // A furnace chooses by itself: its recipes are not something to pick.
+            if recipe.unlocked_at() != level || recipe.spec().machine == .Furnace { continue }
+            v.cls("span", "unlock") { v =>
+                icon(mut v, factory.render.item_sprite(recipe.spec().output.item))
+                v.cls_text("span", "unlock__name", recipe.name(lang))
+            }
+        }
     }
 }
 
@@ -394,7 +425,7 @@ priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
 }
 
 /// The panel of the selected building: what it is, and what can be done to it.
-priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: factory.content.Lang, mut v: web.View<Press>) {
+priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, level: u64, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls("div", "panel") { v =>
         v.cls("div", "hand__head") { v =>
             icon(mut v, factory.render.building_sprite(c.kind, false))
@@ -412,7 +443,7 @@ priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: fa
             if c.kind.has_choice() {
                 for i in 0..factory.content.RECIPE_COUNT {
                     let spec = factory.content.RECIPES[i]
-                    if !c.kind.offers(spec.recipe) { continue }
+                    if !c.kind.offers(spec.recipe) || !spec.recipe.unlocked(level) { continue }
                     let key = "recipe-${i}"
                     let name = spec.recipe.name(lang)
                     v.el("button", key: key, class: on_class("btn btn--pick", c.recipe == .Some(spec.recipe)), label: name) { v =>
@@ -570,6 +601,7 @@ priv fn draw_completed(done: u64, lang: factory.content.Lang, mut v: web.View<Pr
                 }
             }
         }
+        draw_unlocks(done + 1, lang.pick("Unlocked", "D\u{00e9}bloqu\u{00e9}"), "card__unlocks", lang, mut v)
         let next = done + 1
         if next < factory.content.LEVEL_COUNT {
             v.cls_text("div", "card__next", "${lang.pick("Next", "Ensuite")} : ${factory.content.level_title(next, lang)}")
@@ -655,7 +687,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         // The notice floats just above the dock, however tall the dock is.
         if !h.notice.is_empty() { v.cls_text("div", "notice", h.notice) }
         if h.selected is .Some(c) {
-            draw_selection(c, h.status, h.lang, mut v)
+            draw_selection(c, h.status, h.level, h.lang, mut v)
         } else if h.tool is .Build(kind) {
             draw_in_hand(kind, h, mut v)
         }
@@ -678,15 +710,30 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         v.cls("div", "dock__row dock__row--scroll") { v =>
             for i in 0..factory.content.KIND_COUNT {
                 let kind = factory.content.KINDS[i]
+                if !kind.unlocked(h.level) { continue }
                 let key = "build-${i}"
                 let name = kind.name(h.lang)
                 let base = if affordable(h.stock, kind) { "btn btn--build" } else { "btn btn--build is-poor" }
-                v.el("button", key: key, class: on_class(base, h.tool == .Build(kind)), label: name) { v =>
+                // What the last level earned is marked until the next one is finished.
+                let fresh = if kind.unlocked_at() == h.level && h.level > 0 { "${base} is-new" } else { base }
+                v.el("button", key: key, class: on_class(fresh, h.tool == .Build(kind)), label: name) { v =>
                     v.attr("type", "button")
                     v.on_click(.Pick(.Build(kind)))
                     icon(mut v, factory.render.building_sprite(kind, false))
                     v.cls_text("span", "btn__name", name)
                     v.cls_text("span", "btn__cost", cost_text(kind))
+                }
+            }
+            for i in 0..factory.content.KIND_COUNT {
+                let kind = factory.content.KINDS[i]
+                if kind.unlocked(h.level) { continue }
+                let key = "build-${i}"
+                let name = kind.name(h.lang)
+                v.el("button", key: key, class: "btn btn--build is-locked", label: name, disabled: true) { v =>
+                    v.attr("type", "button")
+                    icon(mut v, factory.render.building_sprite(kind, false))
+                    v.cls_text("span", "btn__name", name)
+                    v.cls_text("span", "btn__cost", "${h.lang.pick("Lv", "Niv.")} ${kind.unlocked_at() + 1}")
                 }
             }
         }

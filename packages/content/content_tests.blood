@@ -106,3 +106,34 @@ test "building names stay short enough for a build button" {
         for i in 0..KIND_COUNT { assert KINDS[i].name(LANGS[l]).len() <= 10 }
     }
 }
+
+test "everything is unlocked by the level that first needs it, and the game starts with a way to play" {
+    // A first line can be built on level 1.
+    assert Kind.Miner.unlocked(0) && Kind.Conveyor.unlocked(0) && Kind.Furnace.unlocked(0) && Kind.Storage.unlocked(0)
+    assert !Kind.Assembler.unlocked(1) && Kind.Assembler.unlocked(2)
+    for i in 0..KIND_COUNT { assert KINDS[i].unlocked_at() < LEVEL_COUNT && KINDS[i].unlocked(LEVEL_COUNT) }
+    // A recipe is offered no later than the first level whose goal is its product, and
+    // never before the recipes that make its inputs or the machine that runs it.
+    for i in 0..RECIPE_COUNT {
+        let spec = RECIPES[i]
+        for level in 0..LEVEL_COUNT {
+            for g in 0..LEVELS[level].goals.len() {
+                let goal = LEVELS[level].goals[g]
+                if goal.count > 0u32 && goal.item == spec.output.item { assert spec.recipe.unlocked(level) }
+            }
+        }
+        assert spec.recipe.unlocked_at() >= spec.machine.unlocked_at()
+        for k in 0..RECIPE_COUNT {
+            for n in 0..spec.inputs.len() {
+                let input = spec.inputs[n]
+                if input.count > 0u32 && RECIPES[k].output.item == input.item {
+                    assert RECIPES[k].recipe.unlocked_at() <= spec.recipe.unlocked_at()
+                }
+            }
+        }
+    }
+    // An assembler's default recipe is there as soon as the assembler is.
+    assert Kind.Assembler.first_choice().map({ move r => r.unlocked_at() }) == .Some(Kind.Assembler.unlocked_at())
+    // The express belt costs steel: it comes once steel has been made.
+    assert Kind.Express.unlocked_at() > Recipe.Steel.unlocked_at()
+}

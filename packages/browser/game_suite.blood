@@ -75,6 +75,11 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     b.screenshot("target/game-title.png")?
     enter(mut b, "Play")?
     b.screenshot("target/game.png")?
+    // A new game offers four buildings; the others are shown locked, with their level.
+    let locked = b.number(r#"document.querySelectorAll(".btn--build.is-locked:disabled").length"#)?
+    let open = b.number(r#"document.querySelectorAll(".btn--build:not(.is-locked)").length"#)?
+    let soon = b.text(text_of(".goal__unlocks"))?
+    r.check(open == 4.0 && locked == 5.0 && soon.contains("Merger"), "game: four buildings to start with, five locked, the next unlock announced (${open}, ${locked}, ${soon})")
 
     // A new player is shown the tutorial: read it through.
     b.wait_for(r#"document.querySelector(".tutorial")"#, 5000, "tutorial for a new player")?
@@ -125,8 +130,8 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(sheet.contains("sprites") && drawn == 512.0, "game: HUD icons come from the sprite sheet (${drawn.to_i64()} pixels wide)")
     let hand = b.text(text_of(".panel--hand"))?
     r.check(hand.contains("Conveyor") && hand.contains("Carries items"), "game: the building in hand shows its name, cost and what it does")
-    let poor = b.text(r#"[...document.querySelectorAll(".btn--build.is-poor .btn__name")].map(e => e.textContent).join(" ")"#)?
-    r.check(poor.contains("Assembler") && !poor.contains("Miner"), "game: buildings the stock cannot pay for are dimmed (${poor})")
+    let later = b.text(r#"[...document.querySelectorAll(".btn--build.is-locked")].map(e => e.textContent).join(" ")"#)?
+    r.check(later.contains("Assembler") && later.contains("Lv 3") && !later.contains("Miner"), "game: buildings still to earn are shown locked with their level (${later})")
 
     // A new game opens zoomed out on its starting area: 24 tiles across the 390 pixels.
     b.drag(Point { x: 40.0, y: 300.0 }, Point { x: 200.0, y: 300.0 }, 16u32)?
@@ -294,6 +299,9 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     b.tap(b.centre(menu_button("Load"))?)?
     b.wait_for(r#"document.querySelector(".card")"#, 5000, "the level card")?
     let card = b.text(text_of(".card"))?
+    // Finishing level 1 earns the merger, and the card says so.
+    let earned = b.text(text_of(".card__unlocks"))?
+    r.check(earned.contains("Unlocked") && earned.contains("Merger"), "game: the level card shows what was unlocked (${earned})")
     r.check(card.contains("Level 1 complete") && card.contains("Copper") && card.contains("+40"), "hud: a completed level shows its reward and what comes next")
     std.time.sleep(std.time.millis(500))
     b.screenshot("target/game-card.png")?

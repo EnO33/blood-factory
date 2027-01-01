@@ -232,6 +232,34 @@ plant to keep up.
 A game saved in free play under the ten-level version opens on level 11: the level
 number it stored is now the first of the new ones.
 
+### Progress
+
+A new game offers four buildings: miner, conveyor, furnace and storage. Everything else
+is earned by finishing levels, and each thing arrives with the level that first needs it.
+
+| From level | Buildings | Recipes |
+| ---: | --- | --- |
+| 1 | Miner, Conveyor, Furnace, Storage | |
+| 2 | Merger | |
+| 3 | Splitter, Assembler | Wire, Gear |
+| 4 | | Circuit |
+| 7 | | Steel |
+| 8 | Dispenser, Express | Motor |
+| 9 | | Frame, Module |
+| 10 | | Robot |
+| 12 to 19 | | Concrete; Processor; Battery, Fuel; Solar panel; Engine, Hull; Booster, Capsule; Satellite; Rocket |
+
+The build bar shows what is locked, dimmed, with the level that opens it. The objective
+shows what finishing the current level will unlock, the card of a completed level shows
+what was just earned, and the new button glows in the bar for the length of the next
+level. An assembler only lists the recipes unlocked so far.
+
+This is a rule of the interface, not of the simulation (`content/unlocks.blood`): a
+command is valid whatever the level, so a recorded game replays the same if these levels
+are ever retuned, and a save from before they existed loads unchanged. A test checks
+that nothing is unlocked later than the first level that asks for it or earlier than what
+makes its inputs.
+
 ### Tutorial
 
 A player with no save is shown four cards: what the deposits are and where the goal is; how

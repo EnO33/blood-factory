@@ -223,8 +223,21 @@ test "the HUD shows the level's goals and says so when a level is completed" {
     assert hud(s).rates[factory.content.Item.IronPlate.index()] > 0u32
 }
 
-test "the selected assembler's recipe can be changed and the building removed from the HUD" {
+/// A game that has reached `level`: the same map and stock, further along.
+fn ready_at(level: u32) -> State {
     let s = ready()
+    let snapshot = s.world.snapshot()
+    snapshot.level = level
+    match factory.sim.World.restore(snapshot) {
+        .Ok(w) => s.world = w,
+        .Err(_) => {}
+    }
+    s
+}
+
+test "the selected assembler's recipe can be changed and the building removed from the HUD" {
+    let s = ready_at(2u32)
+    assert s.world.level() == 2
     let cmds = web.Cmds.new<Msg>()
     assert s.world.build(["Aeg"], factory.sim.pos(2u16, 2u16)).is_ok()
     on(mut s, .Down(finger(1i32, 100.0, 100.0)), mut cmds)
@@ -897,4 +910,26 @@ test "dragging the map with one finger and letting go carries the camera on" {
     let held = s.camera.x
     on(mut s, .Frame(web.FrameEvent { now_ms: 160.0, dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
     assert s.camera.x == held
+}
+
+test "a building or a recipe that is not unlocked yet cannot be taken or chosen" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    // Level 1: the assembler is still locked, the furnace is not.
+    on(mut s, .Hud(.Pick(.Build(.Assembler))), mut cmds)
+    assert hud(s).tool == .Inspect
+    on(mut s, .Hud(.Pick(.Build(.Furnace))), mut cmds)
+    assert hud(s).tool == .Build(.Furnace)
+    // Level 3: assemblers and their first recipes, but not steel.
+    let later = ready_at(2u32)
+    on(mut later, .Hud(.Pick(.Build(.Assembler))), mut cmds)
+    assert hud(later).tool == .Build(.Assembler)
+    assert later.world.build(["Aeg"], factory.sim.pos(2u16, 2u16)).is_ok()
+    on(mut later, .Hud(.Pick(.Inspect)), mut cmds)
+    on(mut later, .Down(finger(1i32, 100.0, 100.0)), mut cmds)
+    on(mut later, .Up(finger(1i32, 100.0, 100.0)), mut cmds)
+    on(mut later, .Hud(.Recipe(.Steel)), mut cmds)
+    assert (hud(later).selected ?? factory.sim.Cell { kind: .Storage, dir: .North }).recipe == .Some(.Gear)
+    on(mut later, .Hud(.Recipe(.Wire)), mut cmds)
+    assert (hud(later).selected ?? factory.sim.Cell { kind: .Storage, dir: .North }).recipe == .Some(.Wire)
 }

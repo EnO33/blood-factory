@@ -8,6 +8,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Progress: a new game offers four buildings; the others and every recipe are unlocked
+  level by level. The build bar shows what is locked, the objective what comes next and
+  the level card what was just earned.
 - Ten more levels, 11 to 20: glass, concrete, processors, sulfur, solar panels, engines
   and hulls, rocket stages, satellites, a first launch and a space programme.
 - Two ores (sand, sulfur), fourteen items and twelve recipes: glass, concrete,

@@ -134,6 +134,8 @@ discover it.
 - [x] Levels 11 to 20 (the space programme), proven finishable on top of the recorded
       solution
 
+- [x] Progress by unlocks: buildings and recipes earned level by level
+
 ## Not done
 
 Things a reader might assume were done and were not:
