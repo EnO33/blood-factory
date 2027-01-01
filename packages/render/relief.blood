@@ -63,11 +63,11 @@ priv fn crate_height(x: f32, y: f32, straps: bool) -> f32 {
 /// flat: they are lit as they were painted.
 pub fn height(s: Sprite, x: f32, y: f32) -> f32 {
     match s {
-        .Miner | .MinerBusy => casing_height(x, y) - 0.3 * plateau(std.f32.hypot(x, y) - 0.5, 0.09),
+        .Miner | .MinerBusy | .Excavator | .ExcavatorBusy => casing_height(x, y) - 0.3 * plateau(std.f32.hypot(x, y) - 0.5, 0.09),
         .Drill | .DrillBusy => casing_height(x, y) + 0.05 * plateau(std.f32.hypot(x, y) - 0.6, 0.04) - 0.4 * plateau(std.f32.hypot(x, y) - 0.54, 0.09),
-        .Furnace | .FurnaceLit => casing_height(x, y) - 0.34 * plateau(slab_edge(x, y, 0.0, 0.18, 0.52, 0.44, 0.2), 0.1),
-        .Assembler | .AssemblerBusy => casing_height(x, y) - 0.22 * plateau(std.f32.hypot(x, y) - 0.5, 0.07),
-        .Conveyor | .Express => belt_height(x, y),
+        .Furnace | .FurnaceLit | .Foundry | .FoundryLit | .Smelter | .SmelterLit => casing_height(x, y) - 0.34 * plateau(slab_edge(x, y, 0.0, 0.18, 0.52, 0.44, 0.2), 0.1),
+        .Assembler | .AssemblerBusy | .Factory | .FactoryBusy | .Complex | .ComplexBusy => casing_height(x, y) - 0.22 * plateau(std.f32.hypot(x, y) - 0.5, 0.07),
+        .Conveyor | .Express | .Turbo => belt_height(x, y),
         .Splitter | .Merger | .Sorter => {
             // The belt, a cover across it, and the painted plate on the cover.
             let cover = 0.3 * plateau(slab_edge(x, y, 0.0, 0.0, 1.0, 0.5, 0.02), 0.05)
@@ -114,8 +114,9 @@ priv fn domes(x: f32, y: f32, parts: [(f32, f32, f32)], top: f32) -> f32 {
 pub fn shine(s: Sprite, x: f32, y: f32) -> f32 {
     match s {
         .Miner | .MinerBusy | .Drill | .DrillBusy | .Furnace | .FurnaceLit | .Assembler | .AssemblerBusy => 0.45,
+        .Foundry | .FoundryLit | .Smelter | .SmelterLit | .Factory | .FactoryBusy | .Complex | .ComplexBusy | .Excavator | .ExcavatorBusy => 0.6,
         // The rails shine, the rubber does not.
-        .Conveyor | .Express | .Splitter | .Merger | .Sorter => if std.f32.abs(x) > 0.64 { 0.7 } else { 0.06 },
+        .Conveyor | .Express | .Turbo | .Splitter | .Merger | .Sorter => if std.f32.abs(x) > 0.64 { 0.7 } else { 0.06 },
         .Cog | .ItemIronPlate | .ItemCopperPlate | .ItemGlass => 0.85,
         .ItemIronOre | .ItemCopperOre | .ItemCoal | .ItemSulfur => 0.5,
         _ => 0.0,

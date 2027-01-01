@@ -67,7 +67,7 @@ pub fn World.snapshot(w: World) -> Snapshot {
 /// Whether `c` could have been produced by the simulation on a tile with deposit `ore`.
 priv fn check_cell(c: Cell, ore: Option<factory.content.Ore>) -> Result<(), BadSnapshot> {
     let belt = is_belt(c.kind)
-    let machine = c.kind == .Furnace || c.kind == .Assembler
+    let machine = c.kind.crafts()
     if c.turn > 2u8 { return .Err(.Contents) }
     if c.kind == .Dispenser {
         let .Some(r) = c.recipe else { return .Err(.Recipe) }
@@ -91,10 +91,10 @@ priv fn check_cell(c: Cell, ore: Option<factory.content.Ore>) -> Result<(), BadS
         for i in 0..c.inv.len() {
             if c.inv[i] > INVENTORY_LIMIT { return .Err(.Contents) }
         }
-        if c.kind == .Assembler && c.recipe.is_none() { return .Err(.Recipe) }
+        if c.kind.base() == .Assembler && c.recipe.is_none() { return .Err(.Recipe) }
         if c.recipe is .Some(r) {
             let spec = r.spec()
-            if spec.machine != c.kind { return .Err(.Recipe) }
+            if spec.machine != c.kind.base() { return .Err(.Recipe) }
             if c.crafting {
                 // A craft under way still holds its inputs and has not run past its end.
                 if c.progress.to_u32() >= spec.ticks { return .Err(.Contents) }

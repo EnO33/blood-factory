@@ -656,12 +656,12 @@ pub fn lamps(w: factory.sim.World, camera: Camera, alpha: f32) -> Vec<Lamp> {
             if !c.crafting { continue }
             let phase = tile_phase(x, y)
             let lamp = match c.kind {
-                .Furnace => Lamp {
+                .Furnace | .Foundry | .Smelter => Lamp {
                     x: x.to_f32() + 0.5, y: y.to_f32() + 0.5, reach: 3.4,
                     power: 0.8 + 0.14 * std.f32.sin(seconds * 9.0 + phase * 6.2831853) + 0.06 * std.f32.sin(seconds * 23.0),
                     tint: (1.0, 0.5, 0.18),
                 },
-                .Assembler => Lamp {
+                .Assembler | .Factory | .Complex => Lamp {
                     x: x.to_f32() + 0.5, y: y.to_f32() + 0.5, reach: 2.5,
                     power: 0.42 + 0.06 * std.f32.sin(seconds * 3.0 + phase * 6.2831853),
                     tint: (0.45, 0.72, 1.0),
@@ -792,7 +792,7 @@ priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u3
     let cy = y.to_f32() + 0.5
     let phase = tile_phase(x, y)
     match c.kind {
-        .Assembler => {
+        .Assembler | .Factory | .Complex => {
             if !c.crafting { return 0u32 }
             push_turned(mut out, cx, cy, 1.0, seconds * COG_SPEED + phase * 6.2831853, .Cog, 1.0, 0.0)
             // Its work light breathes on the ground around it.
@@ -806,18 +806,18 @@ priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u3
             }
             4u32
         }
-        .Miner | .Drill => {
+        .Miner | .Drill | .Excavator => {
             if c.slot.is_some() { return 0u32 }
             // The bit: smaller and faster than an assembler's cog, and twice as fast
             // again on a drill.
-            let spin = if c.kind == .Drill { DRILL_SPEED * 2.0 } else { DRILL_SPEED }
+            let spin = DRILL_SPEED * c.kind.speed().to_f32()
             push_turned(mut out, cx, cy, if c.kind == .Drill { 0.98 } else { 0.86 }, seconds * spin + phase * 6.2831853, .Cog, 1.0, 0.0)
             // Dust rises from the shaft.
             let age = (seconds * 0.7 + phase) % 1.0
             push_turned(mut out, cx - 0.2 + 0.4 * phase, cy - 0.1 - 0.45 * age, 0.28 + 0.34 * age, 0.0, .Puff, 0.38 * (1.0 - age), 0.0)
             2u32
         }
-        .Furnace => {
+        .Furnace | .Foundry | .Smelter => {
             if !c.crafting { return 0u32 }
             // The fire lights the ground around it and flickers.
             let flicker = 0.5 + 0.12 * std.f32.sin(seconds * 9.0 + phase * 6.2831853) + 0.06 * std.f32.sin(seconds * 23.0)

@@ -25,6 +25,12 @@ priv fn kind_of(letter: u8) -> Option<factory.content.Kind> {
         'X' => .Some(.Express),
         'T' => .Some(.Sorter),
         'R' => .Some(.Drill),
+        'O' => .Some(.Foundry),
+        'B' => .Some(.Factory),
+        'U' => .Some(.Turbo),
+        'V' => .Some(.Excavator),
+        'H' => .Some(.Smelter),
+        'K' => .Some(.Complex),
         _ => .None,
     }
 }

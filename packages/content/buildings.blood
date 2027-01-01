@@ -15,14 +15,27 @@ pub enum Kind {
     Express
     Sorter
     Drill
+    Foundry
+    Factory
+    Turbo
+    Excavator
+    Smelter
+    Complex
 }
 
 /// Number of building kinds.
-pub const KIND_COUNT: u64 = 11
+pub const KIND_COUNT: u64 = 17
 
-/// Every building kind, in index order (also the order of the build bar).
-pub const KINDS: [Kind; 11] = [
+/// Every building kind, in index order.
+pub const KINDS: [Kind; 17] = [
     .Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage, .Dispenser, .Express, .Sorter, .Drill,
+    .Foundry, .Factory, .Turbo, .Excavator, .Smelter, .Complex,
+]
+
+/// The order of the build bar: each machine followed by its better tiers.
+pub const BAR_ORDER: [Kind; 17] = [
+    .Miner, .Drill, .Excavator, .Conveyor, .Express, .Turbo, .Splitter, .Merger, .Sorter,
+    .Furnace, .Foundry, .Smelter, .Assembler, .Factory, .Complex, .Storage, .Dispenser,
 ]
 
 /// Position of `k` in `KINDS`.
@@ -39,6 +52,12 @@ pub fn Kind.index(k: Kind) -> u64 {
         .Express => 8,
         .Sorter => 9,
         .Drill => 10,
+        .Foundry => 11,
+        .Factory => 12,
+        .Turbo => 13,
+        .Excavator => 14,
+        .Smelter => 15,
+        .Complex => 16,
     }
 }
 
@@ -56,6 +75,12 @@ pub fn Kind.name(k: Kind, lang: Lang) -> str {
         .Merger => lang.pick("Merger", "Fusion"),
         .Sorter => lang.pick("Sorter", "Trieur"),
         .Drill => lang.pick("Drill", "Foreuse"),
+        .Foundry => lang.pick("Foundry", "Fonderie"),
+        .Factory => lang.pick("Factory", "Fabrique"),
+        .Turbo => lang.pick("Turbo", "Turbo"),
+        .Excavator => lang.pick("Excavator", "Excavateur"),
+        .Smelter => lang.pick("Smelter", "Haut four"),
+        .Complex => lang.pick("Complex", "Complexe"),
         .Furnace => lang.pick("Furnace", "Four"),
         .Assembler => lang.pick("Assembler", "Atelier"),
         .Storage => lang.pick("Storage", "Entrep\u{00f4}t"),
@@ -72,6 +97,12 @@ pub fn Kind.summary(k: Kind, lang: Lang) -> str {
         .Splitter => lang.pick("Shares its input between the front, left and right.", "Partage ce qu'il re\u{00e7}oit entre l'avant, la gauche et la droite."),
         .Sorter => lang.pick("Sends the item you choose straight on and everything else out of its sides.", "Envoie l'objet choisi tout droit et tout le reste par ses c\u{00f4}t\u{00e9}s."),
         .Drill => lang.pick("A miner twice as fast.", "Une mine deux fois plus rapide."),
+        .Excavator => lang.pick("A miner four times as fast. Build it over a miner or a drill to replace it.", "Une mine quatre fois plus rapide. Posez-la sur une mine ou une foreuse pour la remplacer."),
+        .Foundry => lang.pick("A furnace twice as fast. Build it over a furnace to replace it.", "Un four deux fois plus rapide. Posez-la sur un four pour le remplacer."),
+        .Smelter => lang.pick("A furnace four times as fast. Build it over a furnace or a foundry to replace it.", "Un four quatre fois plus rapide. Posez-le sur un four ou une fonderie pour le remplacer."),
+        .Factory => lang.pick("An assembler twice as fast. Build it over an assembler: it keeps its recipe.", "Un atelier deux fois plus rapide. Posez-la sur un atelier : elle garde sa recette."),
+        .Complex => lang.pick("An assembler four times as fast. Build it over an assembler or a factory: it keeps its recipe.", "Un atelier quatre fois plus rapide. Posez-le sur un atelier ou une fabrique : il garde sa recette."),
+        .Turbo => lang.pick("The fastest conveyor: twenty tiles a second. Drag it over conveyors to upgrade them.", "Le tapis le plus rapide : vingt cases par seconde. Glissez-le sur des tapis pour les am\u{00e9}liorer."),
         .Merger => lang.pick("Joins the back, left and right inputs into one output.", "R\u{00e9}unit l'arri\u{00e8}re, la gauche et la droite en une seule sortie."),
         .Furnace => lang.pick("Smelts ore into plates, stone into bricks and sand into glass, burning coal.", "Fond le minerai en plaques, la pierre en briques et le sable en verre en br\u{00fb}lant du charbon."),
         .Assembler => lang.pick("Crafts parts from what it is fed. Tap it to choose what it makes.", "Fabrique des pi\u{00e8}ces avec ce qu'il re\u{00e7}oit. Touchez-le pour choisir ce qu'il fabrique."),
@@ -83,7 +114,7 @@ pub fn Kind.summary(k: Kind, lang: Lang) -> str {
 
 /// What a building costs. Paid from the stock when placed and refunded in full when removed.
 /// One row per `Kind`, in `KINDS` order; unused slots are `NO_STACK`.
-pub const COSTS: [[Stack; 2]; 11] = [
+pub const COSTS: [[Stack; 2]; 17] = [
     [Stack { item: .IronPlate, count: 10u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 1u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 6u32 }, NO_STACK],
@@ -95,36 +126,81 @@ pub const COSTS: [[Stack; 2]; 11] = [
     [Stack { item: .IronPlate, count: 1u32 }, Stack { item: .Steel, count: 1u32 }],
     [Stack { item: .IronPlate, count: 6u32 }, Stack { item: .Circuit, count: 1u32 }],
     [Stack { item: .Steel, count: 4u32 }, Stack { item: .Motor, count: 1u32 }],
+    [Stack { item: .Steel, count: 8u32 }, Stack { item: .Brick, count: 8u32 }],
+    [Stack { item: .Steel, count: 8u32 }, Stack { item: .Motor, count: 4u32 }],
+    [Stack { item: .Steel, count: 1u32 }, Stack { item: .Circuit, count: 1u32 }],
+    [Stack { item: .Frame, count: 4u32 }, Stack { item: .Engine, count: 2u32 }],
+    [Stack { item: .Concrete, count: 10u32 }, Stack { item: .Engine, count: 2u32 }],
+    [Stack { item: .Processor, count: 4u32 }, Stack { item: .Engine, count: 2u32 }],
 ]
 
 /// Whether `k` is a conveyor: a belt that carries items straight on and can be traced by
 /// dragging.
-pub fn Kind.is_conveyor(k: Kind) -> bool { k == .Conveyor || k == .Express }
+pub fn Kind.is_conveyor(k: Kind) -> bool { k.base() == .Conveyor }
+
+/// The kind `k` is a better version of: a drill and an excavator are miners, a foundry
+/// and a smelter furnaces, a factory and a complex assemblers, express and turbo belts
+/// conveyors. A first tier is its own base. Everything a tier does it does as its base,
+/// only faster.
+pub fn Kind.base(k: Kind) -> Kind {
+    match k {
+        .Drill | .Excavator => .Miner,
+        .Foundry | .Smelter => .Furnace,
+        .Factory | .Complex => .Assembler,
+        .Express | .Turbo => .Conveyor,
+        _ => k,
+    }
+}
+
+/// The tier of `k` among the kinds with its base: 1 for the first, up to 3.
+pub fn Kind.tier(k: Kind) -> u32 {
+    match k {
+        .Drill | .Foundry | .Factory | .Express => 2u32,
+        .Excavator | .Smelter | .Complex | .Turbo => 3u32,
+        _ => 1u32,
+    }
+}
+
+/// How many times faster than its first tier a machine of kind `k` crafts.
+pub fn Kind.speed(k: Kind) -> u32 {
+    match k.tier() {
+        2u32 => 2u32,
+        3u32 => 4u32,
+        _ => 1u32,
+    }
+}
+
+/// Whether `k` crafts: a furnace or an assembler of any tier.
+pub fn Kind.crafts(k: Kind) -> bool { k.base() == .Furnace || k.base() == .Assembler }
 
 /// Ticks an item takes to cross a belt of kind `k`.
 pub fn Kind.belt_ticks(k: Kind) -> u32 {
-    if k == .Express { EXPRESS_TICKS } else { BELT_TICKS }
+    match k {
+        .Express => EXPRESS_TICKS,
+        .Turbo => TURBO_TICKS,
+        _ => BELT_TICKS,
+    }
 }
 
 /// Whether the player chooses what a building of this kind makes or gives out.
-pub fn Kind.has_choice(k: Kind) -> bool { k == .Assembler || k == .Dispenser || k == .Sorter }
+pub fn Kind.has_choice(k: Kind) -> bool { k.base() == .Assembler || k == .Dispenser || k == .Sorter }
 
 /// Whether `k` lies flat on the ground and carries single items: conveyors and what
 /// shares, joins or sorts them.
 pub fn Kind.is_flat(k: Kind) -> bool { k.is_conveyor() || k == .Splitter || k == .Merger || k == .Sorter }
 
 /// Whether `k` extracts ore from the deposit under it.
-pub fn Kind.mines(k: Kind) -> bool { k == .Miner || k == .Drill }
+pub fn Kind.mines(k: Kind) -> bool { k.base() == .Miner }
 
 /// Ticks a building of kind `k` takes to extract one ore.
 pub fn Kind.mine_ticks(k: Kind) -> u32 {
-    if k == .Drill { DRILL_TICKS } else { MINER_TICKS }
+    MINER_TICKS / k.speed()
 }
 
 /// Whether a building of kind `k` may be set to `recipe`. An assembler runs assembler
 /// recipes; a dispenser gives out what any recipe makes, and a sorter picks out the same.
 pub fn Kind.offers(k: Kind, recipe: Recipe) -> bool {
-    match k {
+    match k.base() {
         .Assembler => recipe.spec().machine == .Assembler,
         .Dispenser | .Sorter => true,
         _ => false,
@@ -133,7 +209,7 @@ pub fn Kind.offers(k: Kind, recipe: Recipe) -> bool {
 
 /// The choice a building of kind `k` starts with, if it has one.
 pub fn Kind.first_choice(k: Kind) -> Option<Recipe> {
-    match k {
+    match k.base() {
         .Assembler => .Some(ASSEMBLER_START_RECIPE),
         .Dispenser | .Sorter => .Some(.IronPlate),
         _ => .None,

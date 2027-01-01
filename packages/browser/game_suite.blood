@@ -83,7 +83,7 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     let locked = b.number(r#"document.querySelectorAll(".btn--build.is-locked:disabled").length"#)?
     let open = b.number(r#"document.querySelectorAll(".btn--build:not(.is-locked)").length"#)?
     let soon = b.text(text_of(".goal__unlocks"))?
-    r.check(open == 4.0 && locked == 7.0 && soon.contains("Merger"), "game: four buildings to start with, seven locked, the next unlock announced (${open}, ${locked}, ${soon})")
+    r.check(open == 4.0 && locked == 13.0 && soon.contains("Merger"), "game: four buildings to start with, thirteen locked, the next unlock announced (${open}, ${locked}, ${soon})")
 
     // A new player is shown the tutorial: read it through.
     b.wait_for(r#"document.querySelector(".tutorial")"#, 5000, "tutorial for a new player")?

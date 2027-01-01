@@ -32,13 +32,13 @@ priv fn can_start(c: Cell, spec: factory.content.RecipeSpec) -> bool {
 
 /// The recipe an idle machine should start now, if any.
 priv fn next_recipe(c: Cell) -> Option<factory.content.Recipe> {
-    if c.kind == .Assembler {
+    if c.kind.base() == .Assembler {
         let r = c.recipe?
         return if can_start(c, r.spec()) { .Some(r) } else { .None }
     }
     for i in 0..factory.content.RECIPE_COUNT {
         let spec = factory.content.RECIPES[i]
-        if spec.machine == c.kind && can_start(c, spec) { return .Some(spec.recipe) }
+        if spec.machine == c.kind.base() && can_start(c, spec) { return .Some(spec.recipe) }
     }
     .None
 }
@@ -62,7 +62,8 @@ priv fn World.craft(mut w: World, c: Cell) -> Cell {
     }
     let spec = r.spec()
     cell.progress += 1u16
-    if cell.progress.to_u32() >= spec.ticks {
+    // A better machine does the same work in a half or a quarter of the time.
+    if cell.progress.to_u32() * cell.kind.speed() >= spec.ticks {
         for k in 0..spec.inputs.len() {
             let s = spec.inputs[k]
             cell.inv[s.item.index()] -= s.count.to_u8()
@@ -82,7 +83,7 @@ priv fn World.work(mut w: World) {
         let at = w.active[i].to_u64()
         let .Some(c) = w.cells[at] else { continue }
         match c.kind {
-            .Conveyor | .Express | .Splitter | .Merger | .Sorter => {
+            .Conveyor | .Express | .Turbo | .Splitter | .Merger | .Sorter => {
                 if c.slot.is_some() && c.progress.to_u32() < c.kind.belt_ticks() {
                     w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
                 }
@@ -101,7 +102,7 @@ priv fn World.work(mut w: World) {
                     }
                 }
             }
-            .Miner | .Drill => {
+            .Miner | .Drill | .Excavator => {
                 if c.slot.is_none() {
                     if c.progress.to_u32() + 1u32 < c.kind.mine_ticks() {
                         w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
@@ -112,7 +113,7 @@ priv fn World.work(mut w: World) {
                     }
                 }
             }
-            .Furnace | .Assembler => {
+            .Furnace | .Foundry | .Smelter | .Assembler | .Factory | .Complex => {
                 let next = w.craft(c)
                 w.cells[at] = .Some(next)
             }
@@ -124,17 +125,17 @@ priv fn World.work(mut w: World) {
 /// The item `c` is ready to hand over this tick, if any.
 priv fn ready(c: Cell) -> Option<factory.content.Item> {
     match c.kind {
-        .Conveyor | .Express | .Splitter | .Merger | .Sorter => {
+        .Conveyor | .Express | .Turbo | .Splitter | .Merger | .Sorter => {
             if c.progress.to_u32() >= c.kind.belt_ticks() { c.slot } else { .None }
         }
-        .Miner | .Drill | .Dispenser => c.slot,
-        .Assembler => {
+        .Miner | .Drill | .Excavator | .Dispenser => c.slot,
+        .Assembler | .Factory | .Complex => {
             // Only what its own recipe makes: wire is an output of one assembler recipe and
             // an input of another, and an input must never leave.
             let out = c.recipe?.spec().output.item
             if c.inv[out.index()] > 0u8 { .Some(out) } else { .None }
         }
-        .Furnace => {
+        .Furnace | .Foundry | .Smelter => {
             for i in 0..factory.content.RECIPE_COUNT {
                 let spec = factory.content.RECIPES[i]
                 if spec.machine == .Furnace && c.inv[spec.output.item.index()] > 0u8 { return .Some(spec.output.item) }
@@ -149,8 +150,8 @@ priv fn ready(c: Cell) -> Option<factory.content.Item> {
 priv fn wants(c: Cell, item: factory.content.Item) -> bool {
     for i in 0..factory.content.RECIPE_COUNT {
         let spec = factory.content.RECIPES[i]
-        if spec.machine != c.kind { continue }
-        if c.kind == .Assembler && c.recipe != .Some(spec.recipe) { continue }
+        if spec.machine != c.kind.base() { continue }
+        if c.kind.base() == .Assembler && c.recipe != .Some(spec.recipe) { continue }
         let need = spec.needs(item)
         if need > 0u32 { return c.inv[item.index()].to_u32() < need * factory.content.INPUT_BATCHES }
     }
@@ -162,12 +163,12 @@ priv fn World.accepts(w: World, target: u64, item: factory.content.Item, travel:
     let .Some(c) = w.cells[target] else { return false }
     let side = c.dir.side_of(travel.toward(.Back))
     match c.kind {
-        .Conveyor | .Express => c.slot.is_none() && c.feed == .Some(side),
+        .Conveyor | .Express | .Turbo => c.slot.is_none() && c.feed == .Some(side),
         .Splitter | .Sorter => c.slot.is_none() && side == .Back,
         .Merger => c.slot.is_none() && side != .Front,
-        .Furnace | .Assembler => side != .Front && wants(c, item),
+        .Furnace | .Foundry | .Smelter | .Assembler | .Factory | .Complex => side != .Front && wants(c, item),
         .Storage => true,
-        .Miner | .Drill | .Dispenser => false,
+        .Miner | .Drill | .Excavator | .Dispenser => false,
     }
 }
 
@@ -264,7 +265,7 @@ priv fn World.accept(mut w: World) {
         let at = w.active[i].to_u64()
         let .Some(c) = w.cells[at] else { continue }
         match c.kind {
-            .Conveyor | .Express => {
+            .Conveyor | .Express | .Turbo => {
                 if c.slot.is_none() && c.feed is .Some(side) && w.pull(at, c.dir, side) is .Some(item) {
                     w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, entered: side, ..c })
                 }
@@ -288,7 +289,7 @@ priv fn World.accept(mut w: World) {
                     }
                 }
             }
-            .Furnace | .Assembler => {
+            .Furnace | .Foundry | .Smelter | .Assembler | .Factory | .Complex => {
                 let cell = c
                 for k in 0..INTAKE_SIDES.len() {
                     // Room is checked again here: two sides may offer the last free place.
@@ -304,7 +305,7 @@ priv fn World.accept(mut w: World) {
                     if w.pull(at, c.dir, SIDES[k]) is .Some(item) { w.deliver(item) }
                 }
             }
-            .Miner | .Drill | .Dispenser => {}
+            .Miner | .Drill | .Excavator | .Dispenser => {}
         }
     }
 }

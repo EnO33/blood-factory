@@ -97,10 +97,21 @@ pub enum Sprite {
     ItemHabitat
     ItemStation
     ItemProbe
+    Foundry
+    FoundryLit
+    Smelter
+    SmelterLit
+    Factory
+    FactoryBusy
+    Complex
+    ComplexBusy
+    Excavator
+    ExcavatorBusy
+    Turbo
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 80] = [
+pub const SPRITES: [Sprite; 91] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
@@ -112,6 +123,7 @@ pub const SPRITES: [Sprite; 80] = [
     .ItemSolar, .ItemFuel, .ItemEngine, .ItemHull, .ItemBooster, .ItemCapsule, .ItemSatellite, .ItemRocket,
     .GlowCool, .Spark, .Tree, .Shade, .Sorter, .Drill, .DrillBusy,
     .ItemPipe, .ItemCable, .ItemLens, .ItemLaser, .ItemGenerator, .ItemAntenna, .ItemHabitat, .ItemStation, .ItemProbe,
+    .Foundry, .FoundryLit, .Smelter, .SmelterLit, .Factory, .FactoryBusy, .Complex, .ComplexBusy, .Excavator, .ExcavatorBusy, .Turbo,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -197,6 +209,17 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .ItemHabitat => 77u32,
         .ItemStation => 78u32,
         .ItemProbe => 79u32,
+        .Foundry => 80u32,
+        .FoundryLit => 81u32,
+        .Smelter => 82u32,
+        .SmelterLit => 83u32,
+        .Factory => 84u32,
+        .FactoryBusy => 85u32,
+        .Complex => 86u32,
+        .ComplexBusy => 87u32,
+        .Excavator => 88u32,
+        .ExcavatorBusy => 89u32,
+        .Turbo => 90u32,
     }
 }
 
@@ -265,6 +288,12 @@ pub fn building_sprite(kind: factory.content.Kind, busy: bool) -> Sprite {
         .Merger => .Merger,
         .Sorter => .Sorter,
         .Drill => if busy { .DrillBusy } else { .Drill },
+        .Foundry => if busy { .FoundryLit } else { .Foundry },
+        .Smelter => if busy { .SmelterLit } else { .Smelter },
+        .Factory => if busy { .FactoryBusy } else { .Factory },
+        .Complex => if busy { .ComplexBusy } else { .Complex },
+        .Excavator => if busy { .ExcavatorBusy } else { .Excavator },
+        .Turbo => .Turbo,
         .Furnace => if busy { .FurnaceLit } else { .Furnace },
         .Assembler => if busy { .AssemblerBusy } else { .Assembler },
         .Storage => .Storage,
@@ -516,7 +545,7 @@ priv fn belt_in(x: f32, y: f32, rail: Paint, mark: Paint) -> Paint {
 
 /// Whether a sprite slides along itself when drawn (a running belt). Such a sprite is
 /// painted to the top and bottom of its cell, so that it joins up with itself.
-pub fn Sprite.slides(s: Sprite) -> bool { s == .Conveyor || s == .Express }
+pub fn Sprite.slides(s: Sprite) -> bool { s == .Conveyor || s == .Express || s == .Turbo }
 
 /// Whether a sprite is light: drawn added to what is under it.
 pub fn Sprite.is_light(s: Sprite) -> bool { s == .Glow || s == .GlowCool || s == .Spark }
@@ -534,20 +563,72 @@ priv fn item_plate(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
     over(p, light, slab(x, y, 0.0, -0.22, 0.46, 0.06, 0.03))
 }
 
+/// The tier the sprite of a machine shows: 1, 2 or 3.
+priv fn sprite_tier(s: Sprite) -> u32 {
+    match s {
+        .Foundry | .FoundryLit | .Factory | .FactoryBusy | .Drill | .DrillBusy => 2u32,
+        .Smelter | .SmelterLit | .Complex | .ComplexBusy | .Excavator | .ExcavatorBusy => 3u32,
+        _ => 1u32,
+    }
+}
+
+/// Whether the sprite is the working look of its machine.
+priv fn at_work(s: Sprite) -> bool {
+    match s {
+        .MinerBusy | .DrillBusy | .ExcavatorBusy | .FurnaceLit | .FoundryLit | .SmelterLit | .AssemblerBusy | .FactoryBusy | .ComplexBusy => true,
+        _ => false,
+    }
+}
+
+/// The casing of a machine of `tier` whose first tier is painted `c`: the second tier is
+/// the same colour gone to dark steel, the third nearly black. A better machine is a
+/// heavier one.
+priv fn tier_body(c: Paint, tier: u32) -> Paint {
+    match tier {
+        2u32 => Paint { r: c.r * 0.5 + 0.09, g: c.g * 0.5 + 0.1, b: c.b * 0.5 + 0.12, a: c.a },
+        3u32 => Paint { r: c.r * 0.22 + 0.07, g: c.g * 0.22 + 0.075, b: c.b * 0.22 + 0.09, a: c.a },
+        _ => c,
+    }
+}
+
+/// The trim of a machine of `tier`: its own colour, then amber, then red.
+priv fn tier_trim(c: Paint, tier: u32) -> Paint {
+    match tier {
+        2u32 => rgb(0.95, 0.68, 0.2),
+        3u32 => rgb(0.96, 0.3, 0.2),
+        _ => c,
+    }
+}
+
+/// The marks of a tier on a casing: two or three bright studs in a row on the back of
+/// the lid, in the trim's colour. The first tier has none.
+priv fn tier_marks(p: Paint, x: f32, y: f32, tier: u32) -> Paint {
+    if tier < 2u32 { return p }
+    let q = p
+    for k in 0..tier {
+        let sx = (k.to_f32() - (tier - 1u32).to_f32() * 0.5) * 0.17
+        q = over(q, rgb(0.03, 0.03, 0.04), disc(x, y, sx, 0.535, 0.07))
+        q = over(q, tier_trim(rgb(1.0, 1.0, 1.0), tier), disc(x, y, sx, 0.53, 0.05))
+        q = over(q, rgb(1.0, 0.95, 0.85), disc(x, y, sx - 0.015, 0.515, 0.018))
+    }
+    q
+}
+
 /// The colour of sprite `s` at point (`x`, `y`) of its cell.
 priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
     match s {
         .OreIron => pebbles(x, y, rgb(0.5, 0.58, 0.7), rgb(0.78, 0.84, 0.93)),
         .OreCopper => pebbles(x, y, rgb(0.82, 0.46, 0.24), rgb(0.98, 0.72, 0.5)),
         .OreCoal => pebbles(x, y, rgb(0.07, 0.07, 0.08), rgb(0.42, 0.42, 0.47)),
-        .Miner | .MinerBusy => {
+        .Miner | .MinerBusy | .Excavator | .ExcavatorBusy => {
             // A shaft in the middle. At rest the drill sits in it; at work the drill is a
             // separate sprite that turns.
-            let p = machine_of(x, y, rgb(0.3, 0.36, 0.45), rgb(0.55, 0.62, 0.72), SEED_MINER)
+            let tier = sprite_tier(s)
+            let p = machine_of(x, y, tier_body(rgb(0.3, 0.36, 0.45), tier), tier_trim(rgb(0.55, 0.62, 0.72), tier), SEED_MINER + tier.to_u64())
             p = over(p, rgb(0.05, 0.06, 0.08), disc(x, y, 0.0, 0.0, 0.5))
             p = over(p, rgb(0.11, 0.13, 0.16), disc(x, y, 0.0, 0.0, 0.43))
-            if s == .Miner { p = over(p, rgb(0.66, 0.7, 0.77), gear(x, y, 0.3, 8.0)) }
-            p
+            if !at_work(s) { p = over(p, rgb(0.66, 0.7, 0.77), gear(x, y, 0.3, 8.0)) }
+            tier_marks(p, x, y, tier)
         }
         .Conveyor => belt(x, y),
         .Splitter => {
@@ -675,7 +756,7 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.04, 0.045, 0.06), disc(x, y, 0.0, 0.0, 0.54))
             p = over(p, rgb(0.1, 0.11, 0.14), disc(x, y, 0.0, 0.0, 0.46))
             if s == .Drill { p = over(p, rgb(0.7, 0.72, 0.78), gear(x, y, 0.32, 10.0)) }
-            p
+            tier_marks(p, x, y, 2u32)
         }
         .Merger => {
             let p = belt(x, y)
@@ -686,16 +767,17 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.05, 0.1, 0.12), chevron(y, 0.0 - x, 0.0, 0.06, 0.16, 0.05))
             over(p, rgb(0.05, 0.1, 0.12), chevron(y, x, 0.0, 0.06, 0.16, 0.05))
         }
-        .Furnace | .FurnaceLit => {
+        .Furnace | .FurnaceLit | .Foundry | .FoundryLit | .Smelter | .SmelterLit => {
             // Cast iron that has been hot and cold a thousand times: worn, rusted, and
             // black with soot round a mouth lined with firebrick.
-            let p = machine_of(x, y, rgb(0.5, 0.27, 0.2), rgb(0.72, 0.42, 0.3), SEED_FURNACE)
+            let tier = sprite_tier(s)
+            let p = machine_of(x, y, tier_body(rgb(0.5, 0.27, 0.2), tier), tier_trim(rgb(0.72, 0.42, 0.3), tier), SEED_FURNACE + tier.to_u64())
             let lid = slab(x, y, 0.0, 0.06, 0.62, 0.56, 0.13)
             p = blend(p, rgb(0.05, 0.04, 0.04), soot_at(SEED_FURNACE + 50, x, y, 0.0, 0.18, 0.62) * 0.85 * lid)
             p = over(p, rgb(0.05, 0.035, 0.03), slab(x, y, 0.0, 0.18, 0.52, 0.44, 0.2))
             p = over(p, firebrick(SEED_FURNACE + 60, x, y), slab(x, y, 0.0, 0.18, 0.48, 0.4, 0.18))
             p = over(p, rgb(0.07, 0.05, 0.045), slab(x, y, 0.0, 0.18, 0.39, 0.31, 0.15))
-            if s == .FurnaceLit {
+            if at_work(s) {
                 // The fire: embers that are not all as hot, brightest at its heart.
                 let ember = grain(SEED_FURNACE + 70, x, y, 7.0, 14)
                 p = over(p, rgb(0.98, 0.42 + 0.2 * ember, 0.08), slab(x, y, 0.0, 0.2, 0.37, 0.29, 0.14))
@@ -705,13 +787,14 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             }
             p
         }
-        .Assembler | .AssemblerBusy => {
+        .Assembler | .AssemblerBusy | .Factory | .FactoryBusy | .Complex | .ComplexBusy => {
             // A well in the lid. At rest the cog sits in it; at work the cog is a separate
             // sprite that turns.
-            let p = machine_of(x, y, rgb(0.16, 0.42, 0.42), rgb(0.3, 0.62, 0.6), SEED_ASSEMBLER)
+            let tier = sprite_tier(s)
+            let p = machine_of(x, y, tier_body(rgb(0.16, 0.42, 0.42), tier), tier_trim(rgb(0.3, 0.62, 0.6), tier), SEED_ASSEMBLER + tier.to_u64())
             p = over(p, rgb(0.05, 0.13, 0.13), disc(x, y, 0.0, 0.0, 0.5))
-            if s == .Assembler { p = over(p, rgb(0.72, 0.8, 0.8), gear(x, y, 0.34, 8.0)) }
-            p
+            if !at_work(s) { p = over(p, rgb(0.72, 0.8, 0.8), gear(x, y, 0.34, 8.0)) }
+            tier_marks(p, x, y, tier)
         }
         .Storage => {
             // A crate of veined planks, dirty at its edges, bound by two iron straps.
@@ -764,6 +847,10 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.1, 0.07, 0.04), slab(x, y, 0.0, -0.5, 0.46, 0.36, 0.06))
             p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.72, 0.3, 0.08))
             over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.4, 0.3, 0.08))
+        }
+        .Turbo => {
+            // The belt with red rails and red chevrons: the fastest there is.
+            belt_in(x, y, rgb(0.55, 0.17, 0.14), rgb(1.0, 0.42, 0.32))
         }
         .Express => {
             // The belt with amber rails and amber chevrons: it looks faster.

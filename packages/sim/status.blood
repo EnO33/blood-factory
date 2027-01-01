@@ -18,9 +18,9 @@ pub enum Status {
 /// What building `c` of this world is doing.
 pub fn World.status(w: World, c: Cell) -> Status {
     match c.kind {
-        .Conveyor | .Express | .Splitter | .Merger | .Sorter | .Storage => .Working,
+        .Conveyor | .Express | .Turbo | .Splitter | .Merger | .Sorter | .Storage => .Working,
         // A miner hands its ore over on the tick it mines it; ore still in hand was refused.
-        .Miner | .Drill => if c.slot.is_some() { .Blocked } else { .Working },
+        .Miner | .Drill | .Excavator => if c.slot.is_some() { .Blocked } else { .Working },
         .Dispenser => {
             if c.slot.is_some() { return .Blocked }
             match c.recipe {
@@ -28,13 +28,13 @@ pub fn World.status(w: World, c: Cell) -> Status {
                 .None => .Starved,
             }
         }
-        .Furnace | .Assembler => {
+        .Furnace | .Foundry | .Smelter | .Assembler | .Factory | .Complex => {
             if c.crafting { return .Working }
             // Idle with everything a recipe needs: only a full output can be stopping it.
             for i in 0..factory.content.RECIPE_COUNT {
                 let spec = factory.content.RECIPES[i]
-                if spec.machine != c.kind { continue }
-                if c.kind == .Assembler && c.recipe != .Some(spec.recipe) { continue }
+                if spec.machine != c.kind.base() { continue }
+                if c.kind.base() == .Assembler && c.recipe != .Some(spec.recipe) { continue }
                 let fed = true
                 for k in 0..spec.inputs.len() {
                     if c.inv[spec.inputs[k].item.index()].to_u32() < spec.inputs[k].count { fed = false }

@@ -171,6 +171,15 @@ priv fn tap(mut e: Editor, at: factory.sim.Pos, mut w: factory.sim.World, mut h:
                 e.dir = dir
                 return h.perform(mut w, [factory.sim.Command.Turn { at, dir }]).refused
             }
+            // Tapping a lower or higher tier of the kind in hand replaces it where it
+            // stands: same facing, same recipe. Never remove what cannot be replaced.
+            if w.cell_at(at) is .Some(c) && c.kind.base() == kind.base() {
+                let purse = Purse.of(w)
+                purse.refund(c.kind.cost())
+                if !purse.pay(kind.cost()) { return .Some(.CannotAfford) }
+                let recipe: Option<factory.content.Recipe> = if kind.has_choice() { c.recipe } else { .None }
+                return h.perform(mut w, [factory.sim.Command.Remove { at }, factory.sim.Command.Place { at, kind, dir: c.dir, recipe }]).refused
+            }
             h.perform(mut w, [factory.sim.Command.Place { at, kind, dir: e.dir, recipe: .None }]).refused
         }
     }
