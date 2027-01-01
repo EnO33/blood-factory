@@ -94,5 +94,5 @@ verify`, which prints this table on every run and writes it to the CI job summar
 
 In run 6 the job took 27 s: 13 s to set up (three cache restores: Bun, the Blood archive and
 the 144 MB compile cache), 6 s to verify, and 8 s of runner overhead and uploads. The
-project's own work is the 6 s. The warm-up result rests on one run; later runs will confirm
-or correct it here.
+project's own work is the 6 s. The run after it launched Chromium in 0.3 s, so the
+warm-up result holds across two runs.
