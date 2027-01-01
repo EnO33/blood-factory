@@ -806,10 +806,12 @@ priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u3
             }
             4u32
         }
-        .Miner => {
+        .Miner | .Drill => {
             if c.slot.is_some() { return 0u32 }
-            // The drill: smaller and faster than an assembler's cog.
-            push_turned(mut out, cx, cy, 0.86, seconds * DRILL_SPEED + phase * 6.2831853, .Cog, 1.0, 0.0)
+            // The bit: smaller and faster than an assembler's cog, and twice as fast
+            // again on a drill.
+            let spin = if c.kind == .Drill { DRILL_SPEED * 2.0 } else { DRILL_SPEED }
+            push_turned(mut out, cx, cy, if c.kind == .Drill { 0.98 } else { 0.86 }, seconds * spin + phase * 6.2831853, .Cog, 1.0, 0.0)
             // Dust rises from the shaft.
             let age = (seconds * 0.7 + phase) % 1.0
             push_turned(mut out, cx - 0.2 + 0.4 * phase, cy - 0.1 - 0.45 * age, 0.28 + 0.34 * age, 0.0, .Puff, 0.38 * (1.0 - age), 0.0)
@@ -869,7 +871,7 @@ pub fn item_offset(c: factory.sim.Cell, alpha: f32) -> (f32, f32) {
         let from = c.dir.toward(c.entered)
         let back = 0.5 - t
         (from.dx().to_f32() * back, from.dy().to_f32() * back)
-    } else if c.kind == .Splitter {
+    } else if c.kind == .Splitter || c.kind == .Sorter {
         // A splitter's item waits in the middle: its way out is not chosen yet.
         (0.0, 0.0)
     } else {
@@ -907,7 +909,7 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
     for y in view.y0..view.y1 {
         for x in view.x0..view.x1 {
             let .Some(c) = w.cell_at(factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }) else { continue }
-            let flat = c.kind.is_conveyor() || c.kind == .Splitter || c.kind == .Merger
+            let flat = c.kind.is_flat()
             // A belt lies on the ground and casts less than a machine that stands on it.
             let reach = if flat { BELT_SHADOW } else { MACHINE_SHADOW }
             push_sprite(mut out, x.to_f32() + 0.5 + reach, y.to_f32() + 0.5 + reach, SHADOW_SIZE, .North, .Shadow, if flat { 0.55 } else { 1.0 })
@@ -926,9 +928,9 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                 let .Some(c) = w.cell_at(factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }) else { continue }
                 let cx = x.to_f32() + 0.5
                 let cy = y.to_f32() + 0.5
-                let belt = c.kind.is_conveyor() || c.kind == .Splitter || c.kind == .Merger
+                let belt = c.kind.is_flat()
                 if pass == 0u32 {
-                    let busy = c.crafting || (c.kind == .Miner && c.slot.is_none())
+                    let busy = c.crafting || (c.kind.mines() && c.slot.is_none())
                     let sprite = building_sprite(c.kind, busy)
                     // A building that was just placed pops into its size.
                     let grown = match pop_at(overlay.pops, x, y) {
@@ -942,6 +944,11 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                         push_sprite(mut out, cx, cy, grown * (if belt { BELT_SIZE } else { 1.0 }), c.dir, sprite, 1.0)
                     }
                     count += 1u32 + push_motion(mut out, c, x, y, seconds)
+                    if c.kind == .Sorter && c.recipe is .Some(chosen) {
+                        // What the sorter picks out, in the window of its plate.
+                        push_sprite(mut out, cx, cy, 0.34, .North, item_sprite(chosen.spec().output.item), 1.0)
+                        count += 1u32
+                    }
                     if c.kind == .Storage {
                         // A storage lights up as it takes an item in.
                         let taking = arriving(w, x, y, alpha)

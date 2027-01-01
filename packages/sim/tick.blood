@@ -17,7 +17,7 @@ priv const SPLIT_SIDES: [Side; 3] = [.Front, .Left, .Right]
 priv const INTAKE_SIDES: [Side; 3] = [.Back, .Left, .Right]
 
 priv fn is_belt(kind: factory.content.Kind) -> bool {
-    kind.is_conveyor() || kind == .Splitter || kind == .Merger
+    kind.is_flat()
 }
 
 /// Whether `c` holds enough inputs and has enough room to craft `spec` once more.
@@ -82,7 +82,7 @@ priv fn World.work(mut w: World) {
         let at = w.active[i].to_u64()
         let .Some(c) = w.cells[at] else { continue }
         match c.kind {
-            .Conveyor | .Express | .Splitter | .Merger => {
+            .Conveyor | .Express | .Splitter | .Merger | .Sorter => {
                 if c.slot.is_some() && c.progress.to_u32() < c.kind.belt_ticks() {
                     w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
                 }
@@ -101,9 +101,9 @@ priv fn World.work(mut w: World) {
                     }
                 }
             }
-            .Miner => {
+            .Miner | .Drill => {
                 if c.slot.is_none() {
-                    if c.progress.to_u32() + 1u32 < factory.content.MINER_TICKS {
+                    if c.progress.to_u32() + 1u32 < c.kind.mine_ticks() {
                         w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
                     } else if ore_under(w, at) is .Some(ore) {
                         let item = ore.item()
@@ -124,10 +124,10 @@ priv fn World.work(mut w: World) {
 /// The item `c` is ready to hand over this tick, if any.
 priv fn ready(c: Cell) -> Option<factory.content.Item> {
     match c.kind {
-        .Conveyor | .Express | .Splitter | .Merger => {
+        .Conveyor | .Express | .Splitter | .Merger | .Sorter => {
             if c.progress.to_u32() >= c.kind.belt_ticks() { c.slot } else { .None }
         }
-        .Miner | .Dispenser => c.slot,
+        .Miner | .Drill | .Dispenser => c.slot,
         .Assembler => {
             // Only what its own recipe makes: wire is an output of one assembler recipe and
             // an input of another, and an input must never leave.
@@ -163,11 +163,11 @@ priv fn World.accepts(w: World, target: u64, item: factory.content.Item, travel:
     let side = c.dir.side_of(travel.toward(.Back))
     match c.kind {
         .Conveyor | .Express => c.slot.is_none() && c.feed == .Some(side),
-        .Splitter => c.slot.is_none() && side == .Back,
+        .Splitter | .Sorter => c.slot.is_none() && side == .Back,
         .Merger => c.slot.is_none() && side != .Front,
         .Furnace | .Assembler => side != .Front && wants(c, item),
         .Storage => true,
-        .Miner | .Dispenser => false,
+        .Miner | .Drill | .Dispenser => false,
     }
 }
 
@@ -182,6 +182,18 @@ priv fn World.offer(mut w: World) {
                 // A splitter tries its outputs in turn, starting after the one it served last.
                 for k in 0..3u64 {
                     let dir = c.dir.toward(SPLIT_SIDES[(c.turn.to_u64() + k) % 3])
+                    if w.neighbor(at, dir) is .Some(target) && w.accepts(target, item, dir) {
+                        code = (dir.index() + 1).to_u8()
+                        break
+                    }
+                }
+            } else if c.kind == .Sorter {
+                // What it is set to goes straight on; anything else leaves by a side, the
+                // right one first.
+                let chosen = c.recipe is .Some(r) && r.spec().output.item == item
+                let ways: [Side; 2] = if chosen { [.Front, .Front] } else { [.Right, .Left] }
+                for k in 0..ways.len() {
+                    let dir = c.dir.toward(ways[k])
                     if w.neighbor(at, dir) is .Some(target) && w.accepts(target, item, dir) {
                         code = (dir.index() + 1).to_u8()
                         break
@@ -211,7 +223,7 @@ priv fn World.offered(w: World, at: u64, dir: Dir, side: Side) -> Option<(u64, f
 priv fn World.release(mut w: World, from: u64, item: factory.content.Item, travel: Dir) {
     let .Some(c) = w.cells[from] else { return }
     w.derived.offers[from] = 0u8
-    if is_belt(c.kind) || c.kind == .Miner || c.kind == .Dispenser {
+    if is_belt(c.kind) || c.kind.mines() || c.kind == .Dispenser {
         let turn: u8 = if c.kind == .Splitter {
             // Next time, start with the output after the one just served.
             match c.dir.side_of(travel) {
@@ -257,7 +269,7 @@ priv fn World.accept(mut w: World) {
                     w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, entered: side, ..c })
                 }
             }
-            .Splitter => {
+            .Splitter | .Sorter => {
                 if c.slot.is_none() && w.pull(at, c.dir, .Back) is .Some(item) {
                     w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, entered: .Back, ..c })
                 }
@@ -292,7 +304,7 @@ priv fn World.accept(mut w: World) {
                     if w.pull(at, c.dir, SIDES[k]) is .Some(item) { w.deliver(item) }
                 }
             }
-            .Miner | .Dispenser => {}
+            .Miner | .Drill | .Dispenser => {}
         }
     }
 }

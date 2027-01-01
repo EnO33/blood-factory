@@ -13,13 +13,17 @@ pub enum Kind {
     Storage
     Dispenser
     Express
+    Sorter
+    Drill
 }
 
 /// Number of building kinds.
-pub const KIND_COUNT: u64 = 9
+pub const KIND_COUNT: u64 = 11
 
 /// Every building kind, in index order (also the order of the build bar).
-pub const KINDS: [Kind; 9] = [.Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage, .Dispenser, .Express]
+pub const KINDS: [Kind; 11] = [
+    .Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage, .Dispenser, .Express, .Sorter, .Drill,
+]
 
 /// Position of `k` in `KINDS`.
 pub fn Kind.index(k: Kind) -> u64 {
@@ -33,6 +37,8 @@ pub fn Kind.index(k: Kind) -> u64 {
         .Storage => 6,
         .Dispenser => 7,
         .Express => 8,
+        .Sorter => 9,
+        .Drill => 10,
     }
 }
 
@@ -48,6 +54,8 @@ pub fn Kind.name(k: Kind, lang: Lang) -> str {
         .Conveyor => lang.pick("Conveyor", "Tapis"),
         .Splitter => lang.pick("Splitter", "Diviseur"),
         .Merger => lang.pick("Merger", "Fusion"),
+        .Sorter => lang.pick("Sorter", "Trieur"),
+        .Drill => lang.pick("Drill", "Foreuse"),
         .Furnace => lang.pick("Furnace", "Four"),
         .Assembler => lang.pick("Assembler", "Atelier"),
         .Storage => lang.pick("Storage", "Entrep\u{00f4}t"),
@@ -62,6 +70,8 @@ pub fn Kind.summary(k: Kind, lang: Lang) -> str {
         .Miner => lang.pick("Extracts ore from the deposit it stands on.", "Extrait le minerai du gisement sur lequel elle est pos\u{00e9}e."),
         .Conveyor => lang.pick("Carries items forward. Takes from one side only.", "Transporte les objets vers l'avant. N'accepte qu'un seul c\u{00f4}t\u{00e9}."),
         .Splitter => lang.pick("Shares its input between the front, left and right.", "Partage ce qu'il re\u{00e7}oit entre l'avant, la gauche et la droite."),
+        .Sorter => lang.pick("Sends the item you choose straight on and everything else out of its sides.", "Envoie l'objet choisi tout droit et tout le reste par ses c\u{00f4}t\u{00e9}s."),
+        .Drill => lang.pick("A miner twice as fast.", "Une mine deux fois plus rapide."),
         .Merger => lang.pick("Joins the back, left and right inputs into one output.", "R\u{00e9}unit l'arri\u{00e8}re, la gauche et la droite en une seule sortie."),
         .Furnace => lang.pick("Smelts ore into plates, stone into bricks and sand into glass, burning coal.", "Fond le minerai en plaques, la pierre en briques et le sable en verre en br\u{00fb}lant du charbon."),
         .Assembler => lang.pick("Crafts parts from what it is fed. Tap it to choose what it makes.", "Fabrique des pi\u{00e8}ces avec ce qu'il re\u{00e7}oit. Touchez-le pour choisir ce qu'il fabrique."),
@@ -73,7 +83,7 @@ pub fn Kind.summary(k: Kind, lang: Lang) -> str {
 
 /// What a building costs. Paid from the stock when placed and refunded in full when removed.
 /// One row per `Kind`, in `KINDS` order; unused slots are `NO_STACK`.
-pub const COSTS: [[Stack; 2]; 9] = [
+pub const COSTS: [[Stack; 2]; 11] = [
     [Stack { item: .IronPlate, count: 10u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 1u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 6u32 }, NO_STACK],
@@ -83,6 +93,8 @@ pub const COSTS: [[Stack; 2]; 9] = [
     [Stack { item: .IronPlate, count: 8u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 8u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 1u32 }, Stack { item: .Steel, count: 1u32 }],
+    [Stack { item: .IronPlate, count: 6u32 }, Stack { item: .Circuit, count: 1u32 }],
+    [Stack { item: .Steel, count: 4u32 }, Stack { item: .Motor, count: 1u32 }],
 ]
 
 /// Whether `k` is a conveyor: a belt that carries items straight on and can be traced by
@@ -95,14 +107,26 @@ pub fn Kind.belt_ticks(k: Kind) -> u32 {
 }
 
 /// Whether the player chooses what a building of this kind makes or gives out.
-pub fn Kind.has_choice(k: Kind) -> bool { k == .Assembler || k == .Dispenser }
+pub fn Kind.has_choice(k: Kind) -> bool { k == .Assembler || k == .Dispenser || k == .Sorter }
+
+/// Whether `k` lies flat on the ground and carries single items: conveyors and what
+/// shares, joins or sorts them.
+pub fn Kind.is_flat(k: Kind) -> bool { k.is_conveyor() || k == .Splitter || k == .Merger || k == .Sorter }
+
+/// Whether `k` extracts ore from the deposit under it.
+pub fn Kind.mines(k: Kind) -> bool { k == .Miner || k == .Drill }
+
+/// Ticks a building of kind `k` takes to extract one ore.
+pub fn Kind.mine_ticks(k: Kind) -> u32 {
+    if k == .Drill { DRILL_TICKS } else { MINER_TICKS }
+}
 
 /// Whether a building of kind `k` may be set to `recipe`. An assembler runs assembler
-/// recipes; a dispenser gives out what any recipe makes.
+/// recipes; a dispenser gives out what any recipe makes, and a sorter picks out the same.
 pub fn Kind.offers(k: Kind, recipe: Recipe) -> bool {
     match k {
         .Assembler => recipe.spec().machine == .Assembler,
-        .Dispenser => true,
+        .Dispenser | .Sorter => true,
         _ => false,
     }
 }
@@ -111,7 +135,7 @@ pub fn Kind.offers(k: Kind, recipe: Recipe) -> bool {
 pub fn Kind.first_choice(k: Kind) -> Option<Recipe> {
     match k {
         .Assembler => .Some(ASSEMBLER_START_RECIPE),
-        .Dispenser => .Some(.IronPlate),
+        .Dispenser | .Sorter => .Some(.IronPlate),
         _ => .None,
     }
 }

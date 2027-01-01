@@ -47,7 +47,7 @@ priv fn can_afford(w: World, cost: [factory.content.Stack; 2]) -> bool {
 priv fn outputs_toward(c: Cell, to: Dir) -> bool {
     match c.kind {
         .Storage => false,
-        .Splitter => c.dir.side_of(to) != .Back,
+        .Splitter | .Sorter => c.dir.side_of(to) != .Back,
         _ => c.dir == to,
     }
 }
@@ -96,7 +96,7 @@ priv fn World.place(
 ) -> Result<Command, Rejected> {
     let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
     if w.cells[index].is_some() { return .Err(.Occupied) }
-    if kind == .Miner && w.ores[index] == 0u8 { return .Err(.NeedsDeposit) }
+    if kind.mines() && w.ores[index] == 0u8 { return .Err(.NeedsDeposit) }
     let chosen: Option<factory.content.Recipe> = if kind.first_choice() is .Some(first) {
         let r = recipe ?? first
         if !kind.offers(r) { return .Err(.NotAnAssemblerRecipe) }

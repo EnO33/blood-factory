@@ -160,11 +160,13 @@ discover it.
 - [x] Land and scenery made less cartoonish: a height field with grit, veined rock, leafy
       crowns
 
+- [x] Sorter and drill
+
 ## Not done
 
-- **The four steps of ADR 10 are done but none has been seen moving on a phone**: the
-  frame rate with relief, lamps and post-processing, the shimmer when zoomed out, and
-  the time the page takes to open are all for the owner to read on a device.
+- **The shimmer when zoomed out and the time the page takes to open** have not been
+  reported from a device. The frame rate has: 60 FPS on the highest setting on the
+  owner's iPhone (`PERFORMANCE.md`).
 
 Things a reader might assume were done and were not:
 

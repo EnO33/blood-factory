@@ -18,9 +18,9 @@ pub enum Status {
 /// What building `c` of this world is doing.
 pub fn World.status(w: World, c: Cell) -> Status {
     match c.kind {
-        .Conveyor | .Express | .Splitter | .Merger | .Storage => .Working,
+        .Conveyor | .Express | .Splitter | .Merger | .Sorter | .Storage => .Working,
         // A miner hands its ore over on the tick it mines it; ore still in hand was refused.
-        .Miner => if c.slot.is_some() { .Blocked } else { .Working },
+        .Miner | .Drill => if c.slot.is_some() { .Blocked } else { .Working },
         .Dispenser => {
             if c.slot.is_some() { return .Blocked }
             match c.recipe {

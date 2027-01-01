@@ -12,6 +12,9 @@ pub fn Kind.unlocked_at(k: Kind) -> u64 {
         .Miner | .Conveyor | .Furnace | .Storage => 0,
         .Merger => 1,
         .Splitter | .Assembler => 2,
+        // A sorter is built with a circuit, a drill with steel and a motor.
+        .Sorter => 4,
+        .Drill => 8,
         .Dispenser | .Express => 7,
     }
 }
