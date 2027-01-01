@@ -4,12 +4,26 @@ namespace factory.app
 /// CSS selector of the canvas the world is drawn on.
 priv const STAGE: str = "#stage"
 
+/// Frames a notice stays on screen (about three seconds at 60 FPS).
+priv const NOTICE_FRAMES: u32 = 180u32
+
+/// Frames between two refreshes of the HUD while nothing else changes it.
+priv const HUD_FRAMES: u32 = 15u32
+
 /// Everything the island keeps between events.
 pub struct State {
     pub world: factory.sim.World
+    pub history: factory.sim.History
     pub camera: factory.render.Camera
     pub renderer: factory.render.Renderer
     pub pace: Pace
+    pub gestures: factory.ui.Gestures
+    pub editor: factory.ui.Editor
+    /// A short message for the player, and the frames it still has to live.
+    pub notice: str
+    pub notice_frames: u32
+    /// Frames since the HUD was last redrawn.
+    pub hud_age: u32
     /// The WebGL context is lost: nothing can be drawn until it is restored.
     pub context_lost: bool
 }
@@ -20,6 +34,13 @@ pub enum Msg {
     Frame(web.FrameEvent)
     /// The WebGL context was lost or restored.
     Context(web.GpuContextEvent)
+    /// A finger (or the mouse) on the map.
+    Down(web.PointerEvent)
+    Move(web.PointerEvent)
+    Up(web.PointerEvent)
+    Cancel(web.PointerEvent)
+    /// A HUD button.
+    Hud(factory.ui.Press)
 }
 
 /// A new game on a standard map generated from a fresh seed.
@@ -28,8 +49,14 @@ pub fn new_game() -> State needs { Random } {
     State {
         camera: factory.render.Camera.centered(world.width(), world.height()),
         world,
+        history: factory.sim.History.new(),
         renderer: factory.render.Renderer.new(),
         pace: Pace {},
+        gestures: factory.ui.Gestures.new(),
+        editor: factory.ui.Editor.new(),
+        notice: "",
+        notice_frames: 0u32,
+        hud_age: 0u32,
         context_lost: false,
     }
 }
@@ -51,31 +78,102 @@ pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.gpu_context { move e => .Context(move e) }
 }
 
-/// One frame: run the ticks it is worth, then draw.
-priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) {
+/// One frame: run the ticks it is worth, then draw. Returns whether the HUD is due a
+/// refresh.
+priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool {
     s.camera = s.camera.resized(e.vw, e.vh).clamped(s.world.width(), s.world.height())
     s.world.run(s.pace.advance(e.dt_ms).to_u64())
-    if s.context_lost || e.vw <= 0.0 || e.vh <= 0.0 { return }
-    let g = web.GpuBuffer.new()
-    s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), factory.render.Overlay {}, mut g)
-    cmds.gpu(STAGE, g.to_vec())
+    let expired = s.notice_frames == 1u32
+    if s.notice_frames > 0u32 { s.notice_frames -= 1u32 }
+    if expired { s.notice = "" }
+    if !s.context_lost && e.vw > 0.0 && e.vh > 0.0 {
+        let g = web.GpuBuffer.new()
+        s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), s.editor.overlay(s.world), mut g)
+        cmds.gpu(STAGE, g.to_vec())
+    }
+    s.hud_age += 1u32
+    expired || s.hud_age >= HUD_FRAMES
 }
 
-pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
-    match msg {
-        .Frame(e) => {
-            frame(mut s, e, mut cmds)
-            cmds.skip_draw()
+/// Shows why an edit was refused.
+priv fn tell(mut s: State, refused: Option<factory.sim.Rejected>) {
+    if refused is .Some(why) {
+        s.notice = factory.ui.rejection_text(why)
+        s.notice_frames = NOTICE_FRAMES
+    }
+}
+
+/// Feeds the gestures completed by a pointer event to the editor. Returns whether any of
+/// them could have changed what the HUD shows.
+priv fn gestures(mut s: State, done: Vec<factory.ui.Gesture>) -> bool {
+    let changed = false
+    for i in 0..done.len() {
+        let refused = s.editor.handle(done[i], mut s.world, mut s.history, mut s.camera)
+        tell(mut s, refused)
+        if done[i] is .Tap { .. } | .DragEnd { changed = true }
+    }
+    changed
+}
+
+priv fn point(e: web.PointerEvent) -> factory.ui.Point { factory.ui.Point { x: e.x, y: e.y } }
+
+priv fn press(mut s: State, p: factory.ui.Press) {
+    match p {
+        .Pick(tool) => s.editor.pick(tool),
+        .Rotate => {
+            let refused = s.editor.rotate(mut s.world, mut s.history)
+            tell(mut s, refused)
         }
-        .Context(e) => {
-            s.context_lost = e.lost
-            s.renderer.reset()
+        .Undo => {
+            let refused = s.editor.undo(mut s.world, mut s.history)
+            tell(mut s, refused)
         }
     }
 }
 
-pub fn draw(_s: State, mut v: web.View<Msg>) {
-    v.el("canvas", id: "stage", class: "stage", label: "Factory map") { _v => }
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    let redraw = match msg {
+        .Frame(e) => frame(mut s, e, mut cmds),
+        .Context(e) => {
+            s.context_lost = e.lost
+            s.renderer.reset()
+            false
+        }
+        .Down(e) => {
+            // Keep receiving this finger's moves when it slides over the HUD.
+            cmds.set_pointer_capture(.Select(STAGE), e.pointer_id)
+            gestures(mut s, s.gestures.down(e.pointer_id, point(e)))
+        }
+        .Move(e) => gestures(mut s, s.gestures.moved(e.pointer_id, point(e))),
+        .Up(e) => gestures(mut s, s.gestures.up(e.pointer_id)),
+        .Cancel(e) => gestures(mut s, s.gestures.cancel(e.pointer_id)),
+        .Hud(p) => {
+            press(mut s, p)
+            true
+        }
+    }
+    if redraw { s.hud_age = 0u32 } else { cmds.skip_draw() }
+}
+
+/// What the build bar shows for state `s`.
+pub fn bar(s: State) -> factory.ui.Bar {
+    factory.ui.Bar {
+        tool: s.editor.tool,
+        dir: s.editor.dir,
+        can_undo: s.history.can_undo(),
+        plates: s.world.stock(.IronPlate),
+        notice: s.notice.clone(),
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.el("canvas", id: "stage", class: "stage", label: "Factory map") { v =>
+        v.on(web.POINTER_DOWN, prevent: true) { e => .Some(.Down(e)) }
+        v.on(web.POINTER_MOVE) { e => .Some(.Move(e)) }
+        v.on(web.POINTER_UP) { e => .Some(.Up(e)) }
+        v.on(web.POINTER_CANCEL) { e => .Some(.Cancel(e)) }
+    }
+    v.scope<Msg, factory.ui.Press>("hud", { move p => .Hud(p) }) { v => factory.ui.draw_bar(bar(s), mut v) }
 }
 
 pub fn app() -> web.App<State, Msg, ()> {

@@ -5,7 +5,7 @@ export async function testProto({ browser, url, check, phase }: Suite) {
   const text = (sel: string) => browser.eval<string>(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ""`);
   await browser.eval(`localStorage.removeItem("blood-factory.proto.count")`).catch(() => {});
   await browser.goto(url("/proto/"));
-  await browser.waitFor(`document.querySelector("#stage") && document.querySelector(".hud__fps")`, 20000, "prototype island mount");
+  await browser.waitFor(`!!document.querySelector("#stage") && !!document.querySelector(".hud__fps")`, 20000, "prototype island mount");
   await browser.waitFor(`parseInt(document.querySelector(".hud__fps").textContent, 10) > 0`, 20000, "prototype first FPS sample");
   check(await browser.eval(`!!document.querySelector("#stage").getContext("webgl2")`), "prototype: WebGL2 context");
   check((await browser.eval<string>(`document.querySelector("#stage").dataset.bwGpu ?? ""`)) !== "none", "prototype: blood-gpu adapter accepted the canvas");

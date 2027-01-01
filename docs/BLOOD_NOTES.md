@@ -110,6 +110,18 @@ declares it; from a sibling file of the same package and namespace the call fail
 visible across the package. So a helper shared by two files of one package cannot be a
 method; `packages/sim` uses free functions for those.
 
+### A formatted string cannot be passed straight to a `view str` option
+
+blood-web's element options are `view str` fields, and a format literal is a temporary:
+
+```blood
+v.el("button", key: "build-${i}") { v => .. }
+// view_escapes: the view borrows local `__fmt0` past its scope
+```
+
+Binding it first works: `let key = "build-${i}"` then `key: key`. The diagnostic names a
+local the source does not contain (`__fmt0`), which takes a moment to decode.
+
 ### `??` does not take a `Result`
 
 `a ?? b` works on an `Option` and on a call that `fails`, but not on a `Result<T, E>` value:
@@ -168,3 +180,17 @@ Things that went well writing the tools in Blood:
 - A Blood program can run `blood` itself as a child process: `blood run factory.tools.main`
   spawning `blood build` and `blood test` against the same store works.
 - `@derive(cli.Command)` gives `--help`, defaults and usage errors from a struct.
+
+## Notes on testing in a headless browser
+
+Not about Blood, but they cost time here:
+
+- **Read WebGL pixels inside a frame.** blood-web's adapter creates the context without
+  `preserveDrawingBuffer`, so `readPixels` outside a `requestAnimationFrame` callback sees an
+  empty buffer.
+- **`Runtime.evaluate` cannot return a DOM node by value** once blood-web has attached
+  handlers to it; return a boolean (`!!document.querySelector(..)`).
+- **One tab per suite.** In headless Chromium, synthetic touch events stop arriving on the
+  page opened after a page on which a two-finger gesture was dispatched. On the same page
+  touches keep working after a pinch. Each suite therefore runs in a fresh tab. This was only
+  observed with synthetic touch input and says nothing about a real device.

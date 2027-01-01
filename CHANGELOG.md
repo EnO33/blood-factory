@@ -33,6 +33,9 @@ All notable changes to this project are recorded here. The format follows
   at a fixed step; it is now the site's home page, with the prototype still at `/proto/`.
 - `packages/ui`: gesture recogniser (tap, drag, two-finger pan, pinch) and the editor that
   turns gestures into undoable edits, with conveyor tracing.
+- The game is playable by touch: a build bar (select, erase, turn, undo, seven buildings),
+  tap to place, drag to trace conveyors, two fingers to pan and zoom, and a notice when an
+  edit is refused.
 - A test plays a complete solution of the five levels and replays it exactly.
 - `verify` runs every property test with 200 seeds.
 - Model checking of the conveyor (508 states) and the splitter (1 140 states) against the

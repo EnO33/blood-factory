@@ -16,9 +16,12 @@ export function distinctColours(browser: Suite["browser"]): Promise<number> {
   }))`);
 }
 
+const text = (browser: Suite["browser"], sel: string) =>
+  browser.eval<string>(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ""`);
+
 export async function testGame({ browser, url, check, phase }: Suite) {
   await browser.goto(url("/"));
-  await browser.waitFor(`document.querySelector("#stage")`, 20000, "game island mount");
+  await browser.waitFor(`!!document.querySelector("#stage")`, 20000, "game island mount");
   // The first frames create the WebGL context and size the canvas.
   await browser.waitFor(`document.querySelector("#stage").width === 390 * 3`, 20000, "game canvas sized to the viewport");
   const size = await browser.eval<{ w: number; h: number }>(`({ w: document.querySelector("#stage").width, h: document.querySelector("#stage").height })`);
@@ -28,5 +31,38 @@ export async function testGame({ browser, url, check, phase }: Suite) {
   await browser.screenshot("target/game.png");
   const colours = await distinctColours(browser);
   check(colours > 8, `game: the map is drawn (${colours} distinct colours on screen)`);
+
+  // Build with real touch events: pick the conveyor, drag a line across the top of the map.
+  const plates = async () => parseInt((await text(browser, ".dock__stock")).replace(/\D/g, ""), 10);
+  const button = (label: string) =>
+    browser.eval<{ x: number; y: number }>(`(() => { const b = [...document.querySelectorAll(".dock button")].find(e => e.textContent.includes(${JSON.stringify(label)})); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const start = await plates();
+  check(start === 100, `game: a new game starts with ${start} iron plates`);
+  const fits = await browser.eval<boolean>(`[...document.querySelectorAll(".dock button")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44; })`);
+  check(fits, "game: every HUD button fits the 390px viewport and is at least 44px tall");
+  const conveyor = await button("Conveyor");
+  await browser.tap(conveyor.x, conveyor.y);
+  await browser.drag({ x: 40, y: 120 }, { x: 40 + 32 * 5, y: 120 }, 12);
+  await browser.waitFor(`parseInt(document.querySelector(".dock__stock").textContent, 10) < 100`, 5000, "conveyors paid for");
+  const after = await plates();
+  check(after === 94, `game: dragging across six tiles built six conveyors (${100 - after} plates spent)`);
+  await browser.screenshot("target/game-built.png");
+
+  // Undo takes the whole line back.
+  const undo = await button("Undo");
+  await browser.tap(undo.x, undo.y);
+  await browser.waitFor(`parseInt(document.querySelector(".dock__stock").textContent, 10) === 100`, 5000, "undo refunds the line");
+  check(true, "game: one undo removes the whole line");
+
+  // A refused edit tells the player why. The top-left corner of the view has no deposit.
+  const miner = await button("Miner");
+  await browser.tap(miner.x, miner.y);
+  await browser.tap(40, 120);
+  await browser.waitFor(`document.querySelector(".notice")?.textContent.includes("deposit")`, 5000, "notice for a miner off a deposit");
+  check(true, "game: a refused edit shows a notice");
+
+  // Two fingers zoom; nothing may be built by it.
+  await browser.pinch({ x: 195, y: 300 }, 80, 220);
+  check((await plates()) === 100, "game: pinching builds nothing");
   phase("game page");
 }

@@ -46,6 +46,7 @@ const suite: Suite = {
 
 try {
   await testGame(suite);
+  await browser.newTab();
   await testProto(suite);
   suite.check(browser.errors.length === 0, `no console errors${browser.errors.length ? ": " + browser.errors.join(" | ") : ""}`);
 } catch (e) {

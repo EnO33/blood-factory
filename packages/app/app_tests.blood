@@ -83,3 +83,94 @@ test "mounting starts a game from the host's seed" {
     on_mount(mut s, web.Env { seed: (5, 9) }, mut cmds)
     assert s.world.seed() == 12
 }
+
+fn finger(id: i32, x: f32, y: f32) -> web.PointerEvent {
+    web.PointerEvent { pointer_id: id, x, y, kind: .Touch }
+}
+
+/// A game whose camera shows tile (0, 0) at the top left, 40 px per tile, on a 400 x 800
+/// screen, after one frame so the camera knows the viewport.
+fn ready() -> State {
+    let s = provide { Random.Fixed(3) } { new_game() }
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Frame(web.FrameEvent { dt_ms: 0.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    s.camera = factory.render.Camera { x: 5.0, y: 10.0, zoom: 40.0, width: 400.0, height: 800.0 }
+    s
+}
+
+/// A bare tile near the top left of the map of `s`, as (tile x, tile y).
+fn bare_row(s: State) -> (u16, u16) {
+    for y in 1..19u16 {
+        let free = true
+        for x in 1..8u16 {
+            if s.world.ore_at(factory.sim.pos(x, y)).is_some() { free = false }
+        }
+        if free { return (1u16, y) }
+    }
+    (1u16, 1u16)
+}
+
+test "picking a building and tapping the map places it and pays for it" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    let (x, y) = bare_row(s)
+    on(mut s, .Hud(.Pick(.Build(.Storage))), mut cmds)
+    assert !cmds.is_skip_draw()
+    let px = x.to_f32() * 40.0 + 20.0
+    let py = y.to_f32() * 40.0 + 20.0
+    on(mut s, .Down(finger(1i32, px, py)), mut cmds)
+    on(mut s, .Up(finger(1i32, px, py)), mut cmds)
+    assert s.world.building_count() == 1
+    assert bar(s).plates == factory.content.STARTING_STOCK[0].count - factory.content.Kind.Storage.cost()[0].count
+    assert bar(s).can_undo
+    on(mut s, .Hud(.Undo), mut cmds)
+    assert s.world.building_count() == 0 && !bar(s).can_undo
+}
+
+test "dragging with the conveyor tool traces a line, and a refused edit shows a notice" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    let (x, y) = bare_row(s)
+    on(mut s, .Hud(.Pick(.Build(.Conveyor))), mut cmds)
+    let py = y.to_f32() * 40.0 + 20.0
+    on(mut s, .Down(finger(1i32, x.to_f32() * 40.0 + 20.0, py)), mut cmds)
+    for step in 1..5u16 {
+        on(mut s, .Move(finger(1i32, (x + step).to_f32() * 40.0 + 20.0, py)), mut cmds)
+    }
+    assert s.world.building_count() == 0
+    on(mut s, .Up(finger(1i32, 0.0, 0.0)), mut cmds)
+    assert s.world.building_count() == 5
+    // A miner on bare ground is refused, and the player is told why for a few seconds.
+    on(mut s, .Hud(.Pick(.Build(.Miner))), mut cmds)
+    on(mut s, .Down(finger(1i32, 260.0, py + 40.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, 260.0, py + 40.0)), mut cmds)
+    assert bar(s).notice == factory.ui.rejection_text(.NeedsDeposit)
+    for _ in 0..200u32 {
+        on(mut s, .Frame(web.FrameEvent { dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    }
+    assert bar(s).notice.is_empty()
+}
+
+test "two fingers zoom the map without building anything" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Hud(.Pick(.Build(.Conveyor))), mut cmds)
+    on(mut s, .Down(finger(1i32, 150.0, 400.0)), mut cmds)
+    on(mut s, .Down(finger(2i32, 250.0, 400.0)), mut cmds)
+    on(mut s, .Move(finger(2i32, 350.0, 400.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, 150.0, 400.0)), mut cmds)
+    on(mut s, .Up(finger(2i32, 350.0, 400.0)), mut cmds)
+    assert s.camera.zoom > 40.0 && s.world.building_count() == 0
+}
+
+test "the HUD is refreshed a few times a second, not on every frame" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    let redraws: u32 = 0u32
+    for _ in 0..60u32 {
+        cmds.clear()
+        on(mut s, .Frame(web.FrameEvent { dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+        if !cmds.is_skip_draw() { redraws += 1u32 }
+    }
+    assert redraws == 4u32
+}
