@@ -80,6 +80,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Surfaces are lit by what they are made of (roughness and metalness per pixel): metal
+  shows the sky, smooth things glint, and a cold rim light catches edges.
 - A more natural land: relief from four sizes of detail down to grit, grass in the
   hollows, rough earth, ridged rock with veins of ore, and foliage and boulders made of
   small things instead of drawn shapes. Duller, earthier colours.

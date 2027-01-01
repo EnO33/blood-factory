@@ -174,6 +174,8 @@ discover it.
 
 - [x] Build more from a selection; map of the day
 
+- [x] Roughness and metalness per pixel, sky on metal, rim light
+
 ## Not done
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been
