@@ -345,9 +345,9 @@ priv fn pop_at(pops: Vec<Pop>, x: u32, y: u32) -> Option<f32> {
 /// Builds frames. It remembers whether the GPU already holds the programs and the atlas,
 /// and reuses one buffer for the instances of every frame.
 pub struct Renderer {
-    /// Whether surfaces are lit by their normals. Off is the low quality look: sprites as
-    /// they were painted.
-    pub relief: bool
+    /// Whether the costly part of the look is drawn: surfaces lit by their normals. Off is
+    /// the low quality setting, for a phone that cannot keep up: sprites as painted.
+    pub fine: bool
     priv ready: bool
     /// The map whose ores are on the GPU: its seed and its size. A seed and a size make
     /// one map, so these three say whether the texture is still the right one.
@@ -358,7 +358,7 @@ pub struct Renderer {
 
 /// A renderer with nothing uploaded yet; the first frame creates its GPU resources.
 pub fn Renderer.new() -> Renderer {
-    Renderer { relief: true, ready: false, ores_of: .None, instances: std.bytes.Bytes.new(), count: 0u32 }
+    Renderer { fine: true, ready: false, ores_of: .None, instances: std.bytes.Bytes.new(), count: 0u32 }
 }
 
 /// Forgets what the GPU holds: the next frame uploads everything again. Call it when the
@@ -774,7 +774,7 @@ pub fn Renderer.frame(
     // of it as a share of a cell.
     let level = atlas_level(camera.zoom * dpr)
     let cell_px = (CELL_PX >> level).to_f32()
-    g.uniform_2f("u_relief", if r.relief { 1.0 } else { 0.0 }, 0.5 / cell_px + 0.004)
+    g.uniform_2f("u_relief", if r.fine { 1.0 } else { 0.0 }, 0.5 / cell_px + 0.004)
     g.bind_texture(0u32, TEXTURE_ATLAS + level, "u_texture")
     g.bind_texture(1u32, TEXTURE_NORMALS + level, "u_normals")
     g.bind_attrib(BUFFER_QUAD, 0u32, 2u32, 8u32, 0u32)

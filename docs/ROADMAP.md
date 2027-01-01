@@ -147,10 +147,11 @@ discover it.
 
 - [x] Relief, step 2 of 4: normals from height maps, three sizes of atlas chosen by zoom
 
+- [x] Graphics setting: high or low, stored
+
 ## Not done
 
 - **Dynamic lights and post-processing** (ADR 10, steps 3 and 4).
-- **A low quality setting.**
 
 Things a reader might assume were done and were not:
 

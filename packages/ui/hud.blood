@@ -38,6 +38,8 @@ pub enum Press {
     Language(factory.content.Lang)
     /// Turn the sound on or off.
     Sound
+    /// Switch between the full look and the low quality one.
+    Quality
     /// Choose the side of the map for the next new game.
     MapSide(u32)
     /// Show or hide the hint of the objective.
@@ -158,6 +160,8 @@ pub struct Hud {
     pub lang: factory.content.Lang
     /// Whether sound is on.
     pub sound: bool
+    /// Whether the low quality look was chosen.
+    pub low: bool
     pub stats: Stats
     /// Whether the objective shows its hint.
     pub hint: bool
@@ -193,6 +197,7 @@ pub struct Session {
     pub tutorial: Option<u64>
     pub lang: factory.content.Lang
     pub sound: bool
+    pub low: bool
     pub hint: bool
     pub completed: Option<u64>
     pub title: Title
@@ -234,6 +239,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         tutorial: session.tutorial,
         lang: session.lang,
         sound: session.sound,
+        low: session.low,
         hint: session.hint,
         completed: session.completed,
         title: session.title,
@@ -504,7 +510,18 @@ priv fn draw_stats(s: Stats, lang: factory.content.Lang, mut v: web.View<Press>)
 
 /// The menu: language, the save as text to copy and a box to paste one into, new game,
 /// the figures of this game, and the rest.
-priv fn draw_menu(m: Menu, stats: Stats, lang: factory.content.Lang, sound: bool, mut v: web.View<Press>) {
+/// The player's settings, as the menu shows them.
+@derive(Copy)
+priv struct Settings {
+    lang: factory.content.Lang
+    sound: bool
+    low: bool
+}
+
+priv fn draw_menu(m: Menu, stats: Stats, settings: Settings, mut v: web.View<Press>) {
+    let lang = settings.lang
+    let sound = settings.sound
+    let low = settings.low
     v.cls("div", "menu") { v =>
         v.cls("div", "dock__row") { v =>
             for i in 0..factory.content.LANGS.len() {
@@ -544,6 +561,9 @@ priv fn draw_menu(m: Menu, stats: Stats, lang: factory.content.Lang, sound: bool
         v.cls_text("div", "menu__title", lang.pick("More", "Plus"))
         let sound_label = if sound { lang.pick("Sound: on", "Son : activ\u{00e9}") } else { lang.pick("Sound: off", "Son : coup\u{00e9}") }
         v.button("sound", sound_label, .Sound, class: "btn")
+        // Low is for a phone that cannot hold its frame rate: plainer lighting, fewer pixels.
+        let look = if low { lang.pick("Graphics: low", "Graphismes : bas") } else { lang.pick("Graphics: high", "Graphismes : \u{00e9}lev\u{00e9}s") }
+        v.button("quality", look, .Quality, class: "btn")
         v.button("help", lang.pick("How to play", "Comment jouer"), .Help, class: "btn")
         v.button("debug", lang.pick("Debug overlay", "Affichage technique"), .Debug, class: "btn")
         v.button("close", lang.pick("Back to the game", "Retour au jeu"), .Menu, class: "btn is-on")
@@ -694,7 +714,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         draw_stock(h, mut v)
         if h.debug is .Some(d) { draw_debug(d, h.lang, mut v) }
     }
-    if h.menu.open { draw_menu(h.menu, h.stats, h.lang, h.sound, mut v) }
+    if h.menu.open { draw_menu(h.menu, h.stats, Settings { lang: h.lang, sound: h.sound, low: h.low }, mut v) }
     if h.tutorial is .Some(step) { draw_tutorial(step, h.lang, mut v) }
     if h.completed is .Some(done) { draw_completed(done, h.lang, mut v) }
     v.cls("div", "dock") { v =>
