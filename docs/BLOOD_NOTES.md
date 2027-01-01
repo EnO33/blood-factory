@@ -258,6 +258,16 @@ Things that went well writing the tools in Blood:
 
 ## Notes on testing in a headless browser
 
+- **The "no console errors" check earns its place.** A uniform declared in both shaders
+  with different default precisions (`highp` in the vertex shader, `mediump` in the
+  fragment shader) fails to link. Nothing in Blood can see that; the game simply drew no
+  sprites. blood-web's adapter logs the link error, and the browser test fails on any
+  logged error.
+- **Screenshots can exceed the WebSocket client's limits.** `http.WsClientConfig` accepts
+  frames of 1 MB and messages of 4 MB by default; a screenshot of noisy ground is larger
+  and the connection then fails with no useful message on the caller's side. The driver
+  raises both limits.
+
 Not about Blood, but they cost time here:
 
 - **Read WebGL pixels inside a frame.** blood-web's adapter creates the context without

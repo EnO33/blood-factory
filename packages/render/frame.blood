@@ -12,10 +12,13 @@ priv const BUFFER_QUAD: u32 = 1u32
 priv const BUFFER_INSTANCES: u32 = 2u32
 priv const TEXTURE_ATLAS: u32 = 1u32
 
-/// Bytes per instance: x, y, size, angle, atlas cell, opacity (six `f32`).
-pub const INSTANCE_BYTES: u32 = 24u32
+/// Bytes per instance: x, y, size, angle, atlas cell, opacity, slide (seven `f32`).
+/// `slide` is how far the picture has slid along its own forward axis, in cells, from 0
+/// to 1: a belt that runs.
+pub const INSTANCE_BYTES: u32 = 28u32
 
-/// Conveyors are drawn slightly larger than their tile so that a line of them has no seams.
+/// Splitters and mergers are drawn slightly larger than their tile so that they join the
+/// belts around them without seams.
 priv const BELT_SIZE: f32 = 1.07
 
 /// A shadow is drawn this much larger than a tile, and this far down and right of its
@@ -24,6 +27,10 @@ priv const SHADOW_SIZE: f32 = 1.3
 priv const MACHINE_SHADOW: f32 = 0.1
 priv const BELT_SHADOW: f32 = 0.04
 
+/// Radians per second of game time a working assembler's cog and a miner's drill turn.
+priv const COG_SPEED: f32 = 2.4
+priv const DRILL_SPEED: f32 = 7.0
+
 /// Items are drawn at this fraction of a tile.
 priv const ITEM_SIZE: f32 = 0.5
 
@@ -31,12 +38,14 @@ priv const SPRITE_VERTEX: str = """
 #version 300 es
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 a_place;
-layout(location = 2) in vec2 a_look;
+layout(location = 2) in vec3 a_look;
 uniform vec2 u_view;
 uniform vec3 u_camera;
 uniform vec2 u_atlas;
-out vec2 v_uv;
+out vec2 v_cell;
+out vec2 v_local;
 out float v_opacity;
+out float v_slide;
 void main() {
   vec2 c = a_corner - 0.5;
   float sn = sin(a_place.w);
@@ -44,22 +53,32 @@ void main() {
   vec2 turned = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs) * a_place.z;
   vec2 px = (a_place.xy + turned - u_camera.xy) * u_camera.z;
   gl_Position = vec4(px.x / (u_view.x * 0.5), -px.y / (u_view.y * 0.5), 0.0, 1.0);
-  float column = mod(a_look.x, u_atlas.x);
-  float row = floor(a_look.x / u_atlas.x);
-  v_uv = vec2((column + a_corner.x) / u_atlas.x, (row + a_corner.y) / u_atlas.y);
+  v_cell = vec2(mod(a_look.x, u_atlas.x), floor(a_look.x / u_atlas.x));
+  v_local = a_corner;
   v_opacity = a_look.y;
+  v_slide = a_look.z;
 }
 """
 
 priv const SPRITE_FRAGMENT: str = """
 #version 300 es
-precision mediump float;
+precision highp float;
 uniform sampler2D u_texture;
-in vec2 v_uv;
+uniform vec2 u_atlas;
+in vec2 v_cell;
+in vec2 v_local;
 in float v_opacity;
+in float v_slide;
 out vec4 o_color;
 void main() {
-  o_color = texture(u_texture, v_uv) * v_opacity;
+  vec2 local = v_local;
+  if (v_slide > 0.0) {
+    // The picture slides towards its own top and wraps round inside its cell.
+    local.y = fract(local.y + v_slide);
+  }
+  // Half a texel in from the cell's edge, so a wrapped sample never reads a neighbour.
+  local = clamp(local, 0.008, 0.992);
+  o_color = texture(u_texture, (v_cell + local) / u_atlas) * v_opacity;
 }
 """
 
@@ -157,14 +176,75 @@ priv fn push_f32(mut out: std.bytes.Bytes, value: f32) {
     out.push_u32_le(std.f32.to_bits(value))
 }
 
-/// Appends one sprite centred on tile coordinates (`x`, `y`).
+/// Appends one sprite centred on tile coordinates (`x`, `y`), facing `dir`.
 priv fn push_sprite(mut out: std.bytes.Bytes, x: f32, y: f32, size: f32, dir: factory.sim.Dir, sprite: Sprite, opacity: f32) {
+    push_turned(mut out, x, y, size, dir.index().to_f32() * std.f32.HALF_PI, sprite, opacity, 0.0)
+}
+
+/// Appends one sprite turned by `angle` radians, its picture slid by `slide` cells.
+priv fn push_turned(mut out: std.bytes.Bytes, x: f32, y: f32, size: f32, angle: f32, sprite: Sprite, opacity: f32, slide: f32) {
     push_f32(mut out, x)
     push_f32(mut out, y)
     push_f32(mut out, size)
-    push_f32(mut out, dir.index().to_f32() * std.f32.HALF_PI)
+    push_f32(mut out, angle)
     push_f32(mut out, sprite.cell().to_f32())
     push_f32(mut out, opacity)
+    push_f32(mut out, slide)
+}
+
+/// Seconds of game time at tick `tick` plus `alpha` of the next one. Everything that
+/// moves on screen is driven by it, so a paused game is still and a fast one is lively.
+pub fn game_seconds(tick: u64, alpha: f32) -> f32 {
+    // Wrapped every 4096 ticks, a whole number of every cycle below, to keep `f32` exact.
+    ((tick % 4096).to_f32() + alpha) / factory.content.TICKS_PER_SECOND.to_f32()
+}
+
+/// How far a running belt of kind `kind` has slid, in cells from 0 to 1: one cell in the
+/// time an item takes to cross it, so the belt and what it carries move together.
+pub fn belt_slide(kind: factory.content.Kind, tick: u64, alpha: f32) -> f32 {
+    let period = kind.belt_ticks().to_u64()
+    // Never exactly 0: that means "does not slide".
+    std.f32.max(((tick % period).to_f32() + alpha) / period.to_f32(), 0.0001)
+}
+
+/// A number from 0 to 1 that differs from tile to tile, so that neighbours do not move in
+/// step.
+priv fn tile_phase(x: u32, y: u32) -> f32 {
+    ((x * 7u32 + y * 13u32) % 16u32).to_f32() / 16.0
+}
+
+/// The parts of a working building that move: a turning cog, a furnace's glow and smoke.
+priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u32, seconds: f32) -> u32 {
+    let cx = x.to_f32() + 0.5
+    let cy = y.to_f32() + 0.5
+    let phase = tile_phase(x, y)
+    match c.kind {
+        .Assembler => {
+            if !c.crafting { return 0u32 }
+            push_turned(mut out, cx, cy, 1.0, seconds * COG_SPEED + phase * 6.2831853, .Cog, 1.0, 0.0)
+            1u32
+        }
+        .Miner => {
+            if c.slot.is_some() { return 0u32 }
+            // The drill: smaller and faster than an assembler's cog.
+            push_turned(mut out, cx, cy, 0.86, seconds * DRILL_SPEED + phase * 6.2831853, .Cog, 1.0, 0.0)
+            1u32
+        }
+        .Furnace => {
+            if !c.crafting { return 0u32 }
+            // The fire lights the ground around it and flickers.
+            let flicker = 0.5 + 0.12 * std.f32.sin(seconds * 9.0 + phase * 6.2831853) + 0.06 * std.f32.sin(seconds * 23.0)
+            push_turned(mut out, cx, cy, 2.1, 0.0, .Glow, flicker, 0.0)
+            // Two puffs of smoke drift up the screen, growing and fading.
+            for k in 0..2u32 {
+                let age = (seconds * 0.45 + phase + k.to_f32() * 0.5) % 1.0
+                let sway = 0.08 * std.f32.sin(age * 5.0 + phase * 6.2831853)
+                push_turned(mut out, cx + 0.12 + sway, cy - 0.15 - 0.75 * age, 0.3 + 0.45 * age, 0.0, .Puff, 0.5 * (1.0 - age), 0.0)
+            }
+            3u32
+        }
+        _ => 0u32,
+    }
 }
 
 /// Where the item carried by belt `c` is, relative to the centre of its tile: it comes in
@@ -193,6 +273,7 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
     out.clear()
     let view = camera.visible(w.width(), w.height())
     let count: u32 = 0u32
+    let seconds = game_seconds(w.tick(), alpha)
     // Deposits first: everything else is drawn over them.
     for y in view.y0..view.y1 {
         for x in view.x0..view.x1 {
@@ -224,9 +305,14 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                 let belt = c.kind.is_conveyor() || c.kind == .Splitter || c.kind == .Merger
                 if pass == 0u32 {
                     let busy = c.crafting || (c.kind == .Miner && c.slot.is_none())
-                    let size = if belt { BELT_SIZE } else { 1.0 }
-                    push_sprite(mut out, cx, cy, size, c.dir, building_sprite(c.kind, busy), 1.0)
-                    count += 1u32
+                    let sprite = building_sprite(c.kind, busy)
+                    if sprite.slides() {
+                        // A conveyor fills its tile exactly and runs.
+                        push_turned(mut out, cx, cy, 1.0, c.dir.index().to_f32() * std.f32.HALF_PI, sprite, 1.0, belt_slide(c.kind, w.tick(), alpha))
+                    } else {
+                        push_sprite(mut out, cx, cy, if belt { BELT_SIZE } else { 1.0 }, c.dir, sprite, 1.0)
+                    }
+                    count += 1u32 + push_motion(mut out, c, x, y, seconds)
                 } else if belt && c.slot is .Some(item) {
                     let (dx, dy) = item_offset(c, alpha)
                     push_sprite(mut out, cx + dx, cy + dy, ITEM_SIZE, .North, item_sprite(item), 1.0)
@@ -248,7 +334,9 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
         count += 2u32
     }
     if overlay.selected is .Some(at) {
-        push_sprite(mut out, at.x.to_f32() + 0.5, at.y.to_f32() + 0.5, 1.12, .North, .Select, 1.0)
+        // The selection breathes.
+        let size = 1.14 + 0.04 * std.f32.sin(seconds * 5.0)
+        push_sprite(mut out, at.x.to_f32() + 0.5, at.y.to_f32() + 0.5, size, .North, .Select, 1.0)
         count += 1u32
     }
     count
@@ -307,7 +395,7 @@ pub fn Renderer.frame(
     g.bind_texture(0u32, TEXTURE_ATLAS, "u_texture")
     g.bind_attrib(BUFFER_QUAD, 0u32, 2u32, 8u32, 0u32)
     g.bind_attrib_instanced(BUFFER_INSTANCES, 1u32, 4u32, INSTANCE_BYTES, 0u32, 1u32)
-    g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 2u32, INSTANCE_BYTES, 16u32, 1u32)
+    g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 3u32, INSTANCE_BYTES, 16u32, 1u32)
     g.set_blend(web.GPU_BLEND_PREMUL)
     g.draw_arrays_instanced(web.GPU_TRIANGLES, 0u32, 6u32, r.count)
 }

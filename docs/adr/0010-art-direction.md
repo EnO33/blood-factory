@@ -30,8 +30,14 @@ and moss with a factory built on it.
   offset to the bottom right. Machines cast further than belts, which lie on the ground.
 - **Material.** Machines have a casing, a raised lid and bolts; belts have steel rails
   with a bright line and a rubber bed; items are shaded as balls and plates.
-- **Motion** (next step): belts that run, cogs that turn, furnaces that glow and smoke,
-  driven by game time so that pausing the game stops them.
+- **Motion.** Conveyors run: their picture slides along itself inside its atlas cell, one
+  cell in the time an item takes to cross, so belt and cargo move together. A working
+  miner's drill and a working assembler's cog are separate sprites that turn. A working
+  furnace gets a flickering glow, a sprite of light that is added to what is under it
+  (colour with no cover, under premultiplied blending), and two puffs of smoke that drift
+  up the screen. The selection breathes. All of it is a function of game time (tick plus
+  the fraction of the tick), so a paused game is still and a game at x4 is four times as
+  busy, and a frame can be tested without a GPU.
 
 ## What this is not
 

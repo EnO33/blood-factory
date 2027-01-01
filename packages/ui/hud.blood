@@ -381,7 +381,7 @@ priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
 priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls("div", "panel") { v =>
         v.cls("div", "hand__head") { v =>
-            icon(mut v, factory.render.building_sprite(c.kind, c.crafting))
+            icon(mut v, factory.render.building_sprite(c.kind, false))
             v.cls_text("span", "panel__title", "${c.kind.name(lang)} ${dir_arrow(c.dir)}")
             v.button("remove", lang.pick("Remove", "Retirer"), .Remove, class: "btn btn--danger btn--small")
         }

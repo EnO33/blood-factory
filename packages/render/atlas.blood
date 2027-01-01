@@ -60,17 +60,20 @@ pub enum Sprite {
     ToolPause
     ToolPlay
     Shadow
+    Cog
+    Glow
+    Puff
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 43] = [
+pub const SPRITES: [Sprite; 46] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
     .OreStone, .ItemStone, .ItemBrick, .ItemSteel, .ItemMotor, .ItemFrame, .ItemModule, .ItemRobot,
     .Dispenser, .MarkStarved, .MarkBlocked, .Express,
     .ToolSelect, .ToolErase, .ToolFacing, .ToolUndo, .ToolPause, .ToolPlay,
-    .Shadow,
+    .Shadow, .Cog, .Glow, .Puff,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -119,6 +122,9 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .ToolPause => 40u32,
         .ToolPlay => 41u32,
         .Shadow => 42u32,
+        .Cog => 43u32,
+        .Glow => 44u32,
+        .Puff => 45u32,
     }
 }
 
@@ -303,9 +309,17 @@ priv fn belt_in(x: f32, y: f32, rail: Paint, mark: Paint) -> Paint {
     p = over(p, tone(rail, 1.7), slab(x, y, -0.75, 0.0, 0.018, 1.0, 0.005))
     p = over(p, tone(rail, 1.7), slab(x, y, 0.71, 0.0, 0.018, 1.0, 0.005))
     p = over(p, tone(rgb(0.15, 0.165, 0.19), 1.1 - 0.5 * x * x), slab(x, y, 0.0, 0.0, 0.62, 1.0, 0.01))
-    p = over(p, mark, chevron(x, y, 0.0, -0.45, 0.34, 0.075))
-    over(p, mark, chevron(x, y, 0.0, 0.25, 0.34, 0.075))
+    // Two chevrons half a cell apart: the picture repeats when it slides along the belt.
+    p = over(p, mark, chevron(x, y, 0.0, -0.7, 0.34, 0.075))
+    over(p, mark, chevron(x, y, 0.0, 0.3, 0.34, 0.075))
 }
+
+/// Whether a sprite slides along itself when drawn (a running belt). Such a sprite is
+/// painted to the top and bottom of its cell, so that it joins up with itself.
+pub fn Sprite.slides(s: Sprite) -> bool { s == .Conveyor || s == .Express }
+
+/// Whether a sprite is light: drawn added to what is under it.
+pub fn Sprite.is_light(s: Sprite) -> bool { s == .Glow }
 
 priv fn item_disc(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
     let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.58))
@@ -327,10 +341,13 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .OreCopper => pebbles(x, y, rgb(0.82, 0.46, 0.24), rgb(0.98, 0.72, 0.5)),
         .OreCoal => pebbles(x, y, rgb(0.07, 0.07, 0.08), rgb(0.42, 0.42, 0.47)),
         .Miner | .MinerBusy => {
+            // A shaft in the middle. At rest the drill sits in it; at work the drill is a
+            // separate sprite that turns.
             let p = machine(x, y, rgb(0.3, 0.36, 0.45), rgb(0.55, 0.62, 0.72))
-            let bit = if s == .MinerBusy { rgb(0.98, 0.78, 0.3) } else { rgb(0.72, 0.76, 0.82) }
-            p = over(p, rgb(0.1, 0.12, 0.15), disc(x, y, 0.0, 0.12, 0.5))
-            over(p, bit, gear(x, y - 0.12, 0.3, 6.0))
+            p = over(p, rgb(0.05, 0.06, 0.08), disc(x, y, 0.0, 0.0, 0.5))
+            p = over(p, rgb(0.11, 0.13, 0.16), disc(x, y, 0.0, 0.0, 0.43))
+            if s == .Miner { p = over(p, rgb(0.66, 0.7, 0.77), gear(x, y, 0.3, 8.0)) }
+            p
         }
         .Conveyor => belt(x, y),
         .Splitter => {
@@ -361,9 +378,12 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p
         }
         .Assembler | .AssemblerBusy => {
+            // A well in the lid. At rest the cog sits in it; at work the cog is a separate
+            // sprite that turns.
             let p = machine(x, y, rgb(0.16, 0.42, 0.42), rgb(0.3, 0.62, 0.6))
-            let cog = if s == .AssemblerBusy { rgb(0.98, 0.86, 0.45) } else { rgb(0.78, 0.86, 0.86) }
-            over(p, cog, gear(x, y - 0.12, 0.36, 8.0))
+            p = over(p, rgb(0.05, 0.13, 0.13), disc(x, y, 0.0, 0.0, 0.5))
+            if s == .Assembler { p = over(p, rgb(0.72, 0.8, 0.8), gear(x, y, 0.34, 8.0)) }
+            p
         }
         .Storage => {
             let p = over(CLEAR, rgb(0.05, 0.06, 0.07), slab(x, y, 0.0, 0.03, 0.9, 0.9, 0.12))
@@ -413,6 +433,23 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             belt_in(x, y, rgb(0.6, 0.44, 0.14), rgb(0.98, 0.78, 0.3))
         }
         .Shadow => shadow(x, y),
+        .Cog => {
+            // The part that turns on a working miner or assembler: a bright cog on a dark one.
+            let p = over(CLEAR, rgb(0.2, 0.13, 0.03), gear(x, y, 0.37, 8.0))
+            p = over(p, lit(rgb(0.98, 0.8, 0.32), x * 2.2, y * 2.2, 1.0), gear(x, y, 0.33, 8.0))
+            over(p, rgb(0.32, 0.22, 0.06), disc(x, y, 0.0, 0.0, 0.07))
+        }
+        // Light: a warm colour that fades out from the middle. `paint_atlas` stores it
+        // without cover, so that it adds to what is under it instead of hiding it.
+        .Glow => {
+            let away = std.f32.clamp(1.0 - std.f32.hypot(x, y) / 0.86, 0.0, 1.0)
+            Paint { r: 1.0, g: 0.52, b: 0.16, a: away * away }
+        }
+        .Puff => {
+            // A puff of smoke: pale grey, soft all the way to its edge.
+            let away = std.f32.clamp(1.0 - std.f32.hypot(x, y) / 0.8, 0.0, 1.0)
+            Paint { r: 0.74, g: 0.76, b: 0.8, a: 0.8 * away * away }
+        }
         // The HUD's tool pictures: flat, light, with no shadow, like glyphs.
         .ToolSelect => {
             // A target: a ring and its centre.
@@ -534,14 +571,17 @@ pub fn paint_atlas() -> Vec<u8> {
                 let y = (py.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
                 // The outermost pixel of every cell stays clear, so a sprite drawn with
                 // smooth filtering never picks up its neighbour in the atlas.
-                let frame = slab(x, y, 0.0, 0.0, 0.9, 0.9, 0.02)
+                // (A sliding sprite reaches the top and bottom of its cell; the shader keeps
+                // its samples inside.)
+                let frame = slab(x, y, 0.0, 0.0, 0.9, if s.slides() { 2.0 } else { 0.9 }, 0.02)
                 let p = shade(s, x, y)
                 let alpha = p.a * frame
                 let at = (((top + py) * width + left + px) * 4u32).to_u64()
                 out[at] = (p.r * alpha * 255.0 + 0.5).to_u8()
                 out[at + 1] = (p.g * alpha * 255.0 + 0.5).to_u8()
                 out[at + 2] = (p.b * alpha * 255.0 + 0.5).to_u8()
-                out[at + 3] = (alpha * 255.0 + 0.5).to_u8()
+                // Light has colour and no cover: with premultiplied blending it is added.
+                out[at + 3] = if s.is_light() { 0u8 } else { (alpha * 255.0 + 0.5).to_u8() }
             }
         }
     }
@@ -562,7 +602,12 @@ pub fn paint_icon(size: u32) -> Vec<u8> {
             let lift = 1.0 - 0.35 * (x * x + y * y)
             let ground = rgb(0.075 * lift + 0.03, 0.085 * lift + 0.035, 0.11 * lift + 0.045)
             let inside = std.f32.abs(x) < scale && std.f32.abs(y) < scale
-            let p = if inside { over(ground, shade(.AssemblerBusy, x / scale, y / scale), 1.0) } else { ground }
+            let p = if inside {
+                // The working assembler: its body, then its cog.
+                over(over(ground, shade(.AssemblerBusy, x / scale, y / scale), 1.0), shade(.Cog, x / scale, y / scale), 1.0)
+            } else {
+                ground
+            }
             let at = ((py * size + px) * 4u32).to_u64()
             out[at] = (std.f32.clamp(p.r, 0.0, 1.0) * 255.0 + 0.5).to_u8()
             out[at + 1] = (std.f32.clamp(p.g, 0.0, 1.0) * 255.0 + 0.5).to_u8()
