@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The menu shows the figures of the game so far: game time, buildings, and what was made
+  of each item.
 - New building: the express conveyor, more than twice as fast, paid for with steel. Dragging
   it over conveyors upgrades them; a conveyor that cannot be paid for is left in place.
 - The game can be added to a phone's home screen: it has an icon, painted by the game's

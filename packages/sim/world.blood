@@ -198,6 +198,10 @@ priv fn grant(mut w: World, s: factory.content.Stack) {
     w.made[s.item.index()] += s.count.to_u64()
 }
 
+/// How many of `item` have entered the game so far: mined, crafted, or given at the start
+/// and as rewards.
+pub fn World.made(w: World, item: factory.content.Item) -> u64 { w.made[item.index()] }
+
 /// Every item that exists right now, by item: the stock plus everything buildings hold.
 pub fn World.holdings(w: World) -> [u64; 15] {
     let held: [u64; 15] = [0u64; 15]

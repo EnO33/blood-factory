@@ -45,3 +45,10 @@ test "the panel lists what a machine holds and says why it stopped" {
     }
     assert status_text(.Dispenser, .Starved, .En) != status_text(.Assembler, .Starved, .En)
 }
+
+test "game time reads as minutes and seconds" {
+    assert time_text(0) == "0 min 00 s"
+    assert time_text(19) == "0 min 00 s" && time_text(20) == "0 min 01 s"
+    assert time_text(12810) == "10 min 40 s"
+    assert time_text(20 * 60 * 75 + 20 * 5) == "75 min 05 s"
+}

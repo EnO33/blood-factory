@@ -695,3 +695,15 @@ test "a new game is played on the map size chosen in the menu" {
     on(mut again, .Stored(.Some(factory.persistence.encode(s.world, .None))), mut cmds)
     assert again.world.width() == 128u32
 }
+
+test "the menu's figures follow the game" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    assert hud(s).stats.ticks == 0 && hud(s).stats.buildings == 0
+    // A new game holds what it was given: 100 iron plates and nothing else.
+    assert hud(s).stats.made[factory.content.Item.IronPlate.index()] == 100
+    assert hud(s).stats.made[factory.content.Item.Robot.index()] == 0
+    on(mut s, frame_at(100.0), mut cmds)
+    on(mut s, frame_at(160.0), mut cmds)
+    assert hud(s).stats.ticks == s.world.tick() && s.world.tick() > 0
+}

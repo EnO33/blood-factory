@@ -131,6 +131,23 @@ pub struct Hud {
     pub lang: factory.content.Lang
     /// Whether sound is on.
     pub sound: bool
+    pub stats: Stats
+}
+
+/// The figures of the game so far, for the menu.
+@derive(Eq, Show)
+pub struct Stats {
+    /// Simulation ticks played.
+    pub ticks: u64
+    pub buildings: u64
+    /// Items that have entered the game, by item.
+    pub made: [u64; 15]
+}
+
+/// Game time as minutes and seconds at speed x1: `12 min 05 s`.
+pub fn time_text(ticks: u64) -> str {
+    let seconds = ticks / factory.content.TICKS_PER_SECOND.to_u64()
+    "${seconds / 60} min ${if seconds % 60 < 10 { "0" } else { "" }}${seconds % 60} s"
 }
 
 /// The part of the HUD that is neither the world nor the editor: the state of the session.
@@ -171,7 +188,10 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         .Some(c) => w.status(c),
         .None => .Working,
     }
+    let made: [u64; 15] = [0u64; 15]
+    for i in 0..factory.content.ITEM_COUNT { made[i] = w.made(factory.content.ITEMS[i]) }
     Hud {
+        stats: Stats { ticks: w.tick(), buildings: w.building_count(), made },
         tool: e.tool, dir: e.dir, level, goals, stock, rates, selected, status,
         can_undo: session.can_undo, paused: session.paused, speed: session.speed, notice: session.notice.clone(),
         menu: session.menu.clone(),
@@ -321,7 +341,23 @@ priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: fa
 }
 
 /// The menu: the save as text to copy, a box to paste one into, and new game.
-priv fn draw_menu(m: Menu, lang: factory.content.Lang, sound: bool, mut v: web.View<Press>) {
+/// The figures of the game so far: time, buildings, and what was made of each item.
+priv fn draw_stats(s: Stats, lang: factory.content.Lang, mut v: web.View<Press>) {
+    v.cls_text("div", "menu__title", lang.pick("This game", "Cette partie"))
+    v.cls_text("div", "menu__text", "${lang.pick("Game time", "Temps de jeu")} : ${time_text(s.ticks)} \u{00b7} ${s.buildings} ${lang.pick("buildings", "b\u{00e2}timents")}")
+    v.cls("div", "stats") { v =>
+        for i in 0..factory.content.ITEM_COUNT {
+            if s.made[i] == 0 { continue }
+            let key = "made-${i}"
+            v.el("span", key: key, class: "chip") { v =>
+                v.cls_text("span", "chip__name", factory.content.ITEMS[i].name(lang))
+                v.cls_text("span", "chip__count", "${s.made[i]}")
+            }
+        }
+    }
+}
+
+priv fn draw_menu(m: Menu, stats: Stats, lang: factory.content.Lang, sound: bool, mut v: web.View<Press>) {
     v.cls("div", "menu") { v =>
         v.cls("div", "dock__row") { v =>
             for i in 0..factory.content.LANGS.len() {
@@ -357,6 +393,7 @@ priv fn draw_menu(m: Menu, lang: factory.content.Lang, sound: bool, mut v: web.V
             lang.pick("Start a new game", "Commencer une nouvelle partie")
         }
         v.button("new", restart, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })
+        draw_stats(stats, lang, mut v)
         v.cls_text("div", "menu__title", lang.pick("More", "Plus"))
         let sound_label = if sound { lang.pick("Sound: on", "Son : activ\u{00e9}") } else { lang.pick("Sound: off", "Son : coup\u{00e9}") }
         v.button("sound", sound_label, .Sound, class: "btn")
@@ -409,7 +446,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         draw_stock(h, mut v)
         if h.debug is .Some(d) { draw_debug(d, h.lang, mut v) }
     }
-    if h.menu.open { draw_menu(h.menu, h.lang, h.sound, mut v) }
+    if h.menu.open { draw_menu(h.menu, h.stats, h.lang, h.sound, mut v) }
     if h.tutorial is .Some(step) { draw_tutorial(step, h.lang, mut v) }
     v.cls("div", "dock") { v =>
         // The notice floats just above the dock, however tall the dock is.
