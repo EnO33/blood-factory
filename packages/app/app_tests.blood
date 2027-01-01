@@ -267,8 +267,8 @@ test "mounting asks for the stored save and nothing is written before the answer
     let s = first_state()
     let cmds = web.Cmds.new<Msg>()
     on_mount(mut s, web.Env { seed: (1, 2) }, mut cmds)
-    // Three reads: the save, the language and the sound preference.
-    assert cmds.host_count() == 3
+    // Four reads: the save, the language, the sound and the quality preferences.
+    assert cmds.host_count() == 4
     s.sound.on = false
     cmds.clear()
     // Frames pass, even a long time: one WebGL buffer per frame and no storage write.
@@ -932,4 +932,29 @@ test "a building or a recipe that is not unlocked yet cannot be taken or chosen"
     assert (hud(later).selected ?? factory.sim.Cell { kind: .Storage, dir: .North }).recipe == .Some(.Gear)
     on(mut later, .Hud(.Recipe(.Wire)), mut cmds)
     assert (hud(later).selected ?? factory.sim.Cell { kind: .Storage, dir: .North }).recipe == .Some(.Wire)
+}
+
+test "the quality setting is remembered, and low draws plainer and with fewer pixels" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    assert !hud(s).low && s.renderer.fine
+    // A frame on a phone's screen at full quality, then the same frame on low.
+    let high = web.Cmds.new<Msg>()
+    on(mut s, .Frame(web.FrameEvent { now_ms: 16.0, dt_ms: 16.0, dpr: 3.0, vw: 400.0, vh: 800.0 }), mut high)
+    on(mut s, .Hud(.Quality), mut cmds)
+    assert hud(s).low && !s.renderer.fine
+    // One write: the choice.
+    assert writes(mut cmds) == 1
+    // Low never asks for more than one and a half device pixels per CSS pixel.
+    assert LOW_DPR == 1.5
+    // The choice comes back when the page is opened again, and can be undone.
+    let later = ready()
+    on(mut later, .StoredQuality(.Some("low")), mut cmds)
+    assert hud(later).low && !later.renderer.fine
+    on(mut later, .Hud(.Quality), mut cmds)
+    assert !hud(later).low && later.renderer.fine
+    // Nothing stored, or anything else, means the full look.
+    let fresh = ready()
+    on(mut fresh, .StoredQuality(.None), mut cmds)
+    assert !hud(fresh).low
 }

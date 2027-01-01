@@ -27,6 +27,8 @@ pub struct State {
     pub saving: Saving
     pub menu: factory.ui.Menu
     pub sound: SoundBox
+    /// Whether the player chose the low quality look.
+    pub low: bool
     /// Whether the objective shows its hint.
     pub hint: bool
     /// The title screen, while it is up.
@@ -79,6 +81,8 @@ pub enum Msg {
     StoredLang(Option<str>)
     /// The stored sound preference arrived (`.None` when the player never chose).
     StoredSound(Option<str>)
+    /// The stored choice of quality arrived.
+    StoredQuality(Option<str>)
     /// The page was hidden or shown again.
     Visible(bool)
     /// The wall clock, read just after a frame was answered (debug overlay only).
@@ -105,6 +109,7 @@ pub fn new_game() -> State needs { Random } {
         saving: Saving {},
         menu: factory.ui.Menu {},
         sound: SoundBox {},
+        low: false,
         hint: true,
         title: .Fresh,
         glide: Glide {},
@@ -141,6 +146,20 @@ pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
     cmds.storage_get(SAVE_KEY)
     cmds.storage_get(LANG_KEY)
     cmds.storage_get(SOUND_KEY)
+    cmds.storage_get(QUALITY_KEY)
+}
+
+/// Where the player's choice of the low quality look is kept: `low`, or nothing.
+pub const QUALITY_KEY: str = "blood-factory.quality"
+
+/// The most device pixels per CSS pixel the map is drawn at on the low setting. A phone has
+/// three; at one and a half the ground shader fills a quarter of the pixels.
+pub const LOW_DPR: f32 = 1.5
+
+/// Applies the choice of quality to the renderer.
+priv fn set_quality(mut s: State, low: bool) {
+    s.low = low
+    s.renderer.fine = !low
 }
 
 /// Where the player's choice to play without sound is kept: `off`, or nothing.
@@ -168,6 +187,7 @@ pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.storage(SAVE_KEY) { move text => .Stored(move text) }
     sub.storage(LANG_KEY) { move code => .StoredLang(move code) }
     sub.storage(SOUND_KEY) { move choice => .StoredSound(move choice) }
+    sub.storage(QUALITY_KEY) { move choice => .StoredQuality(move choice) }
     sub.visible { shown => .Visible(shown) }
     sub.clock(METER_KEY) { e => .Clock(e) }
 }
@@ -269,7 +289,8 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
         let g = web.GpuBuffer.new()
         let overlay = s.editor.overlay(s.world)
         overlay.pops = s.pops.clone()
-        s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), overlay, mut g)
+        let dpr = if s.low { std.f32.min(e.dpr, LOW_DPR) } else { e.dpr }
+        s.renderer.frame(s.world, s.camera, dpr, s.pace.alpha(), overlay, mut g)
         cmds.gpu(STAGE, g.to_vec())
     }
     let metered = s.meter.frame(e.dt_ms) && s.debug
@@ -427,6 +448,10 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
         .Hint => s.hint = !s.hint,
         .Continue => s.completed = .None,
         .Play => s.title = .Gone,
+        .Quality => {
+            set_quality(mut s, !s.low)
+            cmds.storage_set(QUALITY_KEY, if s.low { "low" } else { "high" })
+        }
         .Sound => {
             s.sound.on = !s.sound.on
             cmds.storage_set(SOUND_KEY, if s.sound.on { "on" } else { "off" })
@@ -471,6 +496,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         }
         .StoredSound(choice) => {
             s.sound.on = choice != .Some("off")
+            true
+        }
+        .StoredQuality(choice) => {
+            set_quality(mut s, choice == .Some("low"))
             true
         }
         .StoredLang(code) => {
@@ -583,6 +612,7 @@ pub fn hud(s: State) -> factory.ui.Hud {
         notice: s.notice.clone(),
         lang: s.lang,
         sound: s.sound.on,
+        low: s.low,
         hint: s.hint,
         completed: s.completed,
         title: s.title,

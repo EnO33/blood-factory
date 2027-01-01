@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- A graphics setting in the menu: low turns off the relief lighting and draws the map
+  at a lower resolution.
 - Progress: a new game offers four buildings; the others and every recipe are unlocked
   level by level. The build bar shows what is locked, the objective what comes next and
   the level card what was just earned.

@@ -226,6 +226,15 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     // Debug overlay: frame rate, frame time, buildings and sprites.
     b.tap(menu)?
     b.wait_for(r#"document.querySelector(".menu")"#, 5000, "menu opens for debug")?
+    // The graphics setting: low is remembered and still draws; high comes back.
+    b.tap(b.centre(menu_button("Graphics"))?)?
+    b.wait_for(r#"localStorage.getItem("blood-factory.quality") === "low""#, 5000, "the low setting is stored")?
+    let look = b.text(r#"[...document.querySelectorAll(".menu button")].find(e => e.textContent.includes("Graphics")).textContent"#)?
+    std.time.sleep(std.time.millis(300))
+    b.screenshot("target/game-low.png")?
+    b.tap(b.centre(menu_button("Graphics"))?)?
+    b.wait_for(r#"localStorage.getItem("blood-factory.quality") === "high""#, 5000, "the high setting is stored")?
+    r.check(look.contains("low"), "game: the graphics setting switches to low and back (${look})")
     b.tap(b.centre(menu_button("Debug"))?)?
     b.wait_for(r#"/\d+ FPS/.test(document.querySelector(".debug")?.textContent ?? "") && /frame \d/.test(document.querySelector(".debug").textContent)"#, 8000, "debug overlay with a measured frame time")?
     let overlay = b.text(r#"[...document.querySelectorAll(".debug__line")].map(e => e.textContent).join(", ")"#)?

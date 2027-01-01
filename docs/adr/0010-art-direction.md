@@ -132,8 +132,11 @@ What was checked before starting, because the later steps depend on it:
 - **Render targets exist** (`create_fbo`, `bind_fbo`), so step 4 is possible; they are
   eight bits a channel, so bloom has to be built from a buffer that holds only lights.
 - **Uniform arrays exist** (`uniform_4fv`), which step 3 needs for a list of lights.
-- A low quality setting is part of the plan: it is what steps 2 to 4 will be switched
-  off by, and it does not exist yet.
+- **A low quality setting** exists since step 2 (menu, "Graphics"): it turns off the
+  lighting by normals, and whatever steps 3 and 4 add, and draws the map at no more
+  than one and a half device pixels per CSS pixel, which on a phone is a quarter of the
+  pixels the ground shader has to fill. The choice is stored with the other
+  preferences.
 
 ## What this is not
 
