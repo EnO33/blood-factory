@@ -20,6 +20,10 @@ priv const CELL: u32 = 32u32
 priv const ATLAS_CELLS: u32 = 4u32
 /// Bytes per instance: x, y, size, angle, cell, alpha (6 x f32).
 priv const INST_STRIDE: u32 = 24u32
+/// Sprite counts offered by the bottom bar. The upper tiers exist to find where a device
+/// stops holding 60 FPS.
+pub const PRESETS: [u32; 4] = [1000u32, 10000u32, 25000u32, 50000u32]
+
 /// Half extent of the square world the sprites live in, in world units.
 priv const WORLD: f32 = 1600.0
 
@@ -127,7 +131,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Stored(v) => {
             if v is .Some(text) {
                 let n = std.num.parse_u64(text) ?? 0
-                if n == 1000 || n == 10000 {
+                if is_preset(n) {
                     s.count = n.to_u32()
                     s.restored = true
                 }
@@ -138,6 +142,13 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             s.gpu_ready = false
         }
     }
+}
+
+priv fn is_preset(n: u64) -> bool {
+    for i in 0..PRESETS.len() {
+        if PRESETS[i].to_u64() == n { return true }
+    }
+    false
 }
 
 priv fn touch_index(touches: Vec<Touch>, id: i32) -> Option<u64> {
@@ -314,8 +325,10 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         }
     }
     v.cls("div", "bar") { v =>
-        v.button("n1k", "1 000", .SetCount(1000u32), class: if s.count == 1000u32 { "bar__btn is-on" } else { "bar__btn" })
-        v.button("n10k", "10 000", .SetCount(10000u32), class: if s.count == 10000u32 { "bar__btn is-on" } else { "bar__btn" })
+        for i in 0..PRESETS.len() {
+            let n = PRESETS[i]
+            v.button("n${n}", "${n / 1000u32}k", .SetCount(n), class: if s.count == n { "bar__btn is-on" } else { "bar__btn" })
+        }
     }
 }
 

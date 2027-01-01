@@ -62,7 +62,7 @@ Safari and says nothing about a real iPhone.
 
 | Path | Contents |
 | --- | --- |
-| `packages/proto` | go/no-go prototype island (WebGL2 sprites, touch, FPS, storage) |
+| `packages/proto` | go/no-go prototype island (1k-50k WebGL2 sprites, touch, FPS, storage) |
 | `packages/site` | static site builder (native Blood program) and CSS |
 | `packages/tools` | repository tooling in Blood: `build` and the timed `verify` |
 | `tools/` | Bun tooling that is not in Blood yet: static server, headless browser driver |

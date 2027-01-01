@@ -38,8 +38,10 @@ test "a stored count is restored only when it is a known preset" {
     assert s.count == 10000u32 && s.restored
     on(mut s, .Stored(.Some("123456789")), mut cmds)
     assert s.count == 10000u32
+    on(mut s, .Stored(.Some("50000")), mut cmds)
+    assert s.count == 50000u32
     on(mut s, .Stored(.Some("garbage")), mut cmds)
-    assert s.count == 10000u32
+    assert s.count == 50000u32
 }
 
 test "one finger pans and two fingers zoom" {
