@@ -83,6 +83,18 @@ or not allowed in a `const`. Workaround used in `packages/content`: numeric `Cop
 `const` tables, and display text in `match` functions (`Kind.name()`, `level_title(i)`). The
 numbers stay in one table; the text lives beside it rather than in it.
 
+### `blood lint` exits 0 when it only has advice
+
+`blood lint` returns 0 for advice-level findings (`unmarked_copy`, `silent_try_discard`,
+`forwarding_twin`, ...) and there is no flag to make them fail, so a CI step that runs it
+passes while printing findings. `packages/tools` therefore captures the output and requires
+the line `ok: 0 lint findings`.
+
+The opt-in `"lexicon": true` rules in `blood-lint.json` are worth enabling: on this code they
+flagged `DEFAULT_*` constants and three one-line forwarding functions (`Dir.right`, `left`,
+`back`), which became one `Dir.toward(side)` with a `Side` enum that the simulation needed
+anyway.
+
 ## Tooling in Blood
 
 Repository tooling is written in Blood where that is reasonable (ADR 3).

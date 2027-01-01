@@ -16,8 +16,8 @@ pub const INPUT_BATCHES: u32 = 2u32
 /// A machine stops crafting when its output buffer holds this many crafts' worth.
 pub const OUTPUT_BATCHES: u32 = 2u32
 
-/// Default map size in tiles. The simulation accepts any size up to `MAX_MAP_SIDE`.
-pub const DEFAULT_MAP_SIDE: u32 = 64u32
+/// Side of the standard map in tiles. The simulation accepts any size up to `MAX_MAP_SIDE`.
+pub const MAP_SIDE: u32 = 64u32
 
 /// Largest supported map side. Positions are stored as `u16` tile indexes per axis.
 pub const MAX_MAP_SIDE: u32 = 1024u32

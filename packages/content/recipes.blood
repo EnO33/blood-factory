@@ -91,4 +91,4 @@ pub fn RecipeSpec.needs(s: RecipeSpec, item: Item) -> u32 {
 }
 
 /// The recipe an assembler starts with when it is placed.
-pub const DEFAULT_ASSEMBLER_RECIPE: Recipe = .Gear
+pub const ASSEMBLER_START_RECIPE: Recipe = .Gear
