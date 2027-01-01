@@ -93,10 +93,11 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(last.x > 0.0 && last.x < 390.0, "game: the last building can be scrolled into view")
     let _ = b.eval(r#"document.querySelector(".dock__row--scroll").scrollLeft = 0"#)?
     b.tap(b.centre(dock_button("Conveyor"))?)?
-    b.drag(Point { x: 40.0, y: 300.0 }, Point { x: 200.0, y: 300.0 }, 12u32)?
+    // A new game opens zoomed out on its starting area: 24 tiles across the 390 pixels.
+    b.drag(Point { x: 40.0, y: 300.0 }, Point { x: 200.0, y: 300.0 }, 16u32)?
     b.wait_for("${PLATES} < 100", 5000, "conveyors paid for")?
     let after = b.number(PLATES)?
-    r.check(after == 94.0, "game: dragging across six tiles built six conveyors (${(100.0 - after).to_i64()} plates spent)")
+    r.check(after == 89.0, "game: dragging 160 pixels across 16.25-pixel tiles built eleven conveyors (${(100.0 - after).to_i64()} plates spent)")
     b.screenshot("target/game-built.png")?
 
     // Sound: the adapter is in the page, and building something started the audio.

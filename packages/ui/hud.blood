@@ -38,6 +38,8 @@ pub enum Press {
     Language(factory.content.Lang)
     /// Turn the sound on or off.
     Sound
+    /// Choose the side of the map for the next new game.
+    MapSide(u32)
 }
 
 /// Number of tutorial cards.
@@ -47,8 +49,8 @@ pub const TUTORIAL_CARDS: u64 = 4
 pub fn tutorial_card(step: u64, lang: factory.content.Lang) -> str {
     match step {
         0 => lang.pick(
-            "The dotted tiles are ore deposits: blue-grey iron, orange copper, black coal. Your goal is at the top of the screen.",
-            "Les cases \u{00e0} points sont des gisements : fer gris-bleu, cuivre orange, charbon noir. Votre objectif est en haut de l'\u{00e9}cran.",
+            "The dotted tiles are deposits: blue-grey iron, orange copper, black coal, pale stone. Pinch to zoom in. Your goal is at the top of the screen.",
+            "Les cases \u{00e0} points sont des gisements : fer gris-bleu, cuivre orange, charbon noir, pierre claire. Pincez pour zoomer. Votre objectif est en haut de l'\u{00e9}cran.",
         ),
         1 => lang.pick(
             "Pick Miner and tap a deposit. Pick Conveyor and drag to trace a line from the miner. Turn sets the way new buildings face.",
@@ -90,6 +92,8 @@ pub struct Menu {
     pub import: str = ""
     /// The new-game button was pressed once and waits for a second press.
     pub armed: bool = false
+    /// The side of the map a new game would be played on.
+    pub side: u32 = factory.content.MAP_SIDE
 }
 
 /// Progress towards one goal of the current level.
@@ -339,6 +343,14 @@ priv fn draw_menu(m: Menu, lang: factory.content.Lang, sound: bool, mut v: web.V
         v.field("import", paste_here, m.import, kind: .Area, class: "menu__box menu__box--input", placeholder: paste_here) { move text => .ImportText(text) }
         v.button("import-go", lang.pick("Load this save", "Charger cette sauvegarde"), .Import, class: "btn", disabled: m.import.is_empty())
         v.cls_text("div", "menu__title", lang.pick("New game", "Nouvelle partie"))
+        v.cls_text("div", "menu__text", lang.pick("Map size, in tiles per side:", "Taille de la carte, en cases par c\u{00f4}t\u{00e9} :"))
+        v.cls("div", "dock__row") { v =>
+            for i in 0..factory.content.MAP_SIDES.len() {
+                let side = factory.content.MAP_SIDES[i]
+                let key = "side-${side}"
+                v.button(key, "${side}", .MapSide(side), class: on_class("btn btn--tool", side == m.side))
+            }
+        }
         let restart = if m.armed {
             lang.pick("Tap again to erase this factory", "Touchez encore pour effacer cette usine")
         } else {

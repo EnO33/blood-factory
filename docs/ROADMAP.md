@@ -93,6 +93,8 @@ discover it.
 
 - [x] Sound effects, synthesised, through blood-web's audio adapter — ADR 9
 
+- [x] Map size chosen for a new game (48 to 128); a new game opens on its starting area
+
 ## Not done
 
 Things a reader might assume were done and were not:
@@ -106,9 +108,6 @@ Things a reader might assume were done and were not:
   it (`PERFORMANCE.md`, "Frame rate of the game").
 - **Sound is unverified on a phone.** It raises no error in headless Chromium; whether
   iOS Safari lets it play is for the owner to hear (ADR 9). There is no music.
-- **The map is 64 x 64 in the game.** The simulation, the save format and the renderer
-  take any size from 16 to 1024 per side, and the benchmark runs 240 x 294, but there is
-  no control to choose a size.
 - **Portrait only by design.** Landscape works because the layout is fluid, but nothing
   was tuned for it.
 - **Undo history is not saved.** A reload keeps the factory and forgets the 64 undo steps.
@@ -120,7 +119,6 @@ Things a reader might assume were done and were not:
 
 Not promised, roughly in order of value:
 
-- A map size choice for new games (the simulation is ready for it).
 - More recipes and a sixth level; `CONTRIBUTING.md` says how.
 - Music (effects exist; ADR 9).
 - A `--opt 3` build if large factories ever make the tick matter (1.8x faster, 40% larger).

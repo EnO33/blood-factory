@@ -15,6 +15,10 @@ A square grid, 64 x 64 tiles by default. The size is a parameter (up to 1024 per
 constant. Some tiles carry an ore deposit: iron, copper, coal or stone. Deposits never run
 out. The map is generated from a seed, so the same seed always gives the same map.
 
+A new game can be started on a map of 48, 64, 96 or 128 tiles per side (the menu offers
+these; the simulation takes any size from 16 to 1024). It opens centred and zoomed out
+just enough to show the four starting deposits.
+
 Stone was added after the first version. It is laid down after the other ores and never
 replaces one, so a seed still gives the iron, copper and coal it always gave and miners in
 older saves still stand on their ore. Its starting deposit goes on the free ground nearest

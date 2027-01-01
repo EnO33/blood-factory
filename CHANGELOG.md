@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- A new game can be started on a map of 48, 64, 96 or 128 tiles per side, and opens on a
+  view of all its starting deposits.
 - Sound effects for building, removing, undoing, refusals, button presses and completed
   levels, synthesised in the game (no audio files), with an on/off switch in the menu.
 - Stopped buildings show why: a mark on the map (waiting, or blocked) and, when selected, a

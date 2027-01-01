@@ -653,3 +653,45 @@ test "the stored sound choice is applied on arrival" {
     on(mut s, .StoredSound(.None), mut cmds)
     assert hud(s).sound
 }
+
+test "a new game opens on the whole starting area, and a resumed one where it was left" {
+    let s = provide { Random.Fixed(3) } { new_game() }
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Frame(web.FrameEvent { dt_ms: 0.0, dpr: 3.0, vw: 390.0, vh: 844.0 }), mut cmds)
+    // 64 tiles: the deposits lie 8 tiles from the centre, so 24 tiles must fit 390 pixels.
+    assert s.camera.x == 32.0 && s.camera.y == 32.0
+    assert s.camera.zoom == 390.0 / 24.0
+    // Later frames leave the player's zoom alone.
+    s.camera = factory.render.Camera { zoom: 50.0, ..s.camera }
+    on(mut s, .Frame(web.FrameEvent { dt_ms: 0.0, dpr: 3.0, vw: 390.0, vh: 844.0 }), mut cmds)
+    assert s.camera.zoom == 50.0
+    // A save with a view is resumed exactly there, even before the first frame.
+    let saved = factory.persistence.encode(s.world, .Some(factory.persistence.View { x: 10000u32, y: 12000u32, zoom: 40000u32, speed: 1u32 }))
+    let later = provide { Random.Fixed(4) } { new_game() }
+    on(mut later, .Stored(.Some(saved)), mut cmds)
+    on(mut later, .Frame(web.FrameEvent { dt_ms: 0.0, dpr: 3.0, vw: 390.0, vh: 844.0 }), mut cmds)
+    assert later.camera.x == 10.0 && later.camera.y == 12.0 && later.camera.zoom == 40.0
+}
+
+test "a new game is played on the map size chosen in the menu" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Hud(.Menu), mut cmds)
+    assert hud(s).menu.side == factory.content.MAP_SIDE
+    on(mut s, .Hud(.MapSide(128u32)), mut cmds)
+    assert hud(s).menu.side == 128u32
+    // A size the menu does not offer is ignored.
+    on(mut s, .Hud(.MapSide(5000u32)), mut cmds)
+    on(mut s, .Hud(.MapSide(0u32)), mut cmds)
+    assert hud(s).menu.side == 128u32
+    on(mut s, .Hud(.NewGame), mut cmds)
+    on(mut s, .Hud(.NewGame), mut cmds)
+    assert s.world.width() == 128u32 && s.world.height() == 128u32 && s.world.tick() == 0
+    // The next frame looks at the new map's starting area: 16 tiles out, 40 to fit.
+    on(mut s, frame_at(100.0), mut cmds)
+    assert s.camera.x == 64.0 && s.camera.zoom == 400.0 / 40.0
+    // The size travels with the save.
+    let again = ready()
+    on(mut again, .Stored(.Some(factory.persistence.encode(s.world, .None))), mut cmds)
+    assert again.world.width() == 128u32
+}

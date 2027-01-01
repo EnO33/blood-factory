@@ -180,3 +180,16 @@ test "the first frame uploads programs and atlas, later frames only draw" {
     r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut third)
     assert third.encoded_len() == first.encoded_len()
 }
+
+test "the overview fits the starting area and never zooms in past the default" {
+    let c = Camera.overview(64u32, 64u32, 12u32, 390.0, 844.0)
+    assert c.x == 32.0 && c.y == 32.0 && c.width == 390.0 && c.zoom == 390.0 / 24.0
+    // A wide screen is limited by its height.
+    assert Camera.overview(64u32, 64u32, 12u32, 1200.0, 480.0).zoom == 20.0
+    // A tiny starting area would fit at any zoom: the default zoom is kept.
+    assert Camera.overview(16u32, 16u32, 2u32, 390.0, 844.0).zoom == Camera.centered(16u32, 16u32).zoom
+    // A huge one stops at the widest zoom.
+    assert Camera.overview(1024u32, 1024u32, 400u32, 390.0, 844.0).zoom == MIN_ZOOM
+    // No screen yet: nothing to fit.
+    assert Camera.overview(64u32, 64u32, 12u32, 0.0, 0.0).zoom == Camera.centered(64u32, 64u32).zoom
+}
