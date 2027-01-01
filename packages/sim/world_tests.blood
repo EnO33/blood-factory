@@ -73,8 +73,9 @@ test "every seed and size puts all three ores near the centre" (seed: u64, mut r
     let y0 = if cy > reach { cy - reach } else { 0u32 }
     let x1 = std.num.min(cx + reach, width)
     let y1 = std.num.min(cy + reach, height)
+    // A starting deposit has radius 3: at least the 13 tiles of its core, none shared.
     for i in 0..factory.content.ORES.len() {
-        assert count_ore(w, factory.content.ORES[i], x0, y0, x1, y1) >= 8
+        assert count_ore(w, factory.content.ORES[i], x0, y0, x1, y1) >= 13
     }
 }
 

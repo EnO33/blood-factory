@@ -3,6 +3,7 @@ namespace factory.tools
 test "verify runs the static checks before any build" {
     let steps = verify_steps("blood", "dist", "/x")
     assert steps[0].name == "check" && steps[1].name == "lint" && steps[2].name == "test"
+    assert steps[3].name == "property tests" && steps[3].argv.contains(PROPERTY_SEEDS)
     assert steps[steps.len() - 1].name == "browser test"
 }
 

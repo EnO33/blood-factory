@@ -101,6 +101,15 @@ declares it; from a sibling file of the same package and namespace the call fail
 visible across the package. So a helper shared by two files of one package cannot be a
 method; `packages/sim` uses free functions for those.
 
+### Property tests run 8 cases unless asked for more
+
+`blood test` tries 8 seeds for a `test "..." (seed: u64, mut random: std.Tape)` and says so
+(`pass cases=8`), which is easy to read as "the property holds". The map generator passed
+with 8 and failed on seed 32 of `blood test --seeds 300`: on small maps two starting deposits
+could overlap. There is no manifest setting for the default, so `packages/tools` runs a
+second pass with `--seeds 200` (about 6 s for four properties). `--seeds` skips unseeded
+tests, so it cannot simply replace the first pass.
+
 ### `blood lint` exits 0 when it only has advice
 
 `blood lint` returns 0 for advice-level findings (`unmarked_copy`, `silent_try_discard`,

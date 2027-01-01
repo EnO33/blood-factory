@@ -32,6 +32,10 @@ pub struct Step {
     pub must_print: str = ""
 }
 
+/// Seeds tried per property test in `verify`. Eight, the default, let an overlap between
+/// starting deposits through that seed 32 exposed.
+pub const PROPERTY_SEEDS: str = "200"
+
 /// What `blood lint` prints when nothing at all was found.
 pub const LINT_CLEAN: str = "ok: 0 lint findings"
 
@@ -87,6 +91,8 @@ pub fn verify_steps(blood: str, out: str, base: str) -> Vec<Step> {
         Step { name: "check", argv: [blood.clone(), "check", "--all-errors"] },
         Step { name: "lint", argv: [blood.clone(), "lint"], must_print: LINT_CLEAN },
         Step { name: "test", argv: [blood.clone(), "test", "--engine", "native"] },
+        // The plain test run tries 8 seeds per property test; this one tries many more.
+        Step { name: "property tests", argv: [blood.clone(), "test", "--seeds", PROPERTY_SEEDS, "--engine", "native"] },
     ]
     for step in move bench_steps(blood, true) { steps.push(move step) }
     for step in move build_steps(blood, out, base) { steps.push(move step) }

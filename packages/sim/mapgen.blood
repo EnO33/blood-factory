@@ -86,8 +86,10 @@ pub fn generate_ores(c: MapConfig) -> Vec<u8> {
     let rng = Stream.new(c.seed)
     let cx = c.width / 2u32
     let cy = c.height / 2u32
-    let spread = std.num.min(c.width, c.height) / 8u32
-    let jitter = std.num.max(spread / 4u32, 1u32)
+    // The starting deposits have radius 3. A spread of at least 4 tiles and a jitter of at
+    // most half of what exceeds it keep them from overlapping on any supported map size.
+    let spread = std.num.max(std.num.min(c.width, c.height) / 8u32, 4u32)
+    let jitter = (spread - 4u32) / 2u32
 
     // Starting deposits: iron to the west, copper to the east, coal to the south.
     let anchors: [(factory.content.Ore, u32, u32); 3] = [
