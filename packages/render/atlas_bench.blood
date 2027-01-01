@@ -6,3 +6,10 @@ pub fn bench_paint_atlas(mut b: std.perf.Bencher) -> u64 {
     while b.step() { sum += paint_atlas().len() }
     sum
 }
+
+/// Painting the atlas of normals, once at start-up.
+pub fn bench_paint_normals(mut b: std.perf.Bencher) -> u64 {
+    let sum = 0u64
+    while b.step() { sum += paint_normals().len() }
+    sum
+}

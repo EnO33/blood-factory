@@ -63,6 +63,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Relief: sprites are lit by normals made from height maps, with a glint on metal. The
+  atlases are kept at three sizes and the one that suits the zoom is used.
 - Materials for the rest: worn casings on the miner and the assembler, crates of veined
   planks bound with iron, chipped paint on the splitter and the merger, brushed brass
   and plates, ore as faceted lumps.

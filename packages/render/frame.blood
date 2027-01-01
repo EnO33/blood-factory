@@ -10,8 +10,11 @@ priv const PROGRAM_SPRITES: u32 = 1u32
 priv const PROGRAM_GROUND: u32 = 2u32
 priv const BUFFER_QUAD: u32 = 1u32
 priv const BUFFER_INSTANCES: u32 = 2u32
-priv const TEXTURE_ATLAS: u32 = 1u32
 priv const TEXTURE_ORES: u32 = 2u32
+/// The colour atlas and the atlas of normals, each at `ATLAS_LEVELS` sizes: the texture
+/// of level `n` is the base plus `n`.
+priv const TEXTURE_ATLAS: u32 = 10u32
+priv const TEXTURE_NORMALS: u32 = 20u32
 
 /// Bytes per instance: x, y, size, angle, atlas cell, opacity, slide, bend (eight `f32`).
 /// `slide` is how far the picture has slid along its own forward axis, in cells, from 0
@@ -56,6 +59,7 @@ out vec2 v_local;
 out float v_opacity;
 out float v_slide;
 out float v_bend;
+out vec2 v_turn;
 void main() {
   vec2 c = a_corner - 0.5;
   float sn = sin(a_place.w);
@@ -68,6 +72,7 @@ void main() {
   v_opacity = a_look.y;
   v_slide = a_look.z;
   v_bend = a_look.w;
+  v_turn = vec2(cs, sn);
 }
 """
 
@@ -75,16 +80,24 @@ priv const SPRITE_FRAGMENT: str = """
 #version 300 es
 precision highp float;
 uniform sampler2D u_texture;
+uniform sampler2D u_normals;
 uniform vec2 u_atlas;
+// x: 1 when surfaces are lit by their normals, 0 when they are shown as painted.
+// y: how far inside its cell a sample must stay, in cells (half a texel of the atlas).
+uniform vec2 u_relief;
 in vec2 v_cell;
 in vec2 v_local;
 in float v_opacity;
 in float v_slide;
 in float v_bend;
+in vec2 v_turn;
 out vec4 o_color;
 void main() {
   vec2 local = v_local;
   float cover = 1.0;
+  // The way the picture's own right and down point in its cell: straight, unless bent.
+  vec2 right = vec2(1.0, 0.0);
+  vec2 down = vec2(0.0, 1.0);
   if (v_bend != 0.0) {
     // A belt that turns is its straight picture bent round a corner of the cell: across
     // the belt is the distance from that corner, along it the angle round the corner,
@@ -94,14 +107,39 @@ void main() {
     float along = atan(p.x, p.y) / 1.5707963;
     local = vec2(v_bend > 0.0 ? r : 1.0 - r, 1.0 - along);
     cover = step(r, 1.0);
+    // Round a turn the picture's right is away from the corner (or towards it) and its
+    // down is back along the curve.
+    vec2 out_of = p / max(r, 0.0001);
+    right = v_bend > 0.0 ? out_of : -out_of;
+    down = vec2(-out_of.y, out_of.x);
+    if (v_bend < 0.0) { right.x = -right.x; down.x = -down.x; }
   }
   if (v_slide > 0.0) {
     // The picture slides towards its own top and wraps round inside its cell.
     local.y = fract(local.y + v_slide);
   }
   // Half a texel in from the cell's edge, so a wrapped sample never reads a neighbour.
-  local = clamp(local, 0.008, 0.992);
-  o_color = texture(u_texture, (v_cell + local) / u_atlas) * v_opacity * cover;
+  local = clamp(local, u_relief.y, 1.0 - u_relief.y);
+  vec2 uv = (v_cell + local) / u_atlas;
+  vec4 paint = texture(u_texture, uv);
+  if (u_relief.x > 0.5) {
+    // The surface's normal, from its own cell to the map: through the bend, then the
+    // way the sprite is turned.
+    vec4 relief = texture(u_normals, uv);
+    vec3 n = relief.xyz * 2.0 - 1.0;
+    vec2 flat_n = n.x * right + n.y * down;
+    flat_n = vec2(flat_n.x * v_turn.x - flat_n.y * v_turn.y, flat_n.x * v_turn.y + flat_n.y * v_turn.x);
+    n = normalize(vec3(flat_n, n.z));
+    // One light, fixed, high in the top left: the same one that lights the land.
+    vec3 light = normalize(vec3(-0.50, -0.62, 0.60));
+    float facing = dot(n, light);
+    // A surface that faces the viewer keeps the tone it was painted in.
+    paint.rgb *= clamp((0.42 + 0.9 * max(facing, 0.0)) / (0.42 + 0.9 * light.z), 0.0, 1.9);
+    // Metal throws the light back where it faces half way between light and eye.
+    float glint = pow(max(dot(n, normalize(light + vec3(0.0, 0.0, 1.0))), 0.0), 28.0);
+    paint.rgb += vec3(1.0, 0.96, 0.88) * glint * relief.a * 0.55 * paint.a * (1.0 - step(0.999, n.z));
+  }
+  o_color = paint * v_opacity * cover;
 }
 """
 
@@ -307,6 +345,9 @@ priv fn pop_at(pops: Vec<Pop>, x: u32, y: u32) -> Option<f32> {
 /// Builds frames. It remembers whether the GPU already holds the programs and the atlas,
 /// and reuses one buffer for the instances of every frame.
 pub struct Renderer {
+    /// Whether surfaces are lit by their normals. Off is the low quality look: sprites as
+    /// they were painted.
+    pub relief: bool
     priv ready: bool
     /// The map whose ores are on the GPU: its seed and its size. A seed and a size make
     /// one map, so these three say whether the texture is still the right one.
@@ -317,7 +358,7 @@ pub struct Renderer {
 
 /// A renderer with nothing uploaded yet; the first frame creates its GPU resources.
 pub fn Renderer.new() -> Renderer {
-    Renderer { ready: false, ores_of: .None, instances: std.bytes.Bytes.new(), count: 0u32 }
+    Renderer { relief: true, ready: false, ores_of: .None, instances: std.bytes.Bytes.new(), count: 0u32 }
 }
 
 /// Forgets what the GPU holds: the next frame uploads everything again. Call it when the
@@ -678,8 +719,21 @@ priv fn setup(mut g: web.GpuBuffer) {
     let corners: [f32; 12] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0]
     for i in 0..corners.len() { push_f32(mut quad, corners[i]) }
     g.create_buffer(BUFFER_QUAD, quad.view_of(), false)
+    // Both atlases at every size: the adapter makes no mipmaps, so they are made here.
     let atlas = paint_atlas()
-    g.create_texture_rgba(TEXTURE_ATLAS, ATLAS_COLS * CELL_PX, ATLAS_ROWS * CELL_PX, atlas.view_of(), linear: true)
+    let normals = paint_normals()
+    let width = ATLAS_COLS * CELL_PX
+    let height = ATLAS_ROWS * CELL_PX
+    for level in 0..ATLAS_LEVELS {
+        g.create_texture_rgba(TEXTURE_ATLAS + level, width, height, atlas.view_of(), linear: true)
+        g.create_texture_rgba(TEXTURE_NORMALS + level, width, height, normals.view_of(), linear: true)
+        if level + 1u32 < ATLAS_LEVELS {
+            atlas = halved(atlas, width, height)
+            normals = halved(normals, width, height)
+            width = width / 2u32
+            height = height / 2u32
+        }
+    }
 }
 
 /// Appends to `g` the commands that draw `w` through `camera`. `dpr` is the device pixel
@@ -716,7 +770,13 @@ pub fn Renderer.frame(
     g.uniform_2f("u_view", camera.width, camera.height)
     g.uniform_3f("u_camera", camera.x, camera.y, camera.zoom)
     g.uniform_2f("u_atlas", ATLAS_COLS.to_f32(), ATLAS_ROWS.to_f32())
-    g.bind_texture(0u32, TEXTURE_ATLAS, "u_texture")
+    // The size of atlas that suits how large a tile is on the screen, and half a texel
+    // of it as a share of a cell.
+    let level = atlas_level(camera.zoom * dpr)
+    let cell_px = (CELL_PX >> level).to_f32()
+    g.uniform_2f("u_relief", if r.relief { 1.0 } else { 0.0 }, 0.5 / cell_px + 0.004)
+    g.bind_texture(0u32, TEXTURE_ATLAS + level, "u_texture")
+    g.bind_texture(1u32, TEXTURE_NORMALS + level, "u_normals")
     g.bind_attrib(BUFFER_QUAD, 0u32, 2u32, 8u32, 0u32)
     g.bind_attrib_instanced(BUFFER_INSTANCES, 1u32, 4u32, INSTANCE_BYTES, 0u32, 1u32)
     g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 4u32, INSTANCE_BYTES, 16u32, 1u32)

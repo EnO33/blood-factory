@@ -696,3 +696,52 @@ test "a crate is veined wood bound with iron, and a mined item is a faceted lump
     let (br, _, _, _) = atlas_pixel(atlas, .ItemIronOre, CELL_PX * 42u32 / 64u32, CELL_PX * 42u32 / 64u32)
     assert tl > br
 }
+
+test "the atlas of normals is flat where nothing stands and slopes at the edge of a casing" {
+    let normals = paint_normals()
+    assert normals.len() == (ATLAS_COLS * CELL_PX * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
+    // A tool's picture has no relief: its normal points at the viewer and it is dull.
+    assert atlas_pixel(normals, .ToolErase, CELL_PX / 2u32, CELL_PX / 2u32) == (128u8, 128u8, 255u8, 0u8)
+    // The middle of the assembler's left edge leans left, of its right edge right, of its
+    // top edge up; the flat of its body between edge and lid faces the viewer.
+    let row = CELL_PX / 2u32
+    let (lx, ly, _, la) = atlas_pixel(normals, .Assembler, CELL_PX * 7u32 / 64u32, row)
+    let (rx, _, _, _) = atlas_pixel(normals, .Assembler, CELL_PX * 57u32 / 64u32, row)
+    let (_, ty, _, _) = atlas_pixel(normals, .Assembler, CELL_PX / 2u32, CELL_PX * 7u32 / 64u32)
+    assert lx < 100u8 && rx > 156u8 && ty < 100u8 && apart(ly, 128u8) < 12
+    // Metal shines: the alpha carries how much.
+    assert la > 100u8 && la < 130u8
+    let (fx, fy, fz, _) = atlas_pixel(normals, .Assembler, CELL_PX * 11u32 / 64u32, row)
+    assert apart(fx, 128u8) < 6 && apart(fy, 128u8) < 6 && fz > 250u8
+    // A conveyor's normals join from its last row to its first, like its picture.
+    for px in 0..CELL_PX {
+        let (x0, y0, _, _) = atlas_pixel(normals, .Conveyor, px, 0u32)
+        let (x1, y1, _, _) = atlas_pixel(normals, .Conveyor, px, CELL_PX - 1u32)
+        // (The ribs slope steeply: a row and the next differ by a good part of a rib.)
+        assert apart(x0, x1) <= 6 && apart(y0, y1) <= 50
+    }
+    // Its rails shine, its rubber does not.
+    let (_, _, _, rail) = atlas_pixel(normals, .Conveyor, CELL_PX * 9u32 / 64u32, row)
+    let (_, _, _, bed) = atlas_pixel(normals, .Conveyor, CELL_PX / 2u32, row)
+    assert rail > 150u8 && bed < 30u8
+}
+
+test "the size of atlas follows how large a tile is on the screen" {
+    // A phone zoomed in: 56 CSS pixels a tile at three device pixels each.
+    assert atlas_level(168.0) == 0u32
+    // The overview of a new game: 16 CSS pixels a tile.
+    assert atlas_level(48.0) == 1u32
+    // Zoomed right out, or the tests' one device pixel per CSS pixel.
+    assert atlas_level(20.0) == 2u32 && atlas_level(1.0) == 2u32
+    assert ATLAS_LEVELS == 3u32
+}
+
+test "height maps: a casing stands over the ground, its well is lower than its lid" {
+    assert height(.Assembler, 0.95, 0.95) == 0.0
+    assert height(.Assembler, 0.72, 0.0) > 0.35 && height(.Assembler, 0.0, -0.55) > height(.Assembler, 0.72, 0.0)
+    assert height(.Assembler, 0.0, 0.0) < height(.Assembler, 0.0, -0.55)
+    // Rails over the bed, nothing beside the belt.
+    assert height(.Conveyor, 0.73, 0.2) > height(.Conveyor, 0.0, 0.2) + 0.2 && height(.Conveyor, 0.95, 0.2) == 0.0
+    // What has no relief is flat everywhere.
+    assert height(.Shadow, 0.1, 0.2) == 0.0 && height(.ItemRocket, 0.0, 0.0) == 0.0
+}

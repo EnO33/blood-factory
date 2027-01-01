@@ -145,11 +145,11 @@ discover it.
 
 - [x] Materials in the atlas, step 1 of 4: furnace and conveyors (see ADR 10 for the plan)
 
+- [x] Relief, step 2 of 4: normals from height maps, three sizes of atlas chosen by zoom
+
 ## Not done
 
-- **Relief from normals, dynamic lights and
-  post-processing** (ADR 10, steps 2 to 4).
-- **Mipmaps.** The adapter makes none; see ADR 10 for the planned way round.
+- **Dynamic lights and post-processing** (ADR 10, steps 3 and 4).
 - **A low quality setting.**
 
 Things a reader might assume were done and were not:

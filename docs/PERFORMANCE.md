@@ -161,6 +161,12 @@ before each material was limited to the pixels where it shows). Six sprites out 
 used materials then. With every machine, the crates and the mined items done, it takes
 148 ms. It is paid once, when the page opens; in WASM on a phone it is not measured.
 
+**Relief (ADR 10, step 2).** Painting the atlas of normals takes 8 ms natively
+(`bench_paint_normals`). Both atlases are sent to the GPU at three sizes: 6.3 MB each at
+full size, 16.5 MB in all, once, when the page opens; the time that takes in a browser is
+not measured. Per frame the sprite shader reads one more texture and does one
+normalisation and one power per pixel of a sprite; its cost on a phone is not measured.
+
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 
