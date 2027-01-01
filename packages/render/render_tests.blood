@@ -388,3 +388,60 @@ test "a pop scales its building and raises four puffs of dust" {
     let gone = Overlay { pops: [Pop { at: factory.sim.pos(12u16, 12u16), age: 0.2 }] }
     assert collect(w, above(w), 0.0, gone, mut out) == plain + 4u32
 }
+
+/// The bend (eighth float) of every instance `collect` wrote that shows `sprite`.
+fn bends(out: std.bytes.Bytes, n: u32, sprite: Sprite) -> Vec<f32> {
+    let bytes = out.view_of()
+    let found: Vec<f32> = []
+    for i in 0..n.to_u64() {
+        let at = i * INSTANCE_BYTES.to_u64()
+        if float_at(bytes, at + 16).to_u32() == sprite.cell() { found.push(float_at(bytes, at + 28)) }
+    }
+    found
+}
+
+/// The little-endian `f32` at byte `b` of `bytes`.
+fn float_at(bytes: [u8], b: u64) -> f32 {
+    std.f32.from_bits(bytes[b].to_u32() | (bytes[b + 1].to_u32() << 8) | (bytes[b + 2].to_u32() << 16) | (bytes[b + 3].to_u32() << 24))
+}
+
+test "a conveyor fed from its side is drawn as a turn, one fed from behind runs straight" {
+    // A line east, a corner north, a corner east again:
+    //   . . C>
+    //   C> C> C^
+    let w = scene([
+        ".. .. Ce",
+        "Ce Ce Cn",
+    ])?
+    let out = std.bytes.Bytes.new()
+    let n = collect(w, above(w), 0.0, Overlay {}, mut out)
+    // In drawing order (row by row): the top conveyor takes from its right (the one below
+    // it, to the south of a belt facing east); the two first of the bottom row are
+    // straight; the last takes from its left (the belt to its west, facing north).
+    assert bends(out, n, .Conveyor) == [-1.0, 0.0, 0.0, 1.0]
+    // Nothing else is ever bent.
+    assert belt_bend(factory.sim.Cell { kind: .Merger, dir: .North, feed: .Some(.Left) }) == 0.0
+    assert belt_bend(factory.sim.Cell { kind: .Express, dir: .North, feed: .Some(.Right) }) == -1.0
+    assert belt_bend(factory.sim.Cell { kind: .Conveyor, dir: .North, feed: .Some(.Back) }) == 0.0
+}
+
+test "an item on a turn stays half a tile from the corner it goes round" {
+    // Facing north and fed from the left (west): the corner is the tile's top-left.
+    let c = factory.sim.Cell { kind: .Conveyor, dir: .North, slot: .Some(.Gear), entered: .Left, feed: .Some(.Left) }
+    for step in 0..6u16 {
+        let (dx, dy) = item_offset(factory.sim.Cell { progress: step, ..c }, 0.0)
+        let from_corner = std.f32.hypot(dx + 0.5, dy + 0.5)
+        assert from_corner > 0.499 && from_corner < 0.501
+    }
+    // It enters in the middle of the west side and leaves in the middle of the north side.
+    let (x0, y0) = item_offset(c, 0.0)
+    assert std.f32.abs(x0 + 0.5) < 0.001 && std.f32.abs(y0) < 0.001
+    let (x1, y1) = item_offset(factory.sim.Cell { progress: 5u16, ..c }, 0.0)
+    assert std.f32.abs(x1) < 0.001 && std.f32.abs(y1 + 0.5) < 0.001
+    // Facing east and fed from the right (south): in from the south side, out by the east.
+    let e = factory.sim.Cell { kind: .Conveyor, dir: .East, slot: .Some(.Gear), entered: .Right, feed: .Some(.Right) }
+    let (ex0, ey0) = item_offset(e, 0.0)
+    assert std.f32.abs(ex0) < 0.001 && std.f32.abs(ey0 - 0.5) < 0.001
+    let (ex1, ey1) = item_offset(factory.sim.Cell { progress: 5u16, ..e }, 0.0)
+    assert std.f32.abs(ex1 - 0.5) < 0.001 && std.f32.abs(ey1) < 0.001
+}

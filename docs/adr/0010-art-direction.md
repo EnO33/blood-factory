@@ -39,6 +39,11 @@ and moss with a factory built on it.
   the fraction of the tick), so a paused game is still and a game at x4 is four times as
   busy, and a frame can be tested without a GPU.
 
+- **Turns.** A conveyor that takes from its side is drawn as a quarter circle. There is
+  no second picture for it: the fragment shader bends the straight belt round a corner
+  of the cell (across the belt is the distance from the corner, along it the angle), so
+  rails, bed and running chevrons all follow, and a turn joins the belts before and
+  after it exactly. Items follow the same quarter circle.
 - **Feel.** A building pops into place (small, a little too large, then its size) with
   four puffs of dust, and leaves dust behind when it is removed. These run on real time,
   not game time, so building while paused feels the same.

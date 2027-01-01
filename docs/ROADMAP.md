@@ -123,6 +123,8 @@ discover it.
 - [x] Art direction, part 4: buildings pop into place with dust; the cost of the new look
       recorded in `PERFORMANCE.md` (what was measured and what was not)
 
+- [x] Conveyor turns drawn as curves (bent in the shader), items following them
+
 ## Not done
 
 Things a reader might assume were done and were not:

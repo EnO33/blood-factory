@@ -12,10 +12,11 @@ priv const BUFFER_QUAD: u32 = 1u32
 priv const BUFFER_INSTANCES: u32 = 2u32
 priv const TEXTURE_ATLAS: u32 = 1u32
 
-/// Bytes per instance: x, y, size, angle, atlas cell, opacity, slide (seven `f32`).
+/// Bytes per instance: x, y, size, angle, atlas cell, opacity, slide, bend (eight `f32`).
 /// `slide` is how far the picture has slid along its own forward axis, in cells, from 0
-/// to 1: a belt that runs.
-pub const INSTANCE_BYTES: u32 = 28u32
+/// to 1: a belt that runs. `bend` is 0 for a straight picture, 1 for one bent round its
+/// front-left corner and -1 round its front-right corner: a belt that turns.
+pub const INSTANCE_BYTES: u32 = 32u32
 
 /// Splitters and mergers are drawn slightly larger than their tile so that they join the
 /// belts around them without seams.
@@ -38,7 +39,7 @@ priv const SPRITE_VERTEX: str = """
 #version 300 es
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 a_place;
-layout(location = 2) in vec3 a_look;
+layout(location = 2) in vec4 a_look;
 uniform vec2 u_view;
 uniform vec3 u_camera;
 uniform vec2 u_atlas;
@@ -46,6 +47,7 @@ out vec2 v_cell;
 out vec2 v_local;
 out float v_opacity;
 out float v_slide;
+out float v_bend;
 void main() {
   vec2 c = a_corner - 0.5;
   float sn = sin(a_place.w);
@@ -57,6 +59,7 @@ void main() {
   v_local = a_corner;
   v_opacity = a_look.y;
   v_slide = a_look.z;
+  v_bend = a_look.w;
 }
 """
 
@@ -69,16 +72,28 @@ in vec2 v_cell;
 in vec2 v_local;
 in float v_opacity;
 in float v_slide;
+in float v_bend;
 out vec4 o_color;
 void main() {
   vec2 local = v_local;
+  float cover = 1.0;
+  if (v_bend != 0.0) {
+    // A belt that turns is its straight picture bent round a corner of the cell: across
+    // the belt is the distance from that corner, along it the angle round the corner,
+    // from the side the belt takes from to its front.
+    vec2 p = v_bend > 0.0 ? local : vec2(1.0 - local.x, local.y);
+    float r = length(p);
+    float along = atan(p.x, p.y) / 1.5707963;
+    local = vec2(v_bend > 0.0 ? r : 1.0 - r, 1.0 - along);
+    cover = step(r, 1.0);
+  }
   if (v_slide > 0.0) {
     // The picture slides towards its own top and wraps round inside its cell.
     local.y = fract(local.y + v_slide);
   }
   // Half a texel in from the cell's edge, so a wrapped sample never reads a neighbour.
   local = clamp(local, 0.008, 0.992);
-  o_color = texture(u_texture, (v_cell + local) / u_atlas) * v_opacity;
+  o_color = texture(u_texture, (v_cell + local) / u_atlas) * v_opacity * cover;
 }
 """
 
@@ -215,6 +230,39 @@ priv fn push_turned(mut out: std.bytes.Bytes, x: f32, y: f32, size: f32, angle: 
     push_f32(mut out, sprite.cell().to_f32())
     push_f32(mut out, opacity)
     push_f32(mut out, slide)
+    push_f32(mut out, 0.0)
+}
+
+/// Appends a running conveyor facing `dir`, bent by `bend` (see `INSTANCE_BYTES`).
+priv fn push_belt(mut out: std.bytes.Bytes, x: f32, y: f32, size: f32, dir: factory.sim.Dir, sprite: Sprite, slide: f32, bend: f32) {
+    push_f32(mut out, x)
+    push_f32(mut out, y)
+    push_f32(mut out, size)
+    push_f32(mut out, dir.index().to_f32() * std.f32.HALF_PI)
+    push_f32(mut out, sprite.cell().to_f32())
+    push_f32(mut out, 1.0)
+    push_f32(mut out, slide)
+    push_f32(mut out, bend)
+}
+
+/// How a conveyor is bent: one that takes from its left turns round its front-left corner,
+/// one that takes from its right round its front-right corner, any other runs straight.
+pub fn belt_bend(c: factory.sim.Cell) -> f32 {
+    if !c.kind.is_conveyor() { return 0.0 }
+    match c.feed {
+        .Some(.Left) => 1.0,
+        .Some(.Right) => -1.0,
+        _ => 0.0,
+    }
+}
+
+/// A point of a sprite (x to its right, y to its back, in tiles from its centre) as an
+/// offset on the map for a building facing `dir`: the turn the sprite shader makes.
+priv fn turned(dir: factory.sim.Dir, x: f32, y: f32) -> (f32, f32) {
+    let angle = dir.index().to_f32() * std.f32.HALF_PI
+    let sn = std.f32.sin(angle)
+    let cs = std.f32.cos(angle)
+    (x * cs - y * sn, x * sn + y * cs)
 }
 
 /// Seconds of game time at tick `tick` plus `alpha` of the next one. Everything that
@@ -274,11 +322,19 @@ priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u3
 
 /// Where the item carried by belt `c` is, relative to the centre of its tile: it comes in
 /// through the middle of the side it entered by, crosses the centre half way, and leaves
-/// through the front. `alpha` is how far the current tick has advanced, from 0 to 1.
+/// through the front. On a conveyor that turns it follows the turn instead: a quarter
+/// circle round the corner. `alpha` is how far the current tick has advanced, from 0 to 1.
 pub fn item_offset(c: factory.sim.Cell, alpha: f32) -> (f32, f32) {
     let span = c.kind.belt_ticks().to_f32()
     let moving = c.progress.to_u32() < c.kind.belt_ticks()
     let t = std.f32.clamp((c.progress.to_f32() + (if moving { alpha } else { 0.0 })) / span, 0.0, 1.0)
+    if c.kind.is_conveyor() && (c.entered == .Left || c.entered == .Right) {
+        // Half a tile from the corner all the way, from the side to the front.
+        let round = t * std.f32.HALF_PI
+        let along = 0.5 * std.f32.sin(round) - 0.5
+        let mirrored = if c.entered == .Left { along } else { 0.0 - along }
+        return turned(c.dir, mirrored, 0.5 * std.f32.cos(round) - 0.5)
+    }
     if t < 0.5 {
         let from = c.dir.toward(c.entered)
         let back = 0.5 - t
@@ -338,7 +394,7 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                     }
                     if sprite.slides() {
                         // A conveyor fills its tile exactly and runs.
-                        push_turned(mut out, cx, cy, grown, c.dir.index().to_f32() * std.f32.HALF_PI, sprite, 1.0, belt_slide(c.kind, w.tick(), alpha))
+                        push_belt(mut out, cx, cy, grown, c.dir, sprite, belt_slide(c.kind, w.tick(), alpha), belt_bend(c))
                     } else {
                         push_sprite(mut out, cx, cy, grown * (if belt { BELT_SIZE } else { 1.0 }), c.dir, sprite, 1.0)
                     }
@@ -438,7 +494,7 @@ pub fn Renderer.frame(
     g.bind_texture(0u32, TEXTURE_ATLAS, "u_texture")
     g.bind_attrib(BUFFER_QUAD, 0u32, 2u32, 8u32, 0u32)
     g.bind_attrib_instanced(BUFFER_INSTANCES, 1u32, 4u32, INSTANCE_BYTES, 0u32, 1u32)
-    g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 3u32, INSTANCE_BYTES, 16u32, 1u32)
+    g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 4u32, INSTANCE_BYTES, 16u32, 1u32)
     g.set_blend(web.GPU_BLEND_PREMUL)
     g.draw_arrays_instanced(web.GPU_TRIANGLES, 0u32, 6u32, r.count)
 }

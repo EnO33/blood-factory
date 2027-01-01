@@ -55,6 +55,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Conveyors that turn are drawn as curves, and items follow the curve.
 - Buildings pop into place with a puff of dust, and leave dust when removed.
 - A title screen over the running game, with Play or Continue and the languages. Panels
   and buttons have highlights and shadows.
