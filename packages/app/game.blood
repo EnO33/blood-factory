@@ -130,12 +130,38 @@ priv fn adopt(mut s: State, move world: factory.sim.World) {
     s.editor = factory.ui.Editor.new()
 }
 
+/// Continues with a game read from save text, looking where the player was looking.
+priv fn resume(mut s: State, move saved: factory.persistence.Saved) {
+    let view = saved.view
+    adopt(mut s, move saved.world)
+    if view is .Some(v) {
+        s.camera = factory.render.Camera {
+            x: v.x.to_f32() / 1000.0,
+            y: v.y.to_f32() / 1000.0,
+            zoom: v.zoom.to_f32() / 1000.0,
+            ..s.camera
+        }.clamped(s.world.width(), s.world.height())
+        // A speed the game does not offer (a hand-edited save) falls back to x1.
+        s.pace.speed = if is_speed(v.speed) { v.speed } else { SPEEDS[0] }
+    }
+}
+
+/// Where the player is looking and how fast the game runs, as the save keeps it.
+pub fn view(s: State) -> factory.persistence.View {
+    factory.persistence.View {
+        x: (std.f32.max(s.camera.x, 0.0) * 1000.0).to_u32(),
+        y: (std.f32.max(s.camera.y, 0.0) * 1000.0).to_u32(),
+        zoom: (s.camera.zoom * 1000.0).to_u32(),
+        speed: s.pace.speed,
+    }
+}
+
 /// The stored save arrived: continue that game, or keep the new one.
 priv fn stored(mut s: State, text: Option<str>) needs { Storage } {
     match s.saving.load(text) {
         // A player with no save is new: show how to play.
         .Nothing => s.tutorial = .Some(0),
-        .Game(world) => adopt(mut s, move world),
+        .Game(saved) => resume(mut s, move saved),
         .Unreadable(why) => notify(mut s, "${why.message()} A new game was started."),
     }
 }
@@ -160,7 +186,7 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
     }
     s.now_ms = e.now_ms
     let writes = provide { Clock.Frame(e.now_ms), Storage.Outbox() } {
-        s.saving.autosave(s.world, s.history.journal().len())
+        s.saving.autosave(s.world, s.history.journal().len(), view(s))
         StorageLog.drain()
     }
     flush(writes, mut cmds)
@@ -187,6 +213,14 @@ priv fn tell(mut s: State, refused: Option<factory.sim.Rejected>) {
     if refused is .Some(why) { notify(mut s, factory.ui.rejection_text(why)) }
 }
 
+/// Whether `speed` is one the game offers.
+priv fn is_speed(speed: u32) -> bool {
+    for i in 0..SPEEDS.len() {
+        if SPEEDS[i] == speed { return true }
+    }
+    false
+}
+
 /// The speed after `speed` in `SPEEDS`, wrapping round.
 pub fn next_speed(speed: u32) -> u32 {
     for i in 0..SPEEDS.len() {
@@ -211,14 +245,18 @@ priv fn point(e: web.PointerEvent) -> factory.ui.Point { factory.ui.Point { x: e
 
 /// Opens or closes the menu. Opening it writes the game out as text for the export box.
 priv fn toggle_menu(mut s: State) {
-    s.menu = if s.menu.open { factory.ui.Menu {} } else { factory.ui.Menu { open: true, export: factory.persistence.encode(s.world) } }
+    s.menu = if s.menu.open {
+        factory.ui.Menu {}
+    } else {
+        factory.ui.Menu { open: true, export: factory.persistence.encode(s.world, .Some(view(s))) }
+    }
 }
 
 /// Loads the save pasted into the import box.
 priv fn import(mut s: State) {
     match factory.persistence.decode(s.menu.import.trim()) {
-        .Ok(world) => {
-            adopt(mut s, move world)
+        .Ok(saved) => {
+            resume(mut s, move saved)
             s.saving.edited()
             s.menu = factory.ui.Menu {}
             notify(mut s, "Save loaded.")
@@ -324,7 +362,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             // A hidden page may be discarded by the browser at any moment: save first.
             if !shown {
                 let writes = provide { Clock.Frame(s.now_ms), Storage.Outbox() } {
-                    s.saving.save(s.world, s.history.journal().len())
+                    s.saving.save(s.world, s.history.journal().len(), view(s))
                     StorageLog.drain()
                 }
                 flush(writes, mut cmds)

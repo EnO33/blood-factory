@@ -58,10 +58,11 @@ documentation.
 - [x] `app` (6/6): tutorial (four cards for a new player, and from the menu) and debug
       overlay (FPS, frame time, estimated tick time, buildings, sprites)
 
+- [x] `persistence`: save format version 2 (adds the camera and the speed) with the
+      migration from version 1 and golden saves of both versions
+
 ## Next
 
-- [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1
-      save is the contract it will be tested against)
 - [ ] Performance budgets measured and recorded
 - [ ] Documentation complete
 - [ ] Tooling: try porting the headless browser driver from Bun to Blood (ADR 3)

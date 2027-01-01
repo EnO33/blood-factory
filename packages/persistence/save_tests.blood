@@ -21,22 +21,29 @@ fn sample(seed: u64, ticks: u64) -> factory.sim.World fails { factory.sim.BadMap
     w
 }
 
-test "a save decodes to an equal world that then runs identically" {
+/// A view for tests: tile (10.5, 8.25) at the centre, 40 px per tile, speed x2.
+const LOOKING: View = View { x: 10500u32, y: 8250u32, zoom: 40000u32, speed: 2u32 }
+
+test "a save decodes to an equal world and view, and the world then runs identically" {
     let w = sample(11, 250)?
-    let text = encode(w)
+    let text = encode(w, .Some(LOOKING))
     let copy = decode(text)?
-    assert copy == w
+    assert copy.world == w && copy.view == .Some(LOOKING)
     w.run(400)
-    copy.run(400)
-    assert copy == w
-    // Encoding is stable: the same world always gives the same text.
-    assert encode(decode(text)?) == text
+    copy.world.run(400)
+    assert copy.world == w
+    // Encoding is stable: the same game always gives the same text.
+    let again = decode(text)?
+    assert encode(again.world, again.view) == text
+    // The view is optional.
+    assert decode(encode(w, .None))?.view == .None
 }
 
 test "saves round-trip after any amount of play" (seed: u64, mut random: std.Tape) {
     let w = sample(seed, random.pick(600))?
-    let copy = decode(encode(w))?
-    assert copy == w
+    let view = View { x: random.pick(64000).to_u32(), y: random.pick(64000).to_u32(), zoom: 8000u32 + random.pick(88000).to_u32(), speed: 1u32 }
+    let copy = decode(encode(w, .Some(view)))?
+    assert copy.world == w && copy.view == .Some(view)
 }
 
 /// A version 1 save written by the first release of the format. It must load forever: if a
@@ -46,8 +53,41 @@ const GOLDEN_V1: str = r#"{"format":"blood-factory-save","version":1,"width":24,
 /// The same game before anything was built, for tests that put their own rows in.
 const EMPTY_V1: str = r#"{"format":"blood-factory-save","version":1,"width":24,"height":24,"seed":11,"tick":0,"level":0,"stock":[0,0,0,100,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0],"used":[0,0,0,0,0,0,0,0],"cells":[]}"#
 
+/// The same game as `GOLDEN_V1`, written by the version 2 encoder with a view.
+const GOLDEN_V2: str = r#"{"format":"blood-factory-save","version":2,"width":24,"height":24,"seed":11,"tick":250,"level":0,"stock":[0,0,0,67,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0],"used":[0,0,0,33,0,0,0,0],"cells":[[198,0,1,0,1,0,0,0,2],[199,1,1,0,1,5,0,0,2],[200,1,1,0,1,5,0,0,2],[201,1,1,0,1,5,0,0,2],[202,4,1,0,0,0,0,0,2,4,0,0,0,0,0,0,0],[203,6,1,0,0,0,0,0,2]],"view":{"x":10500,"y":8250,"zoom":40000,"speed":2}}"#
+
+test "migration: a version 1 save loads as the same game with no view" {
+    let old = decode(GOLDEN_V1)?
+    let new = decode(GOLDEN_V2)?
+    // Same world, tick for tick; only the view is missing from the older save.
+    assert old.world == new.world
+    assert old.view == .None && new.view == .Some(LOOKING)
+    old.world.run(300)
+    new.world.run(300)
+    assert old.world == new.world
+}
+
+test "migration: re-saving a version 1 game writes the current version" {
+    let old = decode(GOLDEN_V1)?
+    let text = encode(old.world, .Some(LOOKING))
+    assert text == GOLDEN_V2
+    assert text.contains("\"version\":2") && VERSION == 2u32
+}
+
+test "migration: the version 1 struct converts field by field" {
+    let v1 = std.json.decode<SaveV1>(GOLDEN_V1)?
+    let v2 = migrate_v1(move v1)
+    assert v2.version == 2u32 && v2.view == .None
+    assert v2.width == 24u32 && v2.seed == 11 && v2.tick == 250 && v2.cells.len() == 6
+    assert v2.stock == [0u32, 0u32, 0u32, 67u32, 0u32, 0u32, 0u32, 0u32]
+}
+
+test "the golden saves are what the encoder writes today" {
+    assert encode(sample(11, 250)?, .Some(LOOKING)) == GOLDEN_V2
+}
+
 test "the golden version 1 save still loads" {
-    let w = decode(GOLDEN_V1)?
+    let w = decode(GOLDEN_V1)?.world
     assert w.tick() == 250 && w.seed() == 11 && w.width() == 24u32 && w.height() == 24u32
     assert w.stock(.IronPlate) == 67u32 && w.level() == 0
     assert w.building_count() == 6
@@ -58,8 +98,6 @@ test "the golden version 1 save still loads" {
     let furnace = w.cell_at(factory.sim.pos(10u16, 8u16)) ?? factory.sim.Cell { kind: .Storage, dir: .North }
     assert furnace.kind == .Furnace && furnace.inv[0] == 4u8 && !furnace.crafting
     assert w.is_conserved()
-    // It is exactly what today's encoder writes for the same game.
-    assert encode(sample(11, 250)?) == GOLDEN_V1
 }
 
 fn refusal(text: str) -> Option<LoadError> {
@@ -77,7 +115,9 @@ test "every way a text can be wrong has its own error" {
     assert refusal("[1,2,3]") is .Some(.Unreadable { .. })
     assert refusal("{\"format\":\"something-else\",\"version\":1}") == .Some(.NotASave)
     assert refusal("{\"format\":\"blood-factory-save\",\"version\":0}") == .Some(.NotASave)
-    assert refusal("{\"format\":\"blood-factory-save\",\"version\":2}") == .Some(.TooNew { version: 2u32 })
+    assert refusal("{\"format\":\"blood-factory-save\",\"version\":3}") == .Some(.TooNew { version: 3u32 })
+    // A view that is not four numbers.
+    assert refusal(GOLDEN_V2.replace("\"speed\":2", "\"speed\":\"fast\"")) is .Some(.Unreadable { .. })
     // The right header but the body is missing.
     assert refusal("{\"format\":\"blood-factory-save\",\"version\":1}") is .Some(.Unreadable { .. })
     // Seven stock counters instead of eight.
@@ -90,7 +130,7 @@ test "every way a text can be wrong has its own error" {
     // Well formed, but a map of 2 x 24 tiles is not a possible game.
     assert refusal(EMPTY_V1.replace("\"width\":24", "\"width\":2")) == .Some(.Impossible { why: .Map })
     // Well formed, but a miner on bare ground is not possible either.
-    let w = decode(EMPTY_V1)?
+    let w = decode(EMPTY_V1)?.world
     let bare: u32 = 0u32
     for i in 0..(24u32 * 24u32) {
         if w.ore_at(factory.sim.pos((i % 24u32).to_u16(), (i / 24u32).to_u16())).is_none() { bare = i; break }
@@ -115,7 +155,7 @@ test "arbitrary text never traps the decoder" (seed: u64, mut random: std.Tape) 
 }
 
 test "a damaged save never traps and whatever loads can be played" (seed: u64, mut random: std.Tape) {
-    let text = encode(sample(3, 180)?)
+    let text = encode(sample(3, 180)?, .Some(LOOKING))
     let bytes: Vec<u8> = std.bytes.of_str(text)
     // Overwrite a few characters with digits, brackets, commas and quotes.
     let junk: [u8; 8] = ['0', '9', '[', ']', ',', '"', '-', '7']
@@ -124,10 +164,10 @@ test "a damaged save never traps and whatever loads can be played" (seed: u64, m
     }
     // Only ASCII was written over ASCII, so the text is still UTF-8.
     let damaged = std.text.from_utf8(bytes)?
-    if decode(damaged) is .Ok(w) {
-        assert w.is_conserved()
-        w.run(200)
-        assert w.is_conserved()
+    if decode(damaged) is .Ok(saved) {
+        assert saved.world.is_conserved()
+        saved.world.run(200)
+        assert saved.world.is_conserved()
     }
     let _ = seed
 }

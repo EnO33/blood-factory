@@ -43,6 +43,8 @@ All notable changes to this project are recorded here. The format follows
 - Menu: the save as text to copy, a box to paste a save into, and new game.
 - A four-card tutorial for new players, also in the menu, and a debug overlay with the frame
   rate, the frame time, an estimate of the tick time, and building and sprite counts.
+- Save format version 2: the save remembers where you were looking and the game speed.
+  Version 1 saves are migrated when loaded.
 - A test plays a complete solution of the five levels and replays it exactly.
 - `verify` runs every property test with 200 seeds.
 - Model checking of the conveyor (508 states) and the splitter (1 140 states) against the
