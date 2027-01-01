@@ -62,9 +62,14 @@ and moss with a factory built on it.
 
 - **A place that lives.** Shadows of clouds drift slowly over the ground (one more noise
   lookup in the ground shader, moved by game time), and about one bare tile in nine
-  carries a shrub or a few stones. That scenery is decided by the map's seed and the
-  tile alone: it is not in the simulation or the save, anything can be built on it, and
-  it comes back when the building goes.
+  carries a tree, a bush or a boulder. A tree's crown is a ring of boughs wider than its
+  tile, a bush a few sprigs, a boulder grey rock in flat faces with moss on top; each
+  has a height map, so it is lit like the machines and by the lamps, and each casts a
+  round shade to the lower right, longer for a tree. What grows sways a few degrees in
+  the wind, with game time. That scenery is decided by the map's seed and the tile
+  alone: it is not in the simulation or the save, anything can be built on it, and it
+  comes back when the building goes. Buildings are drawn over a crown that reaches
+  them, so a tree never hides part of the factory.
 - **Readable at a glance.** A machine set to a recipe wears a small picture of what it
   makes in its lower left corner, so a factory can be read without selecting anything.
 - **Light and contact.** A machine darkens the ground all round its base (a second,

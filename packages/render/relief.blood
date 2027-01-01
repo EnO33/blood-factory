@@ -86,8 +86,27 @@ pub fn height(s: Sprite, x: f32, y: f32) -> f32 {
         .ItemIronPlate | .ItemCopperPlate | .ItemBrick | .ItemGlass | .ItemConcrete => {
             0.3 * plateau(slab_edge(x, y, 0.0, 0.0, 0.56, 0.38, 0.08), 0.1)
         }
+        .Tree => domes(x, y, BOUGHS, 0.5),
+        .Shrub => domes(x, y, SPRIGS, 0.35),
+        .Stones => {
+            // Rock in flat faces, like the lumps of the deposits.
+            let d = domes(x, y, ROCKS, 0.5)
+            std.f32.floor(d * 7.0 + 0.5) / 7.0
+        }
         _ => 0.0,
     }
+}
+
+/// The highest of the domes standing on `parts` (a place and a radius each), `top` high
+/// for a dome of radius one half.
+priv fn domes(x: f32, y: f32, parts: [(f32, f32, f32)], top: f32) -> f32 {
+    let highest = 0.0
+    for i in 0..parts.len() {
+        let (cx, cy, r) = parts[i]
+        let inside = 1.0 - ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (r * r)
+        if inside > 0.0 { highest = std.f32.max(highest, top * r * 2.0 * std.f32.sqrt(inside)) }
+    }
+    highest
 }
 
 /// How shiny sprite `s` is at (`x`, `y`), from 0 (wood, rubber, rock) to 1 (polished).

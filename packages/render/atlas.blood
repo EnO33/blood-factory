@@ -83,10 +83,12 @@ pub enum Sprite {
     ItemRocket
     GlowCool
     Spark
+    Tree
+    Shade
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 66] = [
+pub const SPRITES: [Sprite; 68] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
@@ -96,7 +98,7 @@ pub const SPRITES: [Sprite; 66] = [
     .Shadow, .Cog, .Glow, .Puff, .Shrub, .Stones,
     .OreSand, .OreSulfur, .ItemSand, .ItemSulfur, .ItemGlass, .ItemConcrete, .ItemProcessor, .ItemBattery,
     .ItemSolar, .ItemFuel, .ItemEngine, .ItemHull, .ItemBooster, .ItemCapsule, .ItemSatellite, .ItemRocket,
-    .GlowCool, .Spark,
+    .GlowCool, .Spark, .Tree, .Shade,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -168,6 +170,8 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .ItemRocket => 63u32,
         .GlowCool => 64u32,
         .Spark => 65u32,
+        .Tree => 66u32,
+        .Shade => 67u32,
     }
 }
 
@@ -273,6 +277,42 @@ priv const SEED_MINER: u64 = 3300
 priv const SEED_ASSEMBLER: u64 = 4400
 priv const SEED_CRATE: u64 = 5500
 priv const SEED_PLATE: u64 = 6600
+priv const SEED_LEAVES: u64 = 7700
+priv const SEED_BOULDER: u64 = 8800
+
+/// The crown of a tree seen from above: boughs, each a place in the cell and a radius.
+/// The height map uses the same boughs, so light and picture agree.
+pub const BOUGHS: [(f32, f32, f32); 9] = [
+    (0.0, -0.5, 0.36), (0.46, -0.3, 0.34), (0.54, 0.2, 0.33), (0.2, 0.54, 0.35), (-0.3, 0.5, 0.33),
+    (-0.56, 0.1, 0.34), (-0.42, -0.34, 0.33), (0.08, 0.02, 0.42), (-0.1, -0.12, 0.3),
+]
+
+/// The sprigs of a bush: fewer and smaller.
+pub const SPRIGS: [(f32, f32, f32); 5] = [(-0.25, -0.1, 0.36), (0.22, -0.2, 0.32), (0.05, 0.22, 0.38), (-0.12, 0.3, 0.26), (0.32, 0.18, 0.26)]
+
+/// The rocks of a boulder: one large and two that broke off it.
+pub const ROCKS: [(f32, f32, f32); 3] = [(-0.14, -0.02, 0.5), (0.42, 0.3, 0.24), (0.36, -0.36, 0.17)]
+
+/// Foliage: a mass of leaves for each place in `parts`, dark underneath, lit on top,
+/// flecked with single leaves that catch the light.
+priv fn foliage(x: f32, y: f32, parts: [(f32, f32, f32)], dark: Paint, bright: Paint) -> Paint {
+    let p = CLEAR
+    for i in 0..parts.len() {
+        let (cx, cy, r) = parts[i]
+        p = over(p, tone(dark, 0.5), disc(x, y, cx + 0.02, cy + 0.04, r * 1.04))
+    }
+    for i in 0..parts.len() {
+        let (cx, cy, r) = parts[i]
+        let away = std.f32.hypot(x - cx, y - cy) / r
+        if away > 1.1 { continue }
+        // Each mass is a dome: brighter towards its top left, and ragged at its rim.
+        let fleck = grain(SEED_LEAVES + i, x, y, 9.0, 18)
+        let slope = ((x - cx) + (y - cy)) / r
+        let leaf = blend(dark, bright, std.f32.clamp(0.55 - 0.5 * slope - 0.25 * away + 0.5 * (fleck - 0.5), 0.0, 1.0))
+        p = over(p, leaf, disc(x, y, cx, cy, r * (0.86 + 0.16 * fleck)))
+    }
+    p
+}
 
 /// Coverage of a shape at signed distance `d` from its outline (negative inside).
 priv fn cover(d: f32) -> f32 { std.f32.clamp(0.5 - d / EDGE, 0.0, 1.0) }
@@ -695,29 +735,29 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.2, 0.24, 0.32), disc(x, y, 0.02, -0.06, 0.13))
             over(p, rgb(0.45, 0.8, 0.98), disc(x, y, 0.02, -0.06, 0.08))
         }
-        .Shrub => {
-            // A bush seen from above: a dark skirt, then leaves lit on top.
-            let p = over(CLEAR, Paint { r: 0.02, g: 0.05, b: 0.03, a: 0.5 }, disc(x, y, 0.05, 0.1, 0.62))
-            let leaves: [(f32, f32, f32); 5] = [(-0.25, -0.1, 0.36), (0.22, -0.2, 0.32), (0.05, 0.22, 0.38), (-0.12, 0.3, 0.26), (0.32, 0.18, 0.26)]
-            for i in 0..leaves.len() {
-                let (lx, ly, lr) = leaves[i]
-                p = over(p, rgb(0.1, 0.27, 0.15), disc(x, y, lx, ly + 0.03, lr))
-                p = over(p, rgb(0.2, 0.44, 0.24), disc(x, y, lx, ly, lr * 0.82))
-                p = over(p, rgb(0.36, 0.62, 0.34), disc(x, y, lx - lr * 0.25, ly - lr * 0.28, lr * 0.35))
+        .Shrub => foliage(x, y, SPRIGS, rgb(0.07, 0.2, 0.1), rgb(0.36, 0.6, 0.3)),
+        .Tree => foliage(x, y, BOUGHS, rgb(0.05, 0.16, 0.08), rgb(0.3, 0.52, 0.22)),
+        .Stones => {
+            // A boulder and what broke off it: grey rock in flat faces, mossy on top.
+            let p = CLEAR
+            for i in 0..ROCKS.len() {
+                let (cx, cy, r) = ROCKS[i]
+                p = over(p, rgb(0.03, 0.03, 0.04), disc(x, y, cx + 0.03, cy + 0.05, r * 1.04))
+            }
+            for i in 0..ROCKS.len() {
+                let (cx, cy, r) = ROCKS[i]
+                let fx = std.f32.floor((x - cx) / r * 2.6 + 0.5) / 2.6
+                let fy = std.f32.floor((y - cy) / r * 2.6 + 0.5) / 2.6
+                let rock = tone(rgb(0.44, 0.45, 0.47), 0.95 - 0.4 * (fx + fy) + 0.12 * (grain(SEED_BOULDER, x, y, 7.0, 14) - 0.5))
+                let moss = std.f32.clamp((grain(SEED_BOULDER + 5, x, y, 4.0, 8) - 0.55) * 5.0, 0.0, 1.0) * std.f32.clamp(0.0 - fx - fy + 0.4, 0.0, 1.0)
+                p = over(p, blend(rock, rgb(0.24, 0.36, 0.16), moss * 0.8), disc(x, y, cx, cy, r))
             }
             p
         }
-        .Stones => {
-            // Three grey stones, each with its shadow and a pale top.
-            let stones: [(f32, f32, f32); 3] = [(-0.2, 0.1, 0.34), (0.3, -0.15, 0.24), (0.25, 0.32, 0.18)]
-            let p = CLEAR
-            for i in 0..stones.len() {
-                let (sx, sy, sr) = stones[i]
-                p = over(p, Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.45 }, disc(x, y, sx + 0.05, sy + 0.07, sr))
-                p = over(p, rgb(0.4, 0.42, 0.45), disc(x, y, sx, sy, sr * 0.92))
-                p = over(p, rgb(0.62, 0.64, 0.67), disc(x, y, sx - sr * 0.22, sy - sr * 0.25, sr * 0.5))
-            }
-            p
+        .Shade => {
+            // The shade of something round: black, soft all the way to its edge.
+            let away = std.f32.clamp(1.0 - std.f32.hypot(x, y) / 0.88, 0.0, 1.0)
+            Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.55 * away * (2.0 - away) }
         }
         // Light: a warm colour that fades out from the middle. `paint_atlas` stores it
         // without cover, so that it adds to what is under it instead of hiding it.

@@ -464,24 +464,33 @@ test "an item on a turn stays half a tile from the corner it goes round" {
 fn scenery(w: factory.sim.World, camera: Camera) -> u32 {
     let out = std.bytes.Bytes.new()
     let found = looks(out, collect(w, camera, 0.0, Overlay {}, mut out))
-    (count_of(found, .Shrub) + count_of(found, .Stones)).to_u32()
+    // Each tree, bush or boulder is two sprites: itself and its shade.
+    (count_of(found, .Shrub) + count_of(found, .Stones) + count_of(found, .Tree) + count_of(found, .Shade)).to_u32()
 }
 
 test "bare ground carries a little scenery, the same for a seed, and none where something stands" {
-    // About one tile in nine, shrubs more often than stones.
+    // About one tile in nine: a few trees, and as many bushes as boulders.
+    let trees = 0u32
     let shrubs = 0u32
     let stones = 0u32
     for y in 0..64u32 {
         for x in 0..64u32 {
             if decor_at(7, x, y) is .Some(d) {
-                if d.sprite == .Shrub { shrubs += 1u32 } else { stones += 1u32 }
-                // Inside its tile, upright sizes, never overflowing into a neighbour.
-                assert std.f32.abs(d.dx) <= 0.21 && std.f32.abs(d.dy) <= 0.21 && d.size >= 0.45 && d.size <= 0.71
+                // Inside its tile. A bush or a boulder stays within it; a tree's crown
+                // reaches over its neighbours.
+                assert std.f32.abs(d.dx) <= 0.21 && std.f32.abs(d.dy) <= 0.21
+                if d.sprite == .Tree {
+                    trees += 1u32
+                    assert d.size >= 1.05 && d.size <= 1.31
+                } else {
+                    if d.sprite == .Shrub { shrubs += 1u32 } else { stones += 1u32 }
+                    assert d.size >= 0.5 && d.size <= 0.76
+                }
                 assert decor_at(7, x, y) == .Some(d)
             }
         }
     }
-    assert shrubs > 200u32 && shrubs < 380u32 && stones > 100u32 && stones < 230u32
+    assert trees > 80u32 && trees < 170u32 && shrubs > 110u32 && shrubs < 220u32 && stones > 110u32 && stones < 220u32
     // Another seed, another garden.
     let same = 0u32
     for i in 0..200u32 {
@@ -503,7 +512,7 @@ test "bare ground carries a little scenery, the same for a seed, and none where 
         }
     }
     let _ = out
-    assert covered > 0u32 && scenery(w, above(w)) == before - covered
+    assert covered > 0u32 && scenery(w, above(w)) == before - covered * 2u32
 }
 
 test "cloud time never jumps within a session, game time wraps on a whole cycle" {
@@ -832,4 +841,19 @@ test "the fine look draws off screen and is graded onto the screen; low draws st
     let back = web.GpuBuffer.new()
     r.frame(w, wider, 2.0, 0.0, Overlay {}, mut back)
     assert back.encoded_len() == settled.encoded_len()
+}
+
+test "what grows sways in the wind with game time; rock does not" {
+    assert sway(.Stones, 3u32, 4u32, 12.0) == 0.0
+    let a = sway(.Tree, 3u32, 4u32, 12.0)
+    let b = sway(.Tree, 3u32, 4u32, 12.6)
+    // A few degrees at most, changing with time, each plant in its own time.
+    assert std.f32.abs(a) <= 0.046 && a != b && sway(.Tree, 10u32, 2u32, 12.0) != a
+    assert sway(.Shrub, 3u32, 4u32, 12.0) == a
+    // The crown of a tree has relief and casts a round shade.
+    assert height(.Tree, 0.08, 0.02) > 0.3 && height(.Tree, 0.95, 0.95) == 0.0
+    let atlas = paint_atlas()
+    let (_, _, _, middle) = atlas_pixel(atlas, .Shade, CELL_PX / 2u32, CELL_PX / 2u32)
+    let (_, _, _, rim) = atlas_pixel(atlas, .Shade, CELL_PX * 3u32 / 64u32, CELL_PX / 2u32)
+    assert middle > 120u8 && rim == 0u8
 }
