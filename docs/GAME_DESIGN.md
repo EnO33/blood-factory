@@ -149,3 +149,22 @@ reward to the stock. After level 5 the game continues in free play.
 | 3 | Parts | 20 gears, 40 wires | 60 iron plates, 20 copper plates |
 | 4 | Circuits | 15 circuits | 80 iron plates, 20 copper plates |
 | 5 | Full production | 50 gears, 30 circuits | none |
+
+### The levels can be finished
+
+`packages/sim/levels_tests.blood` holds a complete solution: 38 commands a player could
+give, on the map of seed 2027, paying real costs from the real stock. It builds 32 buildings
+in four steps and finishes level 5 on tick 6 600, five and a half minutes of game time at
+speed x1:
+
+| Level | Completed on tick | What the solution adds |
+| --- | ---: | --- |
+| 1 | 481 | iron miner, coal miner, furnace, storage |
+| 2 | 957 | copper miner pushing into a second furnace, second coal line |
+| 3 | 2 623 | splitter and gear assembler with its own storage; wire assembler |
+| 4 | 3 568 | circuit assembler where plates and wire meet |
+| 5 | 6 600 | nothing: the plant keeps running |
+
+The test then replays the recorded commands on a fresh map of the same seed and checks that
+the game ends on the same tick in the same state, and that one tick earlier level 5 was
+still open.
