@@ -31,6 +31,15 @@ buffer (`web.GpuBuffer`). The project may not add JavaScript of its own.
 - The interface changes a few times a second at most; the world changes every frame. Two
   mechanisms with two update rates fit that.
 
+## Icons (added later)
+
+The DOM cannot draw from a WebGL texture, so the HUD had text where the map had pictures.
+The site builder now writes the same atlas out as a PNG (`paint_atlas_straight`, encoded
+by Blood's `image` package) with a generated style sheet, one rule per sprite. An icon in
+the HUD is an empty element with two classes (`factory.ui.icon`); its font size is its
+size. The pictures in the interface are therefore the ones on the map, from the same
+code, and a new sprite is an icon for free. The sheet weighs 42 KB.
+
 ## Consequences
 
 - blood-web routes a DOM event by re-running `draw`, so `draw` is kept small and the island

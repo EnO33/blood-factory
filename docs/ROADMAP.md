@@ -103,6 +103,9 @@ discover it.
 - [x] Figures of the game in the menu; measurements taken again after the game doubled
       (tick 0.29 ms at 10 000 objects, page 396 KB, 158 KB compressed)
 
+- [x] Interface: icons from the sprite sheet throughout the HUD, progress bars, the
+      building in hand described before it is placed, unaffordable buildings dimmed
+
 ## Not done
 
 Things a reader might assume were done and were not:

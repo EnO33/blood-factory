@@ -1,0 +1,29 @@
+/// Icons in the HUD: the sprites the map is drawn with, shown by the page through CSS.
+///
+/// The site builder writes the atlas out as one image and a style sheet made by
+/// `icon_css`; an icon is then an empty element with the classes `icon_class` gives. Its
+/// size is its font size, so the place it is used decides how big it is.
+namespace factory.ui
+
+/// The classes of the element that shows `sprite`.
+pub fn icon_class(sprite: factory.render.Sprite) -> str {
+    "ico ico-${sprite.cell()}"
+}
+
+/// Draws the icon of `sprite`.
+pub fn icon(mut v: web.View<Press>, sprite: factory.render.Sprite) {
+    v.cls_text("span", icon_class(sprite), "")
+}
+
+/// The style sheet that turns the atlas image at `sheet` into icons: one rule for the
+/// element and one per sprite that moves the image so its cell shows.
+pub fn icon_css(sheet: str) -> str {
+    let cols = factory.render.ATLAS_COLS
+    let rows = factory.render.ATLAS_ROWS
+    let css = ".ico{display:inline-block;flex:none;width:1em;height:1em;vertical-align:-0.18em;background:url(\"${sheet}\") no-repeat;background-size:${cols}em ${rows}em}\n"
+    for i in 0..factory.render.SPRITES.len() {
+        let cell = factory.render.SPRITES[i].cell()
+        css.push(".ico-${cell}{background-position:-${cell % cols}em -${cell / cols}em}\n")
+    }
+    css
+}

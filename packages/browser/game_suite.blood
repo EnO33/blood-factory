@@ -93,6 +93,15 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(last.x > 0.0 && last.x < 390.0, "game: the last building can be scrolled into view")
     let _ = b.eval(r#"document.querySelector(".dock__row--scroll").scrollLeft = 0"#)?
     b.tap(b.centre(dock_button("Conveyor"))?)?
+    // Icons: the sprite sheet is loaded, and the building in hand is described before it is placed.
+    let sheet = b.text(r#"getComputedStyle(document.querySelector(".btn--build .ico")).backgroundImage"#)?
+    let drawn = b.number(r#"new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i.naturalWidth); i.onerror = () => resolve(0); i.src = getComputedStyle(document.querySelector(".btn--build .ico")).backgroundImage.slice(5, -2); })"#)?
+    r.check(sheet.contains("sprites") && drawn == 512.0, "game: HUD icons come from the sprite sheet (${drawn.to_i64()} pixels wide)")
+    let hand = b.text(text_of(".panel--hand"))?
+    r.check(hand.contains("Conveyor") && hand.contains("Carries items"), "game: the building in hand shows its name, cost and what it does")
+    let poor = b.text(r#"[...document.querySelectorAll(".btn--build.is-poor .btn__name")].map(e => e.textContent).join(" ")"#)?
+    r.check(poor.contains("Assembler") && !poor.contains("Miner"), "game: buildings the stock cannot pay for are dimmed (${poor})")
+
     // A new game opens zoomed out on its starting area: 24 tiles across the 390 pixels.
     b.drag(Point { x: 40.0, y: 300.0 }, Point { x: 200.0, y: 300.0 }, 16u32)?
     b.wait_for("${PLATES} < 100", 5000, "conveyors paid for")?

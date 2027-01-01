@@ -129,9 +129,10 @@ html, body {
 .btn.is-on { border-color: var(--accent); color: var(--accent); background: rgba(240, 180, 64, 0.12); }
 .btn:disabled { opacity: 0.4; }
 .btn--build {
+  position: relative;
   flex: 1 0 58px;
   min-width: 58px;
-  padding: 4px 2px;
+  padding: 4px 2px 3px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -145,7 +146,35 @@ html, body {
   font-size: 10px;
   letter-spacing: -0.3px;
 }
-.btn__cost { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.btn--build .ico { font-size: 30px; vertical-align: 0; }
+/* The cost sits in the corner of the picture. */
+.btn__cost {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: rgba(14, 16, 20, 0.85);
+  font-size: 10px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+/* A building the stock cannot pay for. */
+.btn--build.is-poor .ico, .btn--build.is-poor .btn__name { opacity: 0.4; }
+.btn--build.is-poor .btn__cost { color: var(--warn); }
+
+/* A recipe or item to choose: its picture and its name. */
+.btn--pick { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 5px; }
+.btn--pick .ico { font-size: 22px; vertical-align: 0; }
+
+/* The building in hand, or selected: picture, name and cost on one line. */
+.hand__head { display: flex; align-items: center; gap: 6px; }
+.hand__head .ico { font-size: 24px; vertical-align: 0; }
+.hand__head .panel__title { flex: 1 1 auto; }
+.hand__cost { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.hand__cost .ico { font-size: 18px; vertical-align: 0; }
+.hand__cost.is-poor { color: var(--warn); }
+.panel--hand .panel__text { margin-bottom: 0; }
 
 .notice {
   position: absolute;
@@ -187,18 +216,31 @@ html, body {
 .goal__title { font-weight: 700; color: var(--accent); }
 .goal__hint { margin-top: 2px; color: var(--dim); font-size: 12px; }
 .goal__row {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 4px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 6px;
   font-variant-numeric: tabular-nums;
 }
+.goal__row .ico { font-size: 20px; }
+.goal__bar {
+  grid-column: 1 / -1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.goal__fill { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.25s; }
 .goal__row.is-on { color: #7bd88f; }
+.goal__row.is-on .goal__fill { background: #7bd88f; }
 
 .stock { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip {
   display: inline-flex;
-  gap: 5px;
-  padding: 3px 8px;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 4px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel);
@@ -206,7 +248,7 @@ html, body {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.chip__name { color: var(--dim); }
+.chip .ico { font-size: 18px; vertical-align: 0; }
 .chip__rate { color: #7bd88f; }
 
 .panel {

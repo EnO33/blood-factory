@@ -55,6 +55,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The HUD has pictures: buildings in the build bar, items in the stock, the objective, the
+  recipes and the figures. A building in hand shows its exact cost and what it does before
+  it is placed; buildings the stock cannot pay for are dimmed; goals have progress bars.
 - README and roadmap describe the second half of the game and list what is still
   unverified on a real phone.
 - The menu shows the figures of the game so far: game time, buildings, and what was made

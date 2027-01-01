@@ -476,3 +476,16 @@ pub fn paint_icon(size: u32) -> Vec<u8> {
     }
     out
 }
+
+/// The atlas with straight (not premultiplied) alpha, as image files store it.
+pub fn paint_atlas_straight() -> Vec<u8> {
+    let px = paint_atlas()
+    for i in 0..(px.len() / 4) {
+        let alpha = px[i * 4 + 3].to_u32()
+        if alpha == 0u32 || alpha == 255u32 { continue }
+        for k in 0..3u64 {
+            px[i * 4 + k] = std.num.min(px[i * 4 + k].to_u32() * 255u32 / alpha, 255u32).to_u8()
+        }
+    }
+    px
+}
