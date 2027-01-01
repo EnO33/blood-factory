@@ -109,6 +109,9 @@ discover it.
 - [x] Interface: level-complete card, folding objective, pictures on the tools, press
       feedback and blurred panels
 
+- [x] Interface: illustrated tutorial, recipes in pictures, one-line scrolling stock; page
+      weight measured again (456 KB, 208 KB compressed)
+
 ## Not done
 
 Things a reader might assume were done and were not:

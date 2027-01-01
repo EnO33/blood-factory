@@ -9,7 +9,7 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 | --- | --- | --- |
 | Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed. **The game itself has not been measured on a phone**; see "Frame rate of the game" below |
 | Simulation tick | under 8 ms at 10 000 objects | **met**: 0.29 ms in WebAssembly on JavaScriptCore, 0.11 ms native (see below). Enforced in CI |
-| Site weight | measured, not capped | the game page downloads 396 KB, 158 KB compressed; see below |
+| Site weight | measured, not capped | the game page downloads 456 KB, 208 KB compressed; see below |
 
 ## Simulation tick
 
@@ -100,20 +100,25 @@ and `gzip -9` of them. GitHub Pages serves them compressed.
 
 | Asset | Raw | Gzip |
 | --- | ---: | ---: |
-| `game.wasm` (the whole game) | 286.5 KB | 118.7 KB |
+| `game.wasm` (the whole game) | 293.8 KB | 120.8 KB |
 | blood-web boot runtime | 32.4 KB | 11.8 KB |
 | blood-web host chunk (storage, clipboard, clock) | 38.6 KB | 13.5 KB |
 | blood-web net chunk | 6.8 KB | 2.7 KB |
 | WebGL2 adapter | 9.2 KB | 3.0 KB |
 | Web Audio adapter | 12.0 KB | 4.3 KB |
-| CSS | 7.9 KB | 2.1 KB |
-| HTML | 1.5 KB | 0.7 KB |
+| Sprite sheet for the HUD's icons (PNG, 42 sprites) | 45.9 KB | 45.9 KB |
+| CSS (styles and icon rules) | 14.7 KB | 3.7 KB |
+| HTML | 1.6 KB | 0.7 KB |
 | Web manifest and 32-pixel icon | 1.2 KB | 1.1 KB |
-| **Total** | **396.1 KB** | **157.9 KB** |
+| **Total** | **456.2 KB** | **207.6 KB** |
+
+The sprite sheet is the one new download of the interface work: the DOM cannot draw
+from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 
 (1 KB is 1 000 bytes here, as in the rest of this file.) The module grew with the game:
 137 KB when it only drew the map, 163 KB with the build bar, 244 KB with five levels,
-286 KB with ten levels, French, sound, nine buildings and fifteen items. The largest single step was the save format (JSON encoding and
+286 KB with ten levels, French, sound, nine buildings and fifteen items, 294 KB with the
+illustrated interface. The largest single step was the save format (JSON encoding and
 decoding with validation). No image, font or sound file is downloaded; sprites are painted
 at start-up.
 

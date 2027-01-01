@@ -55,6 +55,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The tutorial cards are illustrated, an assembler's recipe is shown in pictures, the
+  stock stays on one line that scrolls sideways, and Remove is a small button next to the
+  selected building's name.
 - A completed level is announced by a card with its reward and the next level. The
   objective folds its hint away when tapped. The tools have pictures, and the arrow of
   the Turn button points the way new buildings will face. Buttons react to a press, and
