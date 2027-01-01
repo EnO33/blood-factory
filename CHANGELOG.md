@@ -80,6 +80,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Machines have fittings: a pipe, a grille, seams, a status lamp, warning stripes, a flue
+  on the furnace, an arm on the assembler. Placing sends out a shock ring; each ore
+  mined comes out with a flash and chips.
 - Standing water in the hollows mirrors the sky and the lamps; the air round a lamp is
   lit, in slow shafts.
 - Surfaces are lit by what they are made of (roughness and metalness per pixel): metal

@@ -178,6 +178,16 @@ volumetric light and impact effects. These are terms from 3D rendering, and this
 flat sprites seen from straight above, painted by code. Each is done as far as that
 allows, and this section says what each one really is here.
 
+- **Detailed models.** *Done as more to see on each sprite; there are no models.* A
+  casing now carries a steel pipe down one side with two flanges, a grille of five
+  slots on the other, seams between the plates of its lid, a green status lamp and
+  warning stripes on its front edge. A furnace has a flue; an assembler an arm with two
+  joints reaching over its well. The pipe and the lamp are in the height map too, so
+  they catch the light.
+- **Impact effects.** *Done.* Building or removing sends a shock ring out from the
+  tile, with the dust. Every ore a miner extracts comes out with a blow: a flash in the
+  shaft and three chips thrown out of it, bright just after the bit strikes and gone
+  before the next. (A storage already flashed as it took an item in.)
 - **PBR materials.** *Done, in the sense that matters: a surface is described by what it
   is, not by how bright to draw it.* The second atlas now holds, for every pixel, the
   normal's x and y, how rough the surface is and how much of a metal (`surface` in

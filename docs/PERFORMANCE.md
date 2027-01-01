@@ -201,8 +201,16 @@ headless test the game page's suite takes 20 s (19 s before). Painting the atlas
 **Surfaces, water and haze.** The sprite shader now does a reflection, a second power
 and a rim term per pixel and a power per lamp; the ground adds three noises where water
 stands; the last pass adds two noises per pixel and one per lamp. In the headless test
-the game page's suite takes 23 s. The owner measured 60 FPS on the highest setting
+the game page's suite takes 28 s. The owner measured 60 FPS on the highest setting
 before these were added; they have not been measured on a phone since.
+
+**Opening time: the atlas now takes 301 ms to paint natively** (`bench_paint_atlas`; 157 ms
+before the tiers and the fittings, 367 ms before two of the materials were limited to
+where they show). Eighteen machine sprites are each painted with the worn casing and
+the fittings, and the idle and working pictures of a machine paint the same casing
+twice. It is paid once, when the page opens, behind the title screen; in WASM on a
+phone it is not measured and could be around a second. The known way down is to paint
+each casing once and reuse it for both pictures; it is not done.
 
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).

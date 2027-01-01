@@ -898,10 +898,21 @@ priv fn push_motion(mut out: std.bytes.Bytes, c: factory.sim.Cell, x: u32, y: u3
             // again on a drill.
             let spin = DRILL_SPEED * c.kind.speed().to_f32()
             push_turned(mut out, cx, cy, if c.kind == .Drill { 0.98 } else { 0.86 }, seconds * spin + phase * 6.2831853, .Cog, 1.0, 0.0)
+            // Each ore comes out with a blow: a flash in the shaft and chips thrown out of
+            // it, bright just after the bit strikes and gone before the next.
+            let struck = 1.0 - std.f32.clamp(c.progress.to_f32() / c.kind.mine_ticks().to_f32() * 2.5, 0.0, 1.0)
+            if struck > 0.0 {
+                push_turned(mut out, cx, cy, 1.25, 0.0, .GlowCool, 0.55 * struck * struck, 0.0)
+                for k in 0..3u32 {
+                    let heading = phase * 6.2831853 + k.to_f32() * 2.1 + (c.progress % 3u16).to_f32()
+                    let reach = 0.3 + 0.45 * (1.0 - struck)
+                    push_turned(mut out, cx + std.f32.cos(heading) * reach, cy + std.f32.sin(heading) * reach, 0.2, heading, .Spark, struck, 0.0)
+                }
+            }
             // Dust rises from the shaft.
             let age = (seconds * 0.7 + phase) % 1.0
             push_turned(mut out, cx - 0.2 + 0.4 * phase, cy - 0.1 - 0.45 * age, 0.28 + 0.34 * age, 0.0, .Puff, 0.38 * (1.0 - age), 0.0)
-            2u32
+            if struck > 0.0 { 6u32 } else { 2u32 }
         }
         .Furnace | .Foundry | .Smelter => {
             if !c.crafting { return 0u32 }
@@ -1072,11 +1083,14 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
         push_sprite(mut out, cx, cy, 1.0, .North, if g.ok { Sprite.GhostOk } else { Sprite.GhostBad }, 1.0)
         count += 2u32
     }
-    // Dust where something was just built or removed: four puffs that spread and fade.
+    // Where something was just built or removed: a shock ring that widens and fades, and
+    // four puffs of dust that spread.
     for i in 0..overlay.pops.len() {
         let p = overlay.pops[i]
         let cx = p.at.x.to_f32() + 0.5
         let cy = p.at.y.to_f32() + 0.5
+        push_turned(mut out, cx, cy, 0.7 + 1.7 * p.age, 0.0, .Ring, (1.0 - p.age) * (1.0 - p.age), 0.0)
+        count += 1u32
         let reach = 0.25 + 0.45 * p.age
         for k in 0..4u32 {
             let dx = if k % 2u32 == 0u32 { 0.0 - reach } else { reach }

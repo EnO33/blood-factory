@@ -108,10 +108,11 @@ pub enum Sprite {
     Excavator
     ExcavatorBusy
     Turbo
+    Ring
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 91] = [
+pub const SPRITES: [Sprite; 92] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
@@ -123,7 +124,7 @@ pub const SPRITES: [Sprite; 91] = [
     .ItemSolar, .ItemFuel, .ItemEngine, .ItemHull, .ItemBooster, .ItemCapsule, .ItemSatellite, .ItemRocket,
     .GlowCool, .Spark, .Tree, .Shade, .Sorter, .Drill, .DrillBusy,
     .ItemPipe, .ItemCable, .ItemLens, .ItemLaser, .ItemGenerator, .ItemAntenna, .ItemHabitat, .ItemStation, .ItemProbe,
-    .Foundry, .FoundryLit, .Smelter, .SmelterLit, .Factory, .FactoryBusy, .Complex, .ComplexBusy, .Excavator, .ExcavatorBusy, .Turbo,
+    .Foundry, .FoundryLit, .Smelter, .SmelterLit, .Factory, .FactoryBusy, .Complex, .ComplexBusy, .Excavator, .ExcavatorBusy, .Turbo, .Ring,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -220,6 +221,7 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .Excavator => 88u32,
         .ExcavatorBusy => 89u32,
         .Turbo => 90u32,
+        .Ring => 91u32,
     }
 }
 
@@ -447,8 +449,12 @@ priv fn machine_of(x: f32, y: f32, body: Paint, trim: Paint, wear: u64) -> Paint
     p = over(p, lit(tone(body, 1.16), x, y, 0.8), slab(x, y, 0.0, 0.06, 0.62, 0.56, 0.13))
     p = bevel(p, x, y, 0.0, 0.06, (0.62, 0.56), 0.13, tone(body, 1.16))
     if wear != 0 { p = worn(p, wear, x, y) }
-    // The front edge, in the trim colour, and a bolt in each corner.
-    p = over(p, trim, slab(x, y, 0.0, -0.69, 0.56, 0.07, 0.03))
+    p = fittings(p, x, y, body)
+    // The front edge, in the trim colour with warning stripes, and a bolt in each corner.
+    let edge = slab(x, y, 0.0, -0.69, 0.56, 0.07, 0.03)
+    p = over(p, trim, edge)
+    let stripe = (x + y) * 5.0 - std.f32.floor((x + y) * 5.0)
+    if stripe < 0.45 { p = over(p, Paint { r: 0.04, g: 0.04, b: 0.05, a: 0.7 }, edge) }
     let bolts: [(f32, f32); 4] = [(-0.66, -0.66), (0.66, -0.66), (-0.66, 0.66), (0.66, 0.66)]
     for i in 0..bolts.len() {
         let (bx, by) = bolts[i]
@@ -457,6 +463,35 @@ priv fn machine_of(x: f32, y: f32, body: Paint, trim: Paint, wear: u64) -> Paint
     }
     // Output notch at the front.
     over(p, rgb(0.95, 0.97, 1.0), chevron(x, y, 0.0, -0.87, 0.2, 0.07))
+}
+
+/// What is fitted to a machine's casing, so that it reads as built and not as a block: a
+/// pipe down its left side with two flanges, a grille on its right, seams between the
+/// plates of its lid, and a status lamp. The height map has the same pipe and lamp.
+priv fn fittings(p: Paint, x: f32, y: f32, body: Paint) -> Paint {
+    let dark = rgb(0.03, 0.035, 0.045)
+    // Seams: the lid is three plates.
+    let q = over(p, Paint { a: 0.55, ..tone(body, 0.35) }, slab(x, y, -0.22, 0.06, 0.012, 0.54, 0.005))
+    q = over(q, Paint { a: 0.55, ..tone(body, 0.35) }, slab(x, y, 0.1, 0.42, 0.5, 0.012, 0.005))
+    // The pipe: a shade under it, a steel tube with a bright line along its lit side.
+    q = over(q, Paint { a: 0.5, ..dark }, slab(x, y, -0.695, 0.05, 0.075, 0.5, 0.06))
+    q = over(q, dark, slab(x, y, -0.72, 0.02, 0.07, 0.5, 0.06))
+    // (A material is only worked out where it shows.)
+    let tube = slab(x, y, -0.72, 0.02, 0.052, 0.485, 0.05)
+    if tube > 0.0 { q = over(q, brushed(rgb(0.46, 0.5, 0.57), 4242, x, y), tube) }
+    q = over(q, rgb(0.86, 0.89, 0.95), slab(x, y, -0.742, 0.02, 0.011, 0.44, 0.005))
+    q = over(q, rgb(0.2, 0.22, 0.27), slab(x, y, -0.72, -0.28, 0.085, 0.035, 0.012))
+    q = over(q, rgb(0.2, 0.22, 0.27), slab(x, y, -0.72, 0.34, 0.085, 0.035, 0.012))
+    // The grille: five slots with a bright lip under each.
+    for k in 0..5u32 {
+        let gy = -0.3 + k.to_f32() * 0.13
+        q = over(q, dark, slab(x, y, 0.72, gy, 0.055, 0.03, 0.012))
+        q = over(q, Paint { a: 0.5, ..tone(body, 1.7) }, slab(x, y, 0.72, gy + 0.04, 0.05, 0.008, 0.004))
+    }
+    // The status lamp: green, in a dark collar, with a glint.
+    q = over(q, dark, disc(x, y, 0.46, -0.36, 0.075))
+    q = over(q, rgb(0.25, 0.9, 0.45), disc(x, y, 0.46, -0.36, 0.052))
+    over(q, rgb(0.85, 1.0, 0.9), disc(x, y, 0.445, -0.375, 0.018))
 }
 
 /// `c` made brighter or darker by `factor`.
@@ -548,7 +583,7 @@ priv fn belt_in(x: f32, y: f32, rail: Paint, mark: Paint) -> Paint {
 pub fn Sprite.slides(s: Sprite) -> bool { s == .Conveyor || s == .Express || s == .Turbo }
 
 /// Whether a sprite is light: drawn added to what is under it.
-pub fn Sprite.is_light(s: Sprite) -> bool { s == .Glow || s == .GlowCool || s == .Spark }
+pub fn Sprite.is_light(s: Sprite) -> bool { s == .Glow || s == .GlowCool || s == .Spark || s == .Ring }
 
 priv fn item_disc(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
     let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.58))
@@ -772,6 +807,11 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             // black with soot round a mouth lined with firebrick.
             let tier = sprite_tier(s)
             let p = machine_of(x, y, tier_body(rgb(0.5, 0.27, 0.2), tier), tier_trim(rgb(0.72, 0.42, 0.3), tier), SEED_FURNACE + tier.to_u64())
+            // A flue stands at the front left of the lid: a ring of iron round a black throat.
+            p = over(p, rgb(0.03, 0.03, 0.035), disc(x, y, -0.44, -0.36, 0.17))
+            let flue = disc(x, y, -0.44, -0.37, 0.15)
+            if flue > 0.0 { p = over(p, brushed(rgb(0.34, 0.33, 0.34), SEED_FURNACE + 90, x, y), flue) }
+            p = over(p, rgb(0.02, 0.015, 0.015), disc(x, y, -0.44, -0.37, 0.095))
             let lid = slab(x, y, 0.0, 0.06, 0.62, 0.56, 0.13)
             p = blend(p, rgb(0.05, 0.04, 0.04), soot_at(SEED_FURNACE + 50, x, y, 0.0, 0.18, 0.62) * 0.85 * lid)
             p = over(p, rgb(0.05, 0.035, 0.03), slab(x, y, 0.0, 0.18, 0.52, 0.44, 0.2))
@@ -794,6 +834,16 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             let p = machine_of(x, y, tier_body(rgb(0.16, 0.42, 0.42), tier), tier_trim(rgb(0.3, 0.62, 0.6), tier), SEED_ASSEMBLER + tier.to_u64())
             p = over(p, rgb(0.05, 0.13, 0.13), disc(x, y, 0.0, 0.0, 0.5))
             if !at_work(s) { p = over(p, rgb(0.72, 0.8, 0.8), gear(x, y, 0.34, 8.0)) }
+            // An arm reaches from the back right corner over the well: two joints and a rod.
+            let along = (x + y) * 0.7071
+            let across = (x - y) * 0.7071
+            p = over(p, rgb(0.03, 0.035, 0.045), slab(across, along, 0.0, 0.5, 0.06, 0.26, 0.03))
+            let rod = slab(across, along, 0.0, 0.5, 0.04, 0.25, 0.025)
+            if rod > 0.0 { p = over(p, brushed(rgb(0.62, 0.65, 0.7), SEED_ASSEMBLER + 90, across, along), rod) }
+            p = over(p, rgb(0.03, 0.035, 0.045), disc(x, y, 0.53, 0.53, 0.105))
+            p = over(p, tier_trim(rgb(0.95, 0.74, 0.25), tier), disc(x, y, 0.53, 0.53, 0.075))
+            p = over(p, rgb(0.03, 0.035, 0.045), disc(x, y, 0.19, 0.19, 0.075))
+            p = over(p, rgb(0.8, 0.83, 0.88), disc(x, y, 0.19, 0.19, 0.05))
             tier_marks(p, x, y, tier)
         }
         .Storage => {
@@ -1019,6 +1069,12 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         .Glow => {
             let away = std.f32.clamp(1.0 - std.f32.hypot(x, y) / 0.86, 0.0, 1.0)
             Paint { r: 1.0, g: 0.52, b: 0.16, a: away * away }
+        }
+        .Ring => {
+            // A shock ring: a thin bright circle, soft on both sides. Light, so it adds.
+            let away = std.f32.abs(std.f32.hypot(x, y) - 0.72)
+            let band = std.f32.clamp(1.0 - away / 0.12, 0.0, 1.0)
+            Paint { r: 1.0, g: 0.9, b: 0.72, a: band * band }
         }
         .GlowCool => {
             // The work light of a machine: a pale blue pool on the ground around it.
