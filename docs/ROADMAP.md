@@ -178,7 +178,13 @@ discover it.
 
 - [x] Puddles that mirror the sky; lit haze round the lamps
 
+- [x] Fittings on the machines; shock ring on placement; a blow at each ore mined
+
 ## Not done
+
+- **The atlas takes 301 ms to paint natively**, at every opening of the page
+  (`PERFORMANCE.md`). Painting each casing once for both its pictures would halve the
+  machines' share.
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been
   reported from a device. The frame rate has: 60 FPS on the highest setting on the

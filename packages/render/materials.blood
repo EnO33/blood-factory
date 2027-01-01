@@ -72,6 +72,9 @@ priv fn scratched(seed: u64, x: f32, y: f32) -> f32 {
         let cy = lattice(seed, k, 1) * 1.5 - 0.75
         let slant = lattice(seed, k, 2) * 2.4 - 1.2
         let half = 0.12 + 0.3 * lattice(seed, k, 3)
+        // Far from the scratch there is nothing to work out (this runs for every pixel of
+        // every worn casing, when the page opens).
+        if std.f32.abs(x - cx) > half || std.f32.abs(y - cy) > half { continue }
         let sn = std.f32.sin(slant)
         let cs = std.f32.cos(slant)
         let lengthwise = (x - cx) * sn + (y - cy) * cs
