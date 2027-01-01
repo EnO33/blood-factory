@@ -65,6 +65,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Scenery: trees, leafy bushes and mossy boulders, with relief and shade; what grows
+  sways in the wind.
 - The land is reworked: tufts of grass with flowers, cracked dry earth with half-sunk
   stones, relief lit by the fixed light and by the lamps. Two ores that touch meet
   along a curve.

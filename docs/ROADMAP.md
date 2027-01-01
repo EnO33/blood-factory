@@ -155,6 +155,8 @@ discover it.
 
 - [x] Land reworked: tufts, cracked earth, stones, lit relief, curved borders between ores
 
+- [x] Scenery reworked: trees, bushes, boulders, with relief, shade and sway
+
 ## Not done
 
 - **The four steps of ADR 10 are done but none has been seen moving on a phone**: the
