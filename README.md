@@ -62,9 +62,10 @@ Safari and says nothing about a real iPhone.
 
 | Path | Contents |
 | --- | --- |
+| `packages/content` | game data: items, recipes, buildings, levels, balance |
 | `packages/proto` | go/no-go prototype island (1k-50k WebGL2 sprites, touch, FPS, storage) |
 | `packages/site` | static site builder (native Blood program) and CSS |
 | `packages/tools` | repository tooling in Blood: `build` and the timed `verify` |
 | `tools/` | Bun tooling that is not in Blood yet: static server, headless browser driver |
 | `vendor/blood-web` | blood-web's WebGL2 adapter, unmodified, hash-pinned |
-| `docs/` | decisions (ADRs), measurements (`PERFORMANCE.md`), Blood notes, roadmap |
+| `docs/` | game design, decisions (ADRs), measurements (`PERFORMANCE.md`), Blood notes, roadmap |

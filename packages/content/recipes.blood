@@ -1,0 +1,94 @@
+/// Recipes: what machines turn into what, and how long it takes.
+namespace factory.content
+
+/// A recipe. The order is the index used by the save format: append, never reorder.
+@derive(Copy, Eq, Hash, Show)
+pub enum Recipe {
+    IronPlate
+    CopperPlate
+    Wire
+    Gear
+    Circuit
+}
+
+/// Number of recipes.
+pub const RECIPE_COUNT: u64 = 5
+
+/// Every recipe, in index order.
+pub const RECIPE_LIST: [Recipe; 5] = [.IronPlate, .CopperPlate, .Wire, .Gear, .Circuit]
+
+/// Position of `r` in `RECIPE_LIST`.
+pub fn Recipe.index(r: Recipe) -> u64 {
+    match r {
+        .IronPlate => 0,
+        .CopperPlate => 1,
+        .Wire => 2,
+        .Gear => 3,
+        .Circuit => 4,
+    }
+}
+
+/// The recipe at `index`, or `.None` when out of range.
+pub fn Recipe.from_index(index: u64) -> Option<Recipe> {
+    if index < RECIPE_COUNT { .Some(RECIPE_LIST[index]) } else { .None }
+}
+
+/// Static description of a recipe.
+@derive(Copy, Eq, Show)
+pub struct RecipeSpec {
+    pub recipe: Recipe
+    /// The building kind that runs it.
+    pub machine: Kind
+    /// Consumed when a craft starts. Unused slots are `NO_STACK`.
+    pub inputs: [Stack; 2]
+    /// Produced when the craft finishes.
+    pub output: Stack
+    /// Craft duration in simulation ticks.
+    pub ticks: u32
+}
+
+/// One row per `Recipe`, in `RECIPE_LIST` order.
+pub const RECIPES: [RecipeSpec; 5] = [
+    RecipeSpec {
+        recipe: .IronPlate, machine: .Furnace,
+        inputs: [Stack { item: .IronOre, count: 2u32 }, Stack { item: .Coal, count: 1u32 }],
+        output: Stack { item: .IronPlate, count: 2u32 }, ticks: 40u32,
+    },
+    RecipeSpec {
+        recipe: .CopperPlate, machine: .Furnace,
+        inputs: [Stack { item: .CopperOre, count: 2u32 }, Stack { item: .Coal, count: 1u32 }],
+        output: Stack { item: .CopperPlate, count: 2u32 }, ticks: 40u32,
+    },
+    RecipeSpec {
+        recipe: .Wire, machine: .Assembler,
+        inputs: [Stack { item: .CopperPlate, count: 1u32 }, NO_STACK],
+        output: Stack { item: .Wire, count: 2u32 }, ticks: 20u32,
+    },
+    RecipeSpec {
+        recipe: .Gear, machine: .Assembler,
+        inputs: [Stack { item: .IronPlate, count: 2u32 }, NO_STACK],
+        output: Stack { item: .Gear, count: 1u32 }, ticks: 40u32,
+    },
+    RecipeSpec {
+        recipe: .Circuit, machine: .Assembler,
+        inputs: [Stack { item: .IronPlate, count: 1u32 }, Stack { item: .Wire, count: 3u32 }],
+        output: Stack { item: .Circuit, count: 1u32 }, ticks: 60u32,
+    },
+]
+
+/// The row of `RECIPES` for `r`.
+pub fn Recipe.spec(r: Recipe) -> RecipeSpec { RECIPES[r.index()] }
+
+/// Display name: the name of what the recipe makes.
+pub fn Recipe.name(r: Recipe) -> str { r.spec().output.item.name() }
+
+/// How many of `item` one craft of this recipe consumes (0 when it is not an input).
+pub fn RecipeSpec.needs(s: RecipeSpec, item: Item) -> u32 {
+    for i in 0..s.inputs.len() {
+        if s.inputs[i].count > 0u32 && s.inputs[i].item == item { return s.inputs[i].count }
+    }
+    0u32
+}
+
+/// The recipe an assembler starts with when it is placed.
+pub const DEFAULT_ASSEMBLER_RECIPE: Recipe = .Gear

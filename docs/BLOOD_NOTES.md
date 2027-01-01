@@ -59,6 +59,30 @@ Consequence for this project: code running in the browser cannot time itself. Fr
 comes from blood-web's frame event, and tick cost is measured from outside the module
 (see `docs/ARCHITECTURE.md`, "Performance").
 
+### Constant tables cannot hold borrowed text, and cannot be lent out
+
+A `const` array of structs is the natural shape for game data. Three things get in the way
+when a row has a name:
+
+```blood
+@derive(Copy)
+pub struct Spec { pub name: str, pub cost: u32 }          // invalid_copy: text never copies
+
+@derive(Copy)
+pub struct Spec { pub name: view str, pub cost: u32 }
+pub const SPECS: [Spec; 1] = [Spec { name: "Miner", cost: 10u32 }]
+// invalid_const_expression: unsupported const field type
+
+pub struct Spec { pub name: str, pub cost: u32 }          // not Copy: accepted as a const...
+pub const SPECS: [Spec; 1] = [Spec { name: "Miner", cost: 10u32 }]
+pub fn spec(i: u64) -> view Spec { SPECS[i] }            // ...but view_escapes: cannot lend a row
+```
+
+So a row with text is either not `Copy` (and must be cloned out of the table on every lookup)
+or not allowed in a `const`. Workaround used in `packages/content`: numeric `Copy` rows in
+`const` tables, and display text in `match` functions (`Kind.name()`, `level_title(i)`). The
+numbers stay in one table; the text lives beside it rather than in it.
+
 ## Tooling in Blood
 
 Repository tooling is written in Blood where that is reasonable (ADR 3).

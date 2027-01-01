@@ -1,0 +1,85 @@
+# Game design
+
+Rules, recipes and balance of Blood Factory. Every number here is data in
+`packages/content`; when the two disagree, the code is right and this file is stale.
+Sections marked *(planned)* describe rules whose simulation code is not merged yet.
+
+## The loop
+
+Mine ore, carry it on conveyors, smelt it into plates, assemble plates into parts, and deliver
+what each level asks for to a storage. Delivered items also become your stock, which pays for
+more buildings.
+
+## Map
+
+A square grid, 64 x 64 tiles by default. The size is a parameter (up to 1024 per side), not a
+constant. Some tiles carry an ore deposit: iron, copper or coal. Deposits never run out. The
+map is generated from a seed, so the same seed always gives the same map.
+
+## Items
+
+| Item | Comes from |
+| --- | --- |
+| Iron ore, Copper ore, Coal | a miner on the matching deposit |
+| Iron plate, Copper plate | a furnace |
+| Wire, Gear, Circuit | an assembler |
+
+## Recipes
+
+Time is in simulation ticks; there are 20 ticks per second at speed x1.
+
+| Recipe | Machine | Inputs | Output | Ticks | Per minute |
+| --- | --- | --- | --- | ---: | ---: |
+| Iron plate | Furnace | 2 iron ore + 1 coal | 2 iron plates | 40 | 60 plates |
+| Copper plate | Furnace | 2 copper ore + 1 coal | 2 copper plates | 40 | 60 plates |
+| Wire | Assembler | 1 copper plate | 2 wires | 20 | 120 wires |
+| Gear | Assembler | 2 iron plates | 1 gear | 40 | 30 gears |
+| Circuit | Assembler | 1 iron plate + 3 wires | 1 circuit | 60 | 20 circuits |
+
+A furnace picks its recipe from the ore it holds. An assembler runs the recipe the player
+chose (gear by default).
+
+## Buildings
+
+Every building occupies one tile and faces one of four directions. The cost is paid from the
+stock when the building is placed and **refunded in full** when it is removed, so a layout
+mistake never costs anything but time.
+
+| Building | Cost | What it does |
+| --- | --- | --- |
+| Miner | 10 iron plates | Extracts one ore per second from the deposit it stands on and pushes it forward. |
+| Conveyor | 1 iron plate | Carries one item per tile, forward, at 4 tiles per second. Takes from one side only. |
+| Splitter | 6 iron plates | Takes from the back and shares between the front, left and right. |
+| Merger | 6 iron plates | Takes from the back, left and right in turn and pushes forward. |
+| Furnace | 12 iron plates | Smelts ore into plates, burning coal. Takes from any side but its front. |
+| Assembler | 20 iron plates + 5 copper plates | Crafts wire, gears or circuits. Takes from any side but its front. |
+| Storage | 8 iron plates | Takes anything from any side and delivers it to the stock. |
+
+A new game starts with 100 iron plates: two miners, a furnace, a storage and twenty conveyors
+cost 60.
+
+## Balance constants
+
+| Constant | Value | Meaning |
+| --- | ---: | --- |
+| `TICKS_PER_SECOND` | 20 | simulation steps per second at x1 |
+| `BELT_TICKS` | 5 | ticks for an item to cross one conveyor, splitter or merger tile |
+| `MINER_TICKS` | 20 | ticks per ore |
+| `INPUT_BATCHES` | 2 | a machine accepts an input until it holds two crafts' worth |
+| `OUTPUT_BATCHES` | 2 | a machine pauses when it holds two crafts' worth of output |
+
+Ratios that follow: a furnace uses 60 ore and 30 coal per minute, so one ore miner feeds one
+furnace and one coal miner fuels two.
+
+## Levels
+
+A goal counts items delivered to storage since the level started. Completing a level adds the
+reward to the stock. After level 5 the game continues in free play.
+
+| # | Title | Deliver | Reward |
+| --- | --- | --- | --- |
+| 1 | First plates | 20 iron plates | 40 iron plates |
+| 2 | Copper | 20 copper plates | 40 iron plates, 10 copper plates |
+| 3 | Parts | 20 gears, 40 wires | 60 iron plates, 20 copper plates |
+| 4 | Circuits | 15 circuits | 80 iron plates, 20 copper plates |
+| 5 | Full production | 50 gears, 30 circuits | none |

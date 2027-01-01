@@ -1,0 +1,26 @@
+/// Balance constants shared by the simulation, the renderer and the documentation.
+namespace factory.content
+
+/// Simulation steps per second of game time at speed x1.
+pub const TICKS_PER_SECOND: u32 = 20u32
+
+/// Ticks an item needs to cross one conveyor, splitter or merger tile.
+pub const BELT_TICKS: u32 = 5u32
+
+/// Ticks a miner needs to extract one ore.
+pub const MINER_TICKS: u32 = 20u32
+
+/// A machine accepts an input item until it holds this many crafts' worth of it.
+pub const INPUT_BATCHES: u32 = 2u32
+
+/// A machine stops crafting when its output buffer holds this many crafts' worth.
+pub const OUTPUT_BATCHES: u32 = 2u32
+
+/// Default map size in tiles. The simulation accepts any size up to `MAX_MAP_SIDE`.
+pub const DEFAULT_MAP_SIDE: u32 = 64u32
+
+/// Largest supported map side. Positions are stored as `u16` tile indexes per axis.
+pub const MAX_MAP_SIDE: u32 = 1024u32
+
+/// What a new game starts with: enough to build the first production line.
+pub const STARTING_STOCK: [Stack; 2] = [Stack { item: .IronPlate, count: 100u32 }, NO_STACK]

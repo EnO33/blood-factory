@@ -14,9 +14,10 @@ documentation.
 - [x] GitHub Pages deployment with sub-path support, gated on main's CI
 - [x] Build and CI timings measured and the slowest parts optimised — `PERFORMANCE.md`
 
+- [x] `content`: typed items, recipes, buildings, levels — `GAME_DESIGN.md`
+
 ## Next
 
-- [ ] `content`: typed items, recipes, buildings, levels
 - [ ] `sim`: deterministic fixed-step simulation, commands, undo
 - [ ] `persistence`: versioned save format with migrations
 - [ ] `render`: world rendering over `web.GpuBuffer`

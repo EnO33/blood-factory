@@ -1,0 +1,79 @@
+/// Buildings: what the player can place, and what each costs.
+namespace factory.content
+
+/// A building kind. The order is the index used by the save format: append, never reorder.
+@derive(Copy, Eq, Hash, Show)
+pub enum Kind {
+    Miner
+    Conveyor
+    Splitter
+    Merger
+    Furnace
+    Assembler
+    Storage
+}
+
+/// Number of building kinds.
+pub const KIND_COUNT: u64 = 7
+
+/// Every building kind, in index order (also the order of the build bar).
+pub const KINDS: [Kind; 7] = [.Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage]
+
+/// Position of `k` in `KINDS`.
+pub fn Kind.index(k: Kind) -> u64 {
+    match k {
+        .Miner => 0,
+        .Conveyor => 1,
+        .Splitter => 2,
+        .Merger => 3,
+        .Furnace => 4,
+        .Assembler => 5,
+        .Storage => 6,
+    }
+}
+
+/// The kind at `index`, or `.None` when out of range.
+pub fn Kind.from_index(index: u64) -> Option<Kind> {
+    if index < KIND_COUNT { .Some(KINDS[index]) } else { .None }
+}
+
+/// Display name.
+pub fn Kind.name(k: Kind) -> str {
+    match k {
+        .Miner => "Miner",
+        .Conveyor => "Conveyor",
+        .Splitter => "Splitter",
+        .Merger => "Merger",
+        .Furnace => "Furnace",
+        .Assembler => "Assembler",
+        .Storage => "Storage",
+    }
+}
+
+/// One line for the build bar and the tutorial.
+pub fn Kind.summary(k: Kind) -> str {
+    match k {
+        .Miner => "Extracts ore from the deposit it stands on.",
+        .Conveyor => "Carries items forward. Takes from one side only.",
+        .Splitter => "Shares its input between the front, left and right.",
+        .Merger => "Joins the back, left and right inputs into one output.",
+        .Furnace => "Smelts ore into plates, burning coal.",
+        .Assembler => "Crafts wire, gears or circuits from plates.",
+        .Storage => "Delivers everything it receives to your stock.",
+    }
+}
+
+/// What a building costs. Paid from the stock when placed and refunded in full when removed.
+/// One row per `Kind`, in `KINDS` order; unused slots are `NO_STACK`.
+pub const COSTS: [[Stack; 2]; 7] = [
+    [Stack { item: .IronPlate, count: 10u32 }, NO_STACK],
+    [Stack { item: .IronPlate, count: 1u32 }, NO_STACK],
+    [Stack { item: .IronPlate, count: 6u32 }, NO_STACK],
+    [Stack { item: .IronPlate, count: 6u32 }, NO_STACK],
+    [Stack { item: .IronPlate, count: 12u32 }, NO_STACK],
+    [Stack { item: .IronPlate, count: 20u32 }, Stack { item: .CopperPlate, count: 5u32 }],
+    [Stack { item: .IronPlate, count: 8u32 }, NO_STACK],
+]
+
+/// The row of `COSTS` for `k`.
+pub fn Kind.cost(k: Kind) -> [Stack; 2] { COSTS[k.index()] }
