@@ -108,9 +108,9 @@ pub struct Hud {
     /// Index of the current level; `factory.content.LEVEL_COUNT` in free play.
     pub level: u64
     pub goals: Vec<Goal>
-    pub stock: [u32; 8]
+    pub stock: [u32; 15]
     /// Items delivered to storage over the last minute, by item.
-    pub rates: [u32; 8]
+    pub rates: [u32; 15]
     /// The selected building, if any.
     pub selected: Option<factory.sim.Cell>
     /// A short message for the player, or empty.
@@ -147,8 +147,8 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
             if g.count > 0u32 { goals.push(Goal { item: g.item, have: std.num.min(w.delivered(g.item), g.count), need: g.count }) }
         }
     }
-    let stock: [u32; 8] = [0u32; 8]
-    let rates: [u32; 8] = [0u32; 8]
+    let stock: [u32; 15] = [0u32; 15]
+    let rates: [u32; 15] = [0u32; 15]
     for i in 0..factory.content.ITEM_COUNT {
         stock[i] = w.stock(factory.content.ITEMS[i])
         rates[i] = w.rate_per_minute(factory.content.ITEMS[i])
@@ -244,7 +244,7 @@ priv fn draw_selection(c: factory.sim.Cell, lang: factory.content.Lang, mut v: w
     v.cls("div", "panel") { v =>
         v.cls_text("div", "panel__title", "${c.kind.name(lang)} ${dir_arrow(c.dir)}")
         v.cls_text("div", "panel__text", c.kind.summary(lang))
-        v.cls("div", "dock__row") { v =>
+        v.cls("div", "panel__row") { v =>
             if c.kind == .Assembler {
                 for i in 0..factory.content.RECIPE_COUNT {
                     let spec = factory.content.RECIPES[i]

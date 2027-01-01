@@ -282,3 +282,7 @@ html, body {
 .tutorial__text { font-size: 15px; line-height: 1.35; }
 /* iOS Safari zooms the page when a field with text smaller than 16px takes focus. */
 .menu__box--input { font-size: 16px; }
+
+/* The selected building's buttons: as many rows as its recipes need. */
+.panel__row { display: flex; flex-wrap: wrap; gap: 4px; }
+.panel__row .btn { flex: 1 1 auto; }

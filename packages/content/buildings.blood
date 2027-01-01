@@ -57,8 +57,8 @@ pub fn Kind.summary(k: Kind, lang: Lang) -> str {
         .Conveyor => lang.pick("Carries items forward. Takes from one side only.", "Transporte les objets vers l'avant. N'accepte qu'un seul c\u{00f4}t\u{00e9}."),
         .Splitter => lang.pick("Shares its input between the front, left and right.", "Partage ce qu'il re\u{00e7}oit entre l'avant, la gauche et la droite."),
         .Merger => lang.pick("Joins the back, left and right inputs into one output.", "R\u{00e9}unit l'arri\u{00e8}re, la gauche et la droite en une seule sortie."),
-        .Furnace => lang.pick("Smelts ore into plates, burning coal.", "Fond le minerai en plaques en br\u{00fb}lant du charbon."),
-        .Assembler => lang.pick("Crafts wire, gears or circuits from plates.", "Fabrique du fil, des engrenages ou des circuits \u{00e0} partir de plaques."),
+        .Furnace => lang.pick("Smelts ore into plates and stone into bricks, burning coal.", "Fond le minerai en plaques et la pierre en briques en br\u{00fb}lant du charbon."),
+        .Assembler => lang.pick("Crafts parts from what it is fed. Tap it to choose what it makes.", "Fabrique des pi\u{00e8}ces avec ce qu'il re\u{00e7}oit. Touchez-le pour choisir ce qu'il fabrique."),
         .Storage => lang.pick("Delivers everything it receives to your stock.", "Ajoute tout ce qu'il re\u{00e7}oit \u{00e0} votre stock."),
     }
 }

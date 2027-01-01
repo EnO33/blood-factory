@@ -13,13 +13,23 @@ pub enum Item {
     Wire
     Gear
     Circuit
+    Stone
+    Brick
+    Steel
+    Motor
+    Frame
+    Module
+    Robot
 }
 
 /// Number of item kinds; the length of every per-item array.
-pub const ITEM_COUNT: u64 = 8
+pub const ITEM_COUNT: u64 = 15
 
 /// Every item, in index order.
-pub const ITEMS: [Item; 8] = [.IronOre, .CopperOre, .Coal, .IronPlate, .CopperPlate, .Wire, .Gear, .Circuit]
+pub const ITEMS: [Item; 15] = [
+    .IronOre, .CopperOre, .Coal, .IronPlate, .CopperPlate, .Wire, .Gear, .Circuit,
+    .Stone, .Brick, .Steel, .Motor, .Frame, .Module, .Robot,
+]
 
 /// Position of `i` in `ITEMS`.
 pub fn Item.index(i: Item) -> u64 {
@@ -32,6 +42,13 @@ pub fn Item.index(i: Item) -> u64 {
         .Wire => 5,
         .Gear => 6,
         .Circuit => 7,
+        .Stone => 8,
+        .Brick => 9,
+        .Steel => 10,
+        .Motor => 11,
+        .Frame => 12,
+        .Module => 13,
+        .Robot => 14,
     }
 }
 
@@ -51,6 +68,13 @@ pub fn Item.name(i: Item, lang: Lang) -> str {
         .Wire => lang.pick("Wire", "Fil"),
         .Gear => lang.pick("Gear", "Engrenage"),
         .Circuit => lang.pick("Circuit", "Circuit"),
+        .Stone => lang.pick("Stone", "Pierre"),
+        .Brick => lang.pick("Brick", "Brique"),
+        .Steel => lang.pick("Steel", "Acier"),
+        .Motor => lang.pick("Motor", "Moteur"),
+        .Frame => lang.pick("Frame", "Ch\u{00e2}ssis"),
+        .Module => lang.pick("Module", "Module"),
+        .Robot => lang.pick("Robot", "Robot"),
     }
 }
 
@@ -70,10 +94,16 @@ pub enum Ore {
     Iron
     Copper
     Coal
+    Stone
 }
 
 /// Every ore, in index order.
-pub const ORES: [Ore; 3] = [.Iron, .Copper, .Coal]
+pub const ORES: [Ore; 4] = [.Iron, .Copper, .Coal, .Stone]
+
+/// The ores the first version of the map generator knew: the first entries of `ORES`. Ores
+/// after them are laid down afterwards, so that a seed still gives the deposits it gave
+/// before they existed and miners in old saves still stand on ore.
+pub const FIRST_ORES: u64 = 3
 
 /// The item a miner extracts from a deposit of this ore.
 pub fn Ore.item(o: Ore) -> Item {
@@ -81,6 +111,7 @@ pub fn Ore.item(o: Ore) -> Item {
         .Iron => .IronOre,
         .Copper => .CopperOre,
         .Coal => .Coal,
+        .Stone => .Stone,
     }
 }
 
@@ -90,6 +121,7 @@ pub fn Ore.index(o: Ore) -> u64 {
         .Iron => 0,
         .Copper => 1,
         .Coal => 2,
+        .Stone => 3,
     }
 }
 

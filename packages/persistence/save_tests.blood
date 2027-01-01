@@ -56,22 +56,38 @@ const EMPTY_V1: str = r#"{"format":"blood-factory-save","version":1,"width":24,"
 /// The same game as `GOLDEN_V1`, written by the version 2 encoder with a view.
 const GOLDEN_V2: str = r#"{"format":"blood-factory-save","version":2,"width":24,"height":24,"seed":11,"tick":250,"level":0,"stock":[0,0,0,67,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0],"used":[0,0,0,33,0,0,0,0],"cells":[[198,0,1,0,1,0,0,0,2],[199,1,1,0,1,5,0,0,2],[200,1,1,0,1,5,0,0,2],[201,1,1,0,1,5,0,0,2],[202,4,1,0,0,0,0,0,2,4,0,0,0,0,0,0,0],[203,6,1,0,0,0,0,0,2]],"view":{"x":10500,"y":8250,"zoom":40000,"speed":2}}"#
 
-test "migration: a version 1 save loads as the same game with no view" {
-    let old = decode(GOLDEN_V1)?
-    let new = decode(GOLDEN_V2)?
-    // Same world, tick for tick; only the view is missing from the older save.
-    assert old.world == new.world
-    assert old.view == .None && new.view == .Some(LOOKING)
-    old.world.run(300)
-    new.world.run(300)
-    assert old.world == new.world
+/// The same game again, written by the version 3 encoder: longer per-item lists.
+const GOLDEN_V3: str = r#"{"format":"blood-factory-save","version":3,"width":24,"height":24,"seed":11,"tick":250,"level":0,"stock":[0,0,0,67,0,0,0,0,0,0,0,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"used":[0,0,0,33,0,0,0,0,0,0,0,0,0,0,0],"cells":[[198,0,1,0,1,0,0,0,2],[199,1,1,0,1,5,0,0,2],[200,1,1,0,1,5,0,0,2],[201,1,1,0,1,5,0,0,2],[202,4,1,0,0,0,0,0,2,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[203,6,1,0,0,0,0,0,2]],"view":{"x":10500,"y":8250,"zoom":40000,"speed":2}}"#
+
+test "migration: saves of every older version load as the same game" {
+    let v1 = decode(GOLDEN_V1)?
+    let v2 = decode(GOLDEN_V2)?
+    let v3 = decode(GOLDEN_V3)?
+    // Same world, tick for tick; only the view is missing from the oldest save.
+    assert v1.world == v3.world && v2.world == v3.world
+    assert v1.view == .None && v2.view == .Some(LOOKING) && v3.view == .Some(LOOKING)
+    v1.world.run(300)
+    v2.world.run(300)
+    v3.world.run(300)
+    assert v1.world == v3.world && v2.world == v3.world
 }
 
 test "migration: re-saving a version 1 game writes the current version" {
     let old = decode(GOLDEN_V1)?
     let text = encode(old.world, .Some(LOOKING))
-    assert text == GOLDEN_V2
-    assert text.contains("\"version\":2") && VERSION == 2u32
+    assert text == GOLDEN_V3
+    assert encode(decode(GOLDEN_V2)?.world, .Some(LOOKING)) == GOLDEN_V3
+    assert text.contains("\"version\":3") && VERSION == 3u32
+}
+
+test "migration: version 2 lists gain a zero for every item added since" {
+    let v2 = std.json.decode<SaveV2>(GOLDEN_V2)?
+    let v3 = migrate_item_lists(move v2)
+    assert v3.version == 3u32 && v3.view == .Some(LOOKING)
+    assert v3.stock.len() == factory.content.ITEM_COUNT && v3.stock[3] == 67u32 && v3.stock[8] == 0u32
+    assert v3.used.len() == factory.content.ITEM_COUNT && v3.used[3] == 33
+    // The furnace's row is longer; the belts' and the miner's rows are untouched.
+    assert v3.cells[4].len() == 24 && v3.cells[4][9] == 4u32 && v3.cells[0].len() == 9
 }
 
 test "migration: the version 1 struct converts field by field" {
@@ -82,8 +98,9 @@ test "migration: the version 1 struct converts field by field" {
     assert v2.stock == [0u32, 0u32, 0u32, 67u32, 0u32, 0u32, 0u32, 0u32]
 }
 
-test "the golden saves are what the encoder writes today" {
-    assert encode(sample(11, 250)?, .Some(LOOKING)) == GOLDEN_V2
+test "the newest golden save is what the encoder writes today" {
+    let saved = decode(GOLDEN_V3)?
+    assert encode(saved.world, saved.view) == GOLDEN_V3
 }
 
 test "the golden version 1 save still loads" {
@@ -115,9 +132,11 @@ test "every way a text can be wrong has its own error" {
     assert refusal("[1,2,3]") is .Some(.Unreadable { .. })
     assert refusal("{\"format\":\"something-else\",\"version\":1}") == .Some(.NotASave)
     assert refusal("{\"format\":\"blood-factory-save\",\"version\":0}") == .Some(.NotASave)
-    assert refusal("{\"format\":\"blood-factory-save\",\"version\":3}") == .Some(.TooNew { version: 3u32 })
+    assert refusal("{\"format\":\"blood-factory-save\",\"version\":4}") == .Some(.TooNew { version: 4u32 })
     // A view that is not four numbers.
-    assert refusal(GOLDEN_V2.replace("\"speed\":2", "\"speed\":\"fast\"")) is .Some(.Unreadable { .. })
+    assert refusal(GOLDEN_V3.replace("\"speed\":2", "\"speed\":\"fast\"")) is .Some(.Unreadable { .. })
+    // A version 2 save with per-item lists of the wrong length stays wrong after migration.
+    assert refusal(GOLDEN_V2.replace("\"stock\":[0,0,0,67,0,0,0,0]", "\"stock\":[0,0,0,67]")) == .Some(.Malformed)
     // The right header but the body is missing.
     assert refusal("{\"format\":\"blood-factory-save\",\"version\":1}") is .Some(.Unreadable { .. })
     // Seven stock counters instead of eight.

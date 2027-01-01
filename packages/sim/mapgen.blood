@@ -79,8 +79,42 @@ priv fn stamp(mut ores: Vec<u8>, c: MapConfig, cx: u32, cy: u32, radius: u32, co
     }
 }
 
+/// Whether the 13 tiles within two steps of (`cx`, `cy`), the core of a starting deposit,
+/// are all on the map and bare.
+priv fn is_free(ores: Vec<u8>, c: MapConfig, cx: u32, cy: u32) -> bool {
+    if cx < 2u32 || cy < 2u32 || cx + 2u32 >= c.width || cy + 2u32 >= c.height { return false }
+    for oy in 0..5u32 {
+        for ox in 0..5u32 {
+            let dx = if ox > 2u32 { ox - 2u32 } else { 2u32 - ox }
+            let dy = if oy > 2u32 { oy - 2u32 } else { 2u32 - oy }
+            if dx * dx + dy * dy > 4u32 { continue }
+            if ores[((cy + oy - 2u32) * c.width + cx + ox - 2u32).to_u64()] != 0u8 { return false }
+        }
+    }
+    true
+}
+
+/// The point nearest to (`cx`, `cy`) where a starting deposit's core fits on bare ground,
+/// searching outwards ring by ring. Falls back to (`cx`, `cy`) on a map with no such room.
+priv fn free_ground(ores: Vec<u8>, c: MapConfig, cx: u32, cy: u32) -> (u32, u32) {
+    for ring in 0..std.num.max(c.width, c.height) {
+        let side = 2u32 * ring + 1u32
+        for oy in 0..side {
+            for ox in 0..side {
+                // Only the edge of the square: its inside was covered by smaller rings.
+                if ox != 0u32 && ox != side - 1u32 && oy != 0u32 && oy != side - 1u32 { continue }
+                if cx + ox < ring || cy + oy < ring { continue }
+                let x = cx + ox - ring
+                let y = cy + oy - ring
+                if is_free(ores, c, x, y) { return (x, y) }
+            }
+        }
+    }
+    (cx, cy)
+}
+
 /// Generates the ore layer for `c`: one deposit of each ore near the centre, so a new game
-/// always starts with all three in view, then more of each scattered over the map in
+/// always starts with all of them in view, then more of each scattered over the map in
 /// proportion to its area.
 pub fn generate_ores(c: MapConfig) -> Vec<u8> {
     let ores = Vec.filled((c.width * c.height).to_u64(), 0u8)
@@ -107,11 +141,27 @@ pub fn generate_ores(c: MapConfig) -> Vec<u8> {
 
     let extra = c.width * c.height / 1024u32
     for _ in 0..extra {
-        for i in 0..factory.content.ORES.len() {
+        for i in 0..factory.content.FIRST_ORES {
             let x = rng.below(c.width)
             let y = rng.below(c.height)
             let radius = 2u32 + rng.below(3u32)
             stamp(mut ores, c, x, y, radius, ore_code(factory.content.ORES[i]), mut rng)
+        }
+    }
+
+    // Ores added after the first version are laid down last and never replace a deposit,
+    // so every seed keeps the iron, copper and coal it always had: a starting deposit on
+    // the free ground nearest to a point north of the centre, then as many more as of
+    // each other ore.
+    for i in factory.content.FIRST_ORES..factory.content.ORES.len() {
+        let code = ore_code(factory.content.ORES[i])
+        let (x, y) = free_ground(ores, c, cx, cy - spread)
+        stamp(mut ores, c, x, y, 3u32, code, mut rng)
+        for _ in 0..extra {
+            let x = rng.below(c.width)
+            let y = rng.below(c.height)
+            let radius = 2u32 + rng.below(3u32)
+            stamp(mut ores, c, x, y, radius, code, mut rng)
         }
     }
     ores

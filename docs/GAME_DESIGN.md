@@ -12,16 +12,21 @@ more buildings.
 ## Map
 
 A square grid, 64 x 64 tiles by default. The size is a parameter (up to 1024 per side), not a
-constant. Some tiles carry an ore deposit: iron, copper or coal. Deposits never run out. The
-map is generated from a seed, so the same seed always gives the same map.
+constant. Some tiles carry an ore deposit: iron, copper, coal or stone. Deposits never run
+out. The map is generated from a seed, so the same seed always gives the same map.
+
+Stone was added after the first version. It is laid down after the other ores and never
+replaces one, so a seed still gives the iron, copper and coal it always gave and miners in
+older saves still stand on their ore. Its starting deposit goes on the free ground nearest
+to a point north of the centre.
 
 ## Items
 
 | Item | Comes from |
 | --- | --- |
-| Iron ore, Copper ore, Coal | a miner on the matching deposit |
-| Iron plate, Copper plate | a furnace |
-| Wire, Gear, Circuit | an assembler |
+| Iron ore, Copper ore, Coal, Stone | a miner on the matching deposit |
+| Iron plate, Copper plate, Brick | a furnace |
+| Wire, Gear, Circuit, Steel, Motor, Frame, Module, Robot | an assembler |
 
 ## Recipes
 
@@ -34,9 +39,21 @@ Time is in simulation ticks; there are 20 ticks per second at speed x1.
 | Wire | Assembler | 1 copper plate | 2 wires | 20 | 120 wires |
 | Gear | Assembler | 2 iron plates | 1 gear | 40 | 30 gears |
 | Circuit | Assembler | 1 iron plate + 3 wires | 1 circuit | 60 | 20 circuits |
+| Brick | Furnace | 2 stone + 1 coal | 2 bricks | 40 | 60 bricks |
+| Steel | Assembler | 2 iron plates + 1 coal | 1 steel | 60 | 20 steel |
+| Motor | Assembler | 1 gear + 2 wires | 1 motor | 60 | 20 motors |
+| Frame | Assembler | 2 steel + 1 brick | 1 frame | 80 | 15 frames |
+| Module | Assembler | 2 circuits + 1 motor | 1 module | 80 | 15 modules |
+| Robot | Assembler | 1 frame + 1 module | 1 robot | 120 | 10 robots |
 
-A furnace picks its recipe from the ore it holds. An assembler runs the recipe the player
+A furnace picks its recipe from what it holds. An assembler runs the recipe the player
 chose (gear by default).
+
+Steel is an assembler recipe although it is smelted: a furnace sends out anything a
+furnace can make, so one that was fed iron plates would send them straight out again. Only
+recipes whose inputs are raw (ore, stone, coal) can be furnace recipes.
+
+A robot, the last item, takes 8 iron ore, 4 copper ore, 1 stone and 8.5 coal.
 
 ## Buildings
 

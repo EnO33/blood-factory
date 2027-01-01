@@ -11,7 +11,11 @@ pub const FORMAT: str = "blood-factory-save"
 ///
 /// - 1: the world.
 /// - 2: adds `view`, where the player was looking and how fast the game ran.
-pub const VERSION: u32 = 2u32
+/// - 3: fifteen items instead of eight, so every per-item list is longer.
+pub const VERSION: u32 = 3u32
+
+/// How many items versions 1 and 2 knew.
+priv const ITEMS_V2: u64 = 8
 
 /// The fields every version has. Read first, to choose how to read the rest.
 @derive(std.Json)
@@ -92,6 +96,43 @@ pub fn migrate_v1(move old: SaveV1) -> SaveV2 {
     }
 }
 
+/// Version 3 of the save format: the fields of version 2, with per-item lists of fifteen
+/// numbers (`stock`, `delivered`, `used`, and the inventory at the end of a machine's row).
+@derive(std.Json)
+pub struct SaveV3 {
+    pub format: str
+    pub version: u32
+    pub width: u32
+    pub height: u32
+    pub seed: u64
+    pub tick: u64
+    pub level: u32
+    pub stock: Vec<u32>
+    pub delivered: Vec<u32>
+    pub used: Vec<u64>
+    pub cells: Vec<Vec<u32>>
+    pub view: Option<View>
+}
+
+/// A version 2 save as a version 3 save. The seven items version 3 added come after the
+/// eight that existed, so every list keeps its numbers and gains zeros: nobody owned a
+/// brick before bricks existed.
+pub fn migrate_item_lists(move old: SaveV2) -> SaveV3 {
+    let SaveV2 { format, width, height, seed, tick, level, stock, delivered, used, cells, view, .. } = move old
+    let added = factory.content.ITEM_COUNT - ITEMS_V2
+    for _ in 0..added {
+        stock.push(0u32)
+        delivered.push(0u32)
+        used.push(0u64)
+    }
+    for i in 0..cells.len() {
+        // Only a machine's row ends with an inventory.
+        if cells[i].len() != ROW_LENGTH + ITEMS_V2 { continue }
+        for _ in 0..added { cells[i].push(0u32) }
+    }
+    SaveV3 { format, version: 3u32, width, height, seed, tick, level, stock, delivered, used, cells, view }
+}
+
 /// A game read from save text.
 pub struct Saved {
     pub world: factory.sim.World
@@ -131,7 +172,7 @@ pub fn LoadError.message(e: LoadError, lang: factory.content.Lang) -> str {
 }
 
 priv const ROW_LENGTH: u64 = 9
-priv const MACHINE_ROW_LENGTH: u64 = 17
+priv const MACHINE_ROW_LENGTH: u64 = 24
 
 priv fn is_machine(kind: factory.content.Kind) -> bool { kind == .Furnace || kind == .Assembler }
 
@@ -170,7 +211,7 @@ priv fn decode_cell(row: Vec<u32>) -> Option<factory.sim.Placed> {
         .Some(factory.content.Item.from_index(row[4].to_u64() - 1)?)
     }
     if row[5] > std.u16.MAX.to_u32() || row[6] > 1u32 || row[7] > std.u8.MAX.to_u32() || row[8] > 3u32 { return .None }
-    let inv: [u8; 8] = [0u8; 8]
+    let inv: [u8; 15] = [0u8; 15]
     if row.len() == MACHINE_ROW_LENGTH {
         for i in 0..inv.len() {
             let count = row[ROW_LENGTH + i]
@@ -190,10 +231,10 @@ priv fn decode_cell(row: Vec<u32>) -> Option<factory.sim.Placed> {
     })
 }
 
-priv fn to_v2(s: factory.sim.Snapshot, view: Option<View>) -> SaveV2 {
+priv fn to_v3(s: factory.sim.Snapshot, view: Option<View>) -> SaveV3 {
     let cells: Vec<Vec<u32>> = Vec.with_capacity(s.cells.len())
     for i in 0..s.cells.len() { cells.push(encode_cell(s.cells[i])) }
-    SaveV2 {
+    SaveV3 {
         view,
         format: FORMAT,
         version: VERSION,
@@ -209,12 +250,12 @@ priv fn to_v2(s: factory.sim.Snapshot, view: Option<View>) -> SaveV2 {
     }
 }
 
-priv fn from_v2(save: SaveV2) -> Option<factory.sim.Snapshot> {
+priv fn from_v3(save: SaveV3) -> Option<factory.sim.Snapshot> {
     let count = factory.content.ITEM_COUNT
     if save.stock.len() != count || save.delivered.len() != count || save.used.len() != count { return .None }
-    let stock: [u32; 8] = [0u32; 8]
-    let delivered: [u32; 8] = [0u32; 8]
-    let used: [u64; 8] = [0u64; 8]
+    let stock: [u32; 15] = [0u32; 15]
+    let delivered: [u32; 15] = [0u32; 15]
+    let used: [u64; 15] = [0u64; 15]
     for i in 0..count {
         stock[i] = save.stock[i]
         delivered[i] = save.delivered[i]
@@ -232,7 +273,7 @@ priv fn from_v2(save: SaveV2) -> Option<factory.sim.Snapshot> {
 
 /// Writes `w` and the player's view as save text in the current format version.
 pub fn encode(w: factory.sim.World, view: Option<View>) -> str {
-    std.json.encode(to_v2(w.snapshot(), view))
+    std.json.encode(to_v3(w.snapshot(), view))
 }
 
 priv fn unreadable(bad: std.json.Bad) -> LoadError { .Unreadable { detail: bad.format() } }
@@ -245,18 +286,24 @@ pub fn decode(text: str) -> Result<Saved, LoadError> {
     }
     if header.format != FORMAT || header.version == 0u32 { return .Err(.NotASave) }
     if header.version > VERSION { return .Err(.TooNew { version: header.version }) }
-    let save: SaveV2 = if header.version == 1u32 {
+    // Each older version is read as what it was, then migrated one step at a time.
+    let save: SaveV3 = if header.version == 1u32 {
         let old = std.json.decode<SaveV1>(text) catch {
             bad => return .Err(unreadable(bad))
         }
-        migrate_v1(move old)
+        migrate_item_lists(migrate_v1(move old))
+    } else if header.version == 2u32 {
+        let old = std.json.decode<SaveV2>(text) catch {
+            bad => return .Err(unreadable(bad))
+        }
+        migrate_item_lists(move old)
     } else {
-        std.json.decode<SaveV2>(text) catch {
+        std.json.decode<SaveV3>(text) catch {
             bad => return .Err(unreadable(bad))
         }
     }
     let view = save.view
-    let .Some(snapshot) = from_v2(save) else { return .Err(.Malformed) }
+    let .Some(snapshot) = from_v3(save) else { return .Err(.Malformed) }
     match factory.sim.World.restore(snapshot) {
         .Ok(world) => .Ok(Saved { world, view }),
         .Err(why) => .Err(.Impossible { why }),
