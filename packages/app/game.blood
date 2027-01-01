@@ -31,6 +31,8 @@ pub struct State {
     pub hint: bool
     /// The title screen, while it is up.
     pub title: factory.ui.Title
+    /// The camera's momentum after a push.
+    pub glide: Glide
     /// Tiles where something was just built or removed, while their dust settles.
     pub pops: Vec<factory.render.Pop>
     /// The level just completed, while its card is on screen.
@@ -105,6 +107,7 @@ pub fn new_game() -> State needs { Random } {
         sound: SoundBox {},
         hint: true,
         title: .Fresh,
+        glide: Glide {},
         pops: [],
         completed: .None,
         unframed: true,
@@ -239,6 +242,8 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
         s.camera = factory.render.Camera.overview(s.world.width(), s.world.height(), start_reach(s.world), e.vw, e.vh)
         s.unframed = false
     }
+    // The map glides on after a push; the edge of the map stops it.
+    s.camera = s.glide.frame(s.camera, e.dt_ms, s.gestures.fingers() > 0)
     s.camera = s.camera.resized(e.vw, e.vh).clamped(s.world.width(), s.world.height())
     let level = s.world.level()
     s.ticks = s.pace.advance(e.dt_ms)

@@ -125,6 +125,8 @@ discover it.
 
 - [x] Conveyor turns drawn as curves (bent in the shader), items following them
 
+- [x] Camera inertia
+
 ## Not done
 
 Things a reader might assume were done and were not:

@@ -790,3 +790,111 @@ test "pops age in real time and never pile up from one long frame" {
     age_pops(mut pops, 100.0)
     assert pops.is_empty()
 }
+
+fn camera_at(x: f32, y: f32) -> factory.render.Camera {
+    factory.render.Camera { x, y, zoom: 40.0, width: 400.0, height: 800.0 }
+}
+
+/// Pushes the camera east at `speed` tiles per frame for six 16 ms frames, then lets go.
+fn pushed(speed: f32) -> (Glide, factory.render.Camera) {
+    let g = Glide {}
+    let c = camera_at(10.0, 10.0)
+    let _ = g.frame(c, 16.0, true)
+    for _ in 0..6u32 {
+        c = factory.render.Camera { x: c.x + speed, ..c }
+        c = g.frame(c, 16.0, true)
+    }
+    (g, c)
+}
+
+test "the camera follows the finger exactly and glides on when it lets go" {
+    let (g, c) = pushed(0.25)
+    // While touched the glide changes nothing.
+    assert c.x == 10.0 + 6.0 * 0.25 && !gliding(Glide {})
+    // Released: it keeps going the same way, a little slower each frame, and stops.
+    let first = g.frame(c, 16.0, false)
+    assert first.x > c.x && first.x - c.x < 0.25 && first.y == c.y
+    let second = g.frame(first, 16.0, false)
+    assert second.x > first.x && second.x - first.x < first.x - c.x
+    let at = second
+    let frames = 0u32
+    while gliding(g) && frames < 600u32 {
+        at = g.frame(at, 16.0, false)
+        frames += 1u32
+    }
+    // Under three seconds, and between two and six tiles further than where it was let go.
+    assert !gliding(g) && frames < 180u32
+    assert at.x - c.x > 2.0 && at.x - c.x < 6.0
+    // At rest it stays at rest.
+    assert g.frame(at, 16.0, false) == at
+}
+
+test "a finger that stops before lifting leaves the map where it is" {
+    let (g, c) = pushed(0.25)
+    // The finger rests for a fifth of a second, then lifts.
+    for _ in 0..12u32 { let _ = g.frame(c, 16.0, true) }
+    assert g.frame(c, 16.0, false) == c && !gliding(g)
+}
+
+test "touching the screen, a pinch, a jump of the camera and the map's edge all end a glide" {
+    // Touching again.
+    let (g, c) = pushed(0.25)
+    let drifting = g.frame(c, 16.0, false)
+    assert gliding(g)
+    let held = g.frame(drifting, 16.0, true)
+    let _ = g.frame(held, 16.0, true)
+    let _ = g.frame(held, 16.0, true)
+    let _ = g.frame(held, 16.0, true)
+    assert g.frame(held, 16.0, false) == held
+    // A pinch changes the zoom: whatever the camera did meanwhile is not a push.
+    let (p, pc) = pushed(0.25)
+    let pinched = factory.render.Camera { zoom: 55.0, x: pc.x + 0.5, ..pc }
+    let _ = p.frame(pinched, 16.0, true)
+    assert p.frame(pinched, 16.0, false) == pinched && !gliding(p)
+    // The camera is put somewhere else (a new game, a loaded view).
+    let (j, jc) = pushed(0.25)
+    let elsewhere = camera_at(40.0, 3.0)
+    assert j.frame(elsewhere, 16.0, false) == elsewhere && !gliding(j)
+    let _ = jc
+    // The edge of the map holds the camera back: the glide gives up.
+    let (e, ec) = pushed(0.25)
+    let moved = e.frame(ec, 16.0, false)
+    let blocked = factory.render.Camera { x: ec.x, ..moved }
+    assert e.frame(blocked, 16.0, false) == blocked && !gliding(e)
+}
+
+test "a wild flick is capped and a slow frame does not throw the map away" {
+    let (g, c) = pushed(5.0)
+    let first = g.frame(c, 16.0, false)
+    // 5 000 pixels a second at 40 pixels a tile is 2 tiles in 16 ms.
+    assert first.x - c.x <= 2.01
+    // A frame that took a second counts for a tenth of one.
+    let (h, hc) = pushed(0.25)
+    let late = h.frame(hc, 1000.0, false)
+    assert late.x - hc.x < 2.0
+}
+
+test "dragging the map with one finger and letting go carries the camera on" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, frame_at(0.0), mut cmds)
+    let start = s.camera.x
+    // The Select tool: one finger moves the map. Drag 120 pixels to the left in six frames.
+    on(mut s, .Down(finger(1i32, 300.0, 400.0)), mut cmds)
+    for i in 1..7u32 {
+        on(mut s, .Move(finger(1i32, 300.0 - i.to_f32() * 20.0, 400.0)), mut cmds)
+        on(mut s, .Frame(web.FrameEvent { now_ms: i.to_f32().to_f64() * 16.0, dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    }
+    on(mut s, .Up(finger(1i32, 180.0, 400.0)), mut cmds)
+    let released = s.camera.x
+    assert released - start == 3.0
+    on(mut s, .Frame(web.FrameEvent { now_ms: 112.0, dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    on(mut s, .Frame(web.FrameEvent { now_ms: 128.0, dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    assert s.camera.x > released + 0.5 && gliding(s.glide)
+    // A touch stops it where it is.
+    on(mut s, .Down(finger(2i32, 200.0, 300.0)), mut cmds)
+    on(mut s, .Frame(web.FrameEvent { now_ms: 144.0, dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    let held = s.camera.x
+    on(mut s, .Frame(web.FrameEvent { now_ms: 160.0, dt_ms: 16.0, dpr: 2.0, vw: 400.0, vh: 800.0 }), mut cmds)
+    assert s.camera.x == held
+}
