@@ -10,17 +10,76 @@ pub enum Press {
     Rotate
     /// Undo the last edit.
     Undo
+    /// Pause or resume the simulation.
+    Pause
+    /// Switch to the next game speed.
+    Speed
+    /// Choose what the selected assembler makes.
+    Recipe(factory.content.Recipe)
+    /// Remove the selected building.
+    Remove
 }
 
-/// What the build bar shows.
-pub struct Bar {
+/// Progress towards one goal of the current level.
+@derive(Copy, Eq, Show)
+pub struct Goal {
+    pub item: factory.content.Item
+    pub have: u32
+    pub need: u32
+}
+
+/// Everything the HUD shows, read from the game state once per redraw.
+pub struct Hud {
     pub tool: Tool
     pub dir: factory.sim.Dir
     pub can_undo: bool
-    /// Iron plates in stock: what buildings are paid with.
-    pub plates: u32
-    /// A short message for the player (why an edit was refused), or empty.
+    pub paused: bool
+    pub speed: u32
+    /// Index of the current level; `factory.content.LEVEL_COUNT` in free play.
+    pub level: u64
+    pub goals: Vec<Goal>
+    pub stock: [u32; 8]
+    /// Items delivered to storage over the last minute, by item.
+    pub rates: [u32; 8]
+    /// The selected building, if any.
+    pub selected: Option<factory.sim.Cell>
+    /// A short message for the player, or empty.
     pub notice: str
+}
+
+/// The part of the HUD that is neither the world nor the editor: the state of the session.
+pub struct Session {
+    pub can_undo: bool
+    pub paused: bool
+    pub speed: u32
+    pub notice: str
+}
+
+/// Reads what the HUD shows from the world, the editor and the session.
+pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
+    let goals: Vec<Goal> = []
+    let level = w.level()
+    if level < factory.content.LEVEL_COUNT {
+        let spec = factory.content.LEVELS[level]
+        for i in 0..spec.goals.len() {
+            let g = spec.goals[i]
+            if g.count > 0u32 { goals.push(Goal { item: g.item, have: std.num.min(w.delivered(g.item), g.count), need: g.count }) }
+        }
+    }
+    let stock: [u32; 8] = [0u32; 8]
+    let rates: [u32; 8] = [0u32; 8]
+    for i in 0..factory.content.ITEM_COUNT {
+        stock[i] = w.stock(factory.content.ITEMS[i])
+        rates[i] = w.rate_per_minute(factory.content.ITEMS[i])
+    }
+    let selected: Option<factory.sim.Cell> = match e.selected {
+        .Some(at) => w.cell_at(at),
+        .None => .None,
+    }
+    Hud {
+        tool: e.tool, dir: e.dir, level, goals, stock, rates, selected,
+        can_undo: session.can_undo, paused: session.paused, speed: session.speed, notice: session.notice.clone(),
+    }
 }
 
 /// An arrow for a facing.
@@ -47,8 +106,8 @@ pub fn rejection_text(r: factory.sim.Rejected) -> str {
     }
 }
 
-priv fn tool_class(active: bool) -> str {
-    if active { "btn is-on" } else { "btn" }
+priv fn on_class(base: str, active: bool) -> str {
+    if active { "${base} is-on" } else { base.clone() }
 }
 
 /// The cost of a building as text, for its button: the iron plates, plus a mark when it
@@ -58,25 +117,88 @@ priv fn cost_text(kind: factory.content.Kind) -> str {
     if cost[1].count > 0u32 { "${cost[0].count}+" } else { "${cost[0].count}" }
 }
 
-/// Draws the build bar: tools on the first row, buildings on the second.
-pub fn draw_bar(bar: Bar, mut v: web.View<Press>) {
-    if !bar.notice.is_empty() {
-        v.cls_text("div", "notice", bar.notice)
+/// The objective: level title, hint and one progress line per goal.
+priv fn draw_goal(h: Hud, mut v: web.View<Press>) {
+    v.cls("div", "goal") { v =>
+        let title = if h.level < factory.content.LEVEL_COUNT {
+            "Level ${h.level + 1} \u{00b7} ${factory.content.level_title(h.level)}"
+        } else {
+            factory.content.level_title(h.level)
+        }
+        v.cls_text("div", "goal__title", title)
+        v.cls_text("div", "goal__hint", factory.content.level_hint(h.level))
+        for i in 0..h.goals.len() {
+            let g = h.goals[i]
+            let class = on_class("goal__row", g.have >= g.need)
+            v.cls("div", class) { v =>
+                v.cls_text("span", "goal__item", g.item.name())
+                v.cls_text("span", "goal__count", "${g.have}/${g.need}")
+            }
+        }
+    }
+}
+
+/// The stock: one chip per item the player owns or is producing, with its rate per minute.
+priv fn draw_stock(h: Hud, mut v: web.View<Press>) {
+    v.cls("div", "stock") { v =>
+        for i in 0..factory.content.ITEM_COUNT {
+            let item = factory.content.ITEMS[i]
+            if h.stock[i] == 0u32 && h.rates[i] == 0u32 && item != .IronPlate { continue }
+            let key = "stock-${i}"
+            v.el("span", key: key, class: "chip") { v =>
+                v.cls_text("span", "chip__name", item.name())
+                v.cls_text("span", "chip__count", "${h.stock[i]}")
+                if h.rates[i] > 0u32 { v.cls_text("span", "chip__rate", "+${h.rates[i]}/min") }
+            }
+        }
+    }
+}
+
+/// The panel of the selected building: what it is, and what can be done to it.
+priv fn draw_selection(c: factory.sim.Cell, mut v: web.View<Press>) {
+    v.cls("div", "panel") { v =>
+        v.cls_text("div", "panel__title", "${c.kind.name()} ${dir_arrow(c.dir)}")
+        v.cls_text("div", "panel__text", c.kind.summary())
+        v.cls("div", "dock__row") { v =>
+            if c.kind == .Assembler {
+                for i in 0..factory.content.RECIPE_COUNT {
+                    let spec = factory.content.RECIPES[i]
+                    if spec.machine != .Assembler { continue }
+                    let key = "recipe-${i}"
+                    v.button(key, spec.recipe.name(), .Recipe(spec.recipe), class: on_class("btn", c.recipe == .Some(spec.recipe)))
+                }
+            }
+            v.button("remove", "Remove", .Remove, class: "btn btn--danger")
+        }
+    }
+}
+
+/// Draws the whole HUD: objective and stock at the top, selection panel, notice, and the
+/// dock with the tools on its first row and the buildings on its second.
+pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
+    v.cls("div", "top") { v =>
+        draw_goal(h, mut v)
+        draw_stock(h, mut v)
+    }
+    if !h.notice.is_empty() {
+        v.cls_text("div", "notice", h.notice)
     }
     v.cls("div", "dock") { v =>
+        if h.selected is .Some(c) { draw_selection(c, mut v) }
         v.cls("div", "dock__row") { v =>
-            v.button("inspect", "Select", .Pick(.Inspect), class: tool_class(bar.tool == .Inspect))
-            v.button("erase", "Erase", .Pick(.Erase), class: tool_class(bar.tool == .Erase))
-            v.button("rotate", "Turn ${dir_arrow(bar.dir)}", .Rotate, class: "btn", label: "Turn")
-            v.button("undo", "Undo", .Undo, class: "btn", disabled: !bar.can_undo)
-            v.cls_text("span", "dock__stock", "${bar.plates} plates")
+            v.button("inspect", "Select", .Pick(.Inspect), class: on_class("btn btn--tool", h.tool == .Inspect))
+            v.button("erase", "Erase", .Pick(.Erase), class: on_class("btn btn--tool", h.tool == .Erase))
+            v.button("rotate", "Turn ${dir_arrow(h.dir)}", .Rotate, class: "btn btn--tool", label: "Turn")
+            v.button("undo", "Undo", .Undo, class: "btn btn--tool", disabled: !h.can_undo)
+            v.button("pause", if h.paused { "Play" } else { "Pause" }, .Pause, class: on_class("btn btn--tool", h.paused))
+            v.button("speed", "x${h.speed}", .Speed, class: "btn btn--tool", label: "Speed")
         }
         v.cls("div", "dock__row") { v =>
             for i in 0..factory.content.KIND_COUNT {
                 let kind = factory.content.KINDS[i]
                 let key = "build-${i}"
                 let name = kind.name()
-                let class = if bar.tool == .Build(kind) { "btn btn--build is-on" } else { "btn btn--build" }
+                let class = on_class("btn btn--build", h.tool == .Build(kind))
                 v.el("button", key: key, class: class, label: name) { v =>
                     v.attr("type", "button")
                     v.on_click(.Pick(.Build(kind)))
