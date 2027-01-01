@@ -9,7 +9,7 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 | --- | --- | --- |
 | Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed. **The game itself has not been measured on a phone**; see "Frame rate of the game" below |
 | Simulation tick | under 8 ms at 10 000 objects | **met**: 0.29 ms in WebAssembly on JavaScriptCore, 0.11 ms native (see below). Enforced in CI |
-| Site weight | measured, not capped | the game page downloads 492 KB, 236 KB compressed; see below |
+| Site weight | measured, not capped | the game page downloads 589 KB, 311 KB compressed; see below |
 
 ## Simulation tick
 
@@ -133,6 +133,18 @@ and `gzip -9` of them. GitHub Pages serves them compressed.
 **After the new look (ADR 10)**, the same files measured again: 491.8 KB, 235.6 KB
 compressed. `game.wasm` is 302.2 KB (124.4 KB), the sprite sheet 69.3 KB (shaded sprites
 compress less than flat ones), the CSS 17.9 KB (4.4 KB).
+
+**After the second half of the game** (29 items, 20 levels, 66 sprites): 588.6 KB, 310.8 KB
+compressed. `game.wasm` is 330.3 KB (135.2 KB), the sprite sheet 132.5 KB, the CSS 20.7 KB
+(5.0 KB). A tick of 10 000 objects costs 363 µs in WASM (4.5% of the budget), up from 293:
+a machine's inventory holds 29 counts instead of 15.
+
+**Atlas cells of 128 pixels.** The map's sprites are painted at 128 pixels a cell instead
+of 64, so they stay sharp when the player zooms in on a phone with three device pixels
+per CSS pixel. Painting the atlas takes 65 ms natively (`bench_paint_atlas`), once, when
+the page opens; in WASM on a phone it was not measured. The sheet the HUD downloads is
+the same picture at half size (`paint_icon_sheet`): at full size it weighed 291 KB for
+icons shown at 18 to 34 pixels.
 
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).

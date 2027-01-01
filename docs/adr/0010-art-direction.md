@@ -51,6 +51,11 @@ and moss with a factory built on it.
   assembler lights the ground with a pale blue work light and throws sparks; a miner
   raises dust; a storage flashes warm as it takes an item in. Lights are additive
   sprites, like the furnace's glow.
+- **Sharper, with more relief.** Sprites are painted at 128 pixels a cell. Machine
+  casings have a lit edge and a shaded edge, cooling slots, and light from the top left
+  to agree with the shadows. A deposit is bare rock that fills its tile, with rocks of
+  several sizes and specks of ore, and is drawn a little over a tile so that a field of
+  them reads as one outcrop instead of a grid of tokens.
 - **Turns.** A conveyor that takes from its side is drawn as a quarter circle. There is
   no second picture for it: the fragment shader bends the straight belt round a corner
   of the cell (across the belt is the distance from the corner, along it the angle), so
