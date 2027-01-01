@@ -159,7 +159,10 @@ pub fn Browser.launch() -> Browser
             fail Stuck { why }
         }
     }
-    let dial = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
+    // A screenshot of textured ground is several megabytes of base64 in one message: far
+    // more than the client accepts by default.
+    let roomy = http.WsClientConfig { max_frame_bytes: 64 * 1024 * 1024, max_message_bytes: 64 * 1024 * 1024 }
+    let dial = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: roomy }
     let conn = http.WsConn.connect_with_roots(url, [], .None, dial, tls.TrustStore.new()) catch {
         _ => {
             child.abort()

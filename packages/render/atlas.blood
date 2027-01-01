@@ -59,16 +59,18 @@ pub enum Sprite {
     ToolUndo
     ToolPause
     ToolPlay
+    Shadow
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 42] = [
+pub const SPRITES: [Sprite; 43] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
     .OreStone, .ItemStone, .ItemBrick, .ItemSteel, .ItemMotor, .ItemFrame, .ItemModule, .ItemRobot,
     .Dispenser, .MarkStarved, .MarkBlocked, .Express,
     .ToolSelect, .ToolErase, .ToolFacing, .ToolUndo, .ToolPause, .ToolPlay,
+    .Shadow,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -116,6 +118,7 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .ToolUndo => 39u32,
         .ToolPause => 40u32,
         .ToolPlay => 41u32,
+        .Shadow => 42u32,
     }
 }
 
@@ -230,11 +233,42 @@ priv fn gear(x: f32, y: f32, radius: f32, teeth: f32) -> f32 {
 /// The body every machine shares: a rounded plate with a lighter top edge and a notch at the
 /// front, so its facing reads at a glance.
 priv fn machine(x: f32, y: f32, body: Paint, trim: Paint) -> Paint {
-    let p = over(CLEAR, rgb(0.05, 0.06, 0.07), slab(x, y, 0.0, 0.03, 0.9, 0.9, 0.2))
-    p = over(p, body, slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.18))
-    p = over(p, trim, slab(x, y, 0.0, -0.62, 0.84, 0.22, 0.18) * 0.55)
+    // A dark casing, then the body lit from straight above: brightest in the middle.
+    let p = over(CLEAR, rgb(0.03, 0.035, 0.045), slab(x, y, 0.0, 0.0, 0.88, 0.88, 0.22))
+    p = over(p, lit(body, x, y, 1.0), slab(x, y, 0.0, 0.0, 0.82, 0.82, 0.19))
+    // A raised lid: a dark seam, then a lighter plate inside it.
+    p = over(p, tone(body, 0.5), slab(x, y, 0.0, 0.06, 0.66, 0.6, 0.15))
+    p = over(p, lit(tone(body, 1.16), x, y, 0.8), slab(x, y, 0.0, 0.06, 0.62, 0.56, 0.13))
+    // The front edge, in the trim colour, and a bolt in each corner.
+    p = over(p, trim, slab(x, y, 0.0, -0.69, 0.56, 0.07, 0.03))
+    let bolts: [(f32, f32); 4] = [(-0.66, -0.66), (0.66, -0.66), (-0.66, 0.66), (0.66, 0.66)]
+    for i in 0..bolts.len() {
+        let (bx, by) = bolts[i]
+        p = over(p, tone(body, 0.4), disc(x, y, bx, by, 0.075))
+        p = over(p, tone(trim, 1.15), disc(x, y, bx - 0.01, by - 0.01, 0.045))
+    }
     // Output notch at the front.
-    over(p, rgb(0.93, 0.95, 0.98), chevron(x, y, 0.0, -0.86, 0.22, 0.07))
+    over(p, rgb(0.95, 0.97, 1.0), chevron(x, y, 0.0, -0.87, 0.2, 0.07))
+}
+
+/// `c` made brighter or darker by `factor`.
+priv fn tone(c: Paint, factor: f32) -> Paint {
+    Paint { r: std.f32.min(c.r * factor, 1.0), g: std.f32.min(c.g * factor, 1.0), b: std.f32.min(c.b * factor, 1.0), a: c.a }
+}
+
+/// `c` as a surface lit from straight above shows it at (`x`, `y`): brighter towards the
+/// middle of the cell, darker towards its edge. The light comes from the viewer, so a
+/// sprite looks right whichever way it is turned. `depth` scales the effect.
+priv fn lit(c: Paint, x: f32, y: f32, depth: f32) -> Paint {
+    tone(c, 1.12 - 0.34 * depth * (x * x + y * y))
+}
+
+/// The shadow a building casts: black, fading out from a rounded square.
+priv fn shadow(x: f32, y: f32) -> Paint {
+    let dx = std.f32.max(std.f32.abs(x) - 0.42, 0.0)
+    let dy = std.f32.max(std.f32.abs(y) - 0.42, 0.0)
+    let away = std.f32.clamp(1.0 - std.f32.hypot(dx, dy) / 0.44, 0.0, 1.0)
+    Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.5 * away * away }
 }
 
 priv fn pebbles(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
@@ -242,8 +276,9 @@ priv fn pebbles(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
         (-0.45, -0.4, 0.3), (0.35, -0.5, 0.24), (0.5, 0.15, 0.3),
         (-0.1, 0.05, 0.26), (-0.5, 0.45, 0.25), (0.15, 0.55, 0.28),
     ]
-    // A lighter patch of ground marks the tile as a deposit even when the ore is dark.
-    let p = over(CLEAR, Paint { r: 0.3, g: 0.34, b: 0.4, a: 0.35 }, slab(x, y, 0.0, 0.0, 0.88, 0.88, 0.3))
+    // A bed of bare rock marks the tile as a deposit even when the ore is dark.
+    let p = over(CLEAR, Paint { r: 0.02, g: 0.025, b: 0.03, a: 0.55 }, slab(x, y, 0.0, 0.03, 0.88, 0.88, 0.32))
+    p = over(p, Paint { r: 0.27, g: 0.285, b: 0.31, a: 0.9 }, slab(x, y, 0.0, 0.0, 0.84, 0.84, 0.3))
     for i in 0..spots.len() {
         let (cx, cy, radius) = spots[i]
         p = over(p, rgb(colour.r * 0.55, colour.g * 0.55, colour.b * 0.55), disc(x, y, cx, cy + 0.05, radius))
@@ -255,22 +290,34 @@ priv fn pebbles(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
 
 /// A belt: a dark track with rails and two chevrons showing the way.
 priv fn belt(x: f32, y: f32) -> Paint {
-    let p = over(CLEAR, rgb(0.13, 0.15, 0.18), slab(x, y, 0.0, 0.0, 0.8, 1.0, 0.02))
-    p = over(p, rgb(0.2, 0.23, 0.27), slab(x, y, 0.0, 0.0, 0.62, 1.0, 0.02))
-    p = over(p, rgb(0.42, 0.47, 0.54), chevron(x, y, 0.0, -0.45, 0.34, 0.075))
-    over(p, rgb(0.42, 0.47, 0.54), chevron(x, y, 0.0, 0.25, 0.34, 0.075))
+    belt_in(x, y, rgb(0.36, 0.4, 0.47), rgb(0.44, 0.5, 0.58))
+}
+
+/// A belt with rails of colour `rail` and chevrons of colour `mark`: steel rails with a
+/// bright line along each, and a rubber bed that is darker towards the rails, as if it
+/// sagged between them.
+priv fn belt_in(x: f32, y: f32, rail: Paint, mark: Paint) -> Paint {
+    let p = over(CLEAR, rgb(0.03, 0.035, 0.045), slab(x, y, 0.0, 0.0, 0.84, 1.0, 0.02))
+    p = over(p, rail, slab(x, y, -0.73, 0.0, 0.08, 1.0, 0.01))
+    p = over(p, rail, slab(x, y, 0.73, 0.0, 0.08, 1.0, 0.01))
+    p = over(p, tone(rail, 1.7), slab(x, y, -0.75, 0.0, 0.018, 1.0, 0.005))
+    p = over(p, tone(rail, 1.7), slab(x, y, 0.71, 0.0, 0.018, 1.0, 0.005))
+    p = over(p, tone(rgb(0.15, 0.165, 0.19), 1.1 - 0.5 * x * x), slab(x, y, 0.0, 0.0, 0.62, 1.0, 0.01))
+    p = over(p, mark, chevron(x, y, 0.0, -0.45, 0.34, 0.075))
+    over(p, mark, chevron(x, y, 0.0, 0.25, 0.34, 0.075))
 }
 
 priv fn item_disc(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
     let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.58))
-    p = over(p, colour, disc(x, y, 0.0, 0.0, 0.52))
-    over(p, light, disc(x, y, -0.18, -0.2, 0.18))
+    // A ball: bright where it faces the viewer, dark round its rim, with one glint.
+    p = over(p, lit(colour, x * 1.7, y * 1.7, 1.2), disc(x, y, 0.0, 0.0, 0.52))
+    over(p, light, disc(x, y, -0.18, -0.2, 0.15))
 }
 
 priv fn item_plate(x: f32, y: f32, colour: Paint, light: Paint) -> Paint {
     let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.06, 0.62, 0.44, 0.1))
-    p = over(p, colour, slab(x, y, 0.0, 0.0, 0.56, 0.38, 0.08))
-    over(p, light, slab(x, y, 0.0, -0.2, 0.46, 0.08, 0.04))
+    p = over(p, lit(colour, x * 1.3, y * 1.8, 1.0), slab(x, y, 0.0, 0.0, 0.56, 0.38, 0.08))
+    over(p, light, slab(x, y, 0.0, -0.22, 0.46, 0.06, 0.03))
 }
 
 /// The colour of sprite `s` at point (`x`, `y`) of its cell.
@@ -362,13 +409,10 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.4, 0.3, 0.08))
         }
         .Express => {
-            // The belt with amber rails and three chevrons: it looks faster.
-            let p = over(CLEAR, rgb(0.55, 0.4, 0.12), slab(x, y, 0.0, 0.0, 0.8, 1.0, 0.02))
-            p = over(p, rgb(0.2, 0.23, 0.27), slab(x, y, 0.0, 0.0, 0.62, 1.0, 0.02))
-            p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.62, 0.34, 0.07))
-            p = over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, -0.12, 0.34, 0.07))
-            over(p, rgb(0.98, 0.78, 0.3), chevron(x, y, 0.0, 0.38, 0.34, 0.07))
+            // The belt with amber rails and amber chevrons: it looks faster.
+            belt_in(x, y, rgb(0.6, 0.44, 0.14), rgb(0.98, 0.78, 0.3))
         }
+        .Shadow => shadow(x, y),
         // The HUD's tool pictures: flat, light, with no shadow, like glyphs.
         .ToolSelect => {
             // A target: a ring and its centre.

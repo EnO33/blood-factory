@@ -112,6 +112,8 @@ discover it.
 - [x] Interface: illustrated tutorial, recipes in pictures, one-line scrolling stock; page
       weight measured again (456 KB, 208 KB compressed)
 
+- [x] Art direction (ADR 10), part 1: procedural terrain, cast shadows, shaded sprites
+
 ## Not done
 
 Things a reader might assume were done and were not:

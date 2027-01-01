@@ -109,12 +109,13 @@ fn above(w: factory.sim.World) -> Camera {
     Camera { x: 8.0, y: 8.0, zoom: 16.0, width: 400.0, height: 400.0 }.clamped(w.width(), w.height())
 }
 
-test "a frame draws one sprite per visible deposit, building and carried item" {
+test "a frame draws one sprite per visible deposit and carried item, and two per building" {
     let w = scene(["Mei Ce Ce Ce Se"])?
     let out = std.bytes.Bytes.new()
-    // Three leftover deposits of the cleared stress block, one under the new miner.
+    // Three leftover deposits of the cleared stress block, one under the new miner; then
+    // each of the five buildings and the shadow it casts.
     let empty = collect(w, above(w), 0.0, Overlay {}, mut out)
-    assert empty == 4u32 + 5u32
+    assert empty == 4u32 + 5u32 + 5u32
     assert out.len() == (empty * INSTANCE_BYTES).to_u64()
     // After 26 ticks the first ore is on the second conveyor.
     w.run(26)
@@ -128,9 +129,9 @@ test "what is off screen is not drawn" {
     let away = Camera { x: 14.0, y: 14.0, zoom: 64.0, width: 100.0, height: 100.0 }
     assert collect(w, away, 0.0, Overlay {}, mut out) == 0u32
     assert out.is_empty()
-    // Looking at the conveyor on (4, 8) alone.
+    // Looking at the conveyor on (4, 8) alone: the conveyor and its shadow.
     let one = Camera { x: 4.5, y: 8.5, zoom: 64.0, width: 60.0, height: 60.0 }
-    assert collect(w, one, 0.0, Overlay {}, mut out) == 1u32
+    assert collect(w, one, 0.0, Overlay {}, mut out) == 2u32
 }
 
 test "ghosts and the selection are drawn on top" {
@@ -173,7 +174,7 @@ test "the first frame uploads programs and atlas, later frames only draw" {
     let second = web.GpuBuffer.new()
     r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
     assert first.encoded_len() > second.encoded_len() + (ATLAS_COLS * CELL_PX * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
-    assert r.instance_count() == 7u32
+    assert r.instance_count() == 10u32
     // After a lost context everything is uploaded again.
     r.reset()
     let third = web.GpuBuffer.new()
@@ -227,4 +228,35 @@ test "the straight-alpha atlas keeps opaque and clear pixels and brightens the s
         }
     }
     assert softened > 1000
+}
+
+test "shadows are drawn after the deposits and before every building" {
+    let w = scene(["Mei Fe Ce"])?
+    let out = std.bytes.Bytes.new()
+    let n = collect(w, above(w), 0.0, Overlay {}, mut out)
+    let bytes = out.view_of()
+    // The atlas cell is the fifth float of an instance.
+    let cells: Vec<u32> = []
+    for i in 0..n.to_u64() {
+        let at = i * INSTANCE_BYTES.to_u64() + 16
+        cells.push(std.f32.from_bits(bytes[at].to_u32() | (bytes[at + 1].to_u32() << 8) | (bytes[at + 2].to_u32() << 16) | (bytes[at + 3].to_u32() << 24)).to_u32())
+    }
+    let first_shadow = n.to_u64()
+    let last_shadow = 0u64
+    let first_building = n.to_u64()
+    for i in 0..cells.len() {
+        if cells[i] == Sprite.Shadow.cell() {
+            first_shadow = std.num.min(first_shadow, i)
+            last_shadow = i
+        }
+        if cells[i] == Sprite.Furnace.cell() || cells[i] == Sprite.Conveyor.cell() { first_building = std.num.min(first_building, i) }
+    }
+    assert first_shadow < n.to_u64() && last_shadow - first_shadow == 2 && last_shadow < first_building
+    // The shadow is soft: black, strongest under the building, gone before its cell's edge.
+    let px = paint_atlas()
+    let left = Sprite.Shadow.cell() % ATLAS_COLS * CELL_PX
+    let top = Sprite.Shadow.cell() / ATLAS_COLS * CELL_PX
+    let middle = (((top + CELL_PX / 2u32) * ATLAS_COLS * CELL_PX + left + CELL_PX / 2u32) * 4u32).to_u64()
+    let edge = (((top + CELL_PX / 2u32) * ATLAS_COLS * CELL_PX + left + 3u32) * 4u32).to_u64()
+    assert px[middle] == 0u8 && px[middle + 3] > 100u8 && px[edge + 3] < 8u8
 }
