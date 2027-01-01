@@ -106,9 +106,12 @@ Example: a crusher that turns ore into more ore.
    unless the shape of a row changes.
 5. `packages/render/atlas.blood`: a `Sprite` (two if it looks different when busy), a
    cell, an arm in `building_sprite` and its painting in `shade`.
-6. The build bar is built from `KINDS`. It holds seven buttons on a 390-pixel screen
-   today; an eighth needs the CSS in `packages/site/styles.css` adjusted. The browser test
-   fails if a button leaves the viewport or is shorter than 44 pixels.
+6. The build bar is built from `KINDS` and scrolls sideways, so it takes any number of
+   buttons. The browser test fails if a build button is smaller than 56 by 44 pixels or
+   its name is cut, which is why names stay within ten characters.
+   If the player chooses something on the building (a recipe, an item), say so in
+   `Kind.has_choice`, `Kind.offers` and `Kind.first_choice`; commands, saves and the
+   selection panel follow.
 7. Tests: unit tests for its tick in `tick_tests.blood` using a text layout; if it moves
    items between tiles in a new way, a model in `model_tests.blood` like the conveyor's and
    the splitter's.

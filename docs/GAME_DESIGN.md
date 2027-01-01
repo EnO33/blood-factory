@@ -67,9 +67,18 @@ mistake never costs anything but time.
 | Conveyor | 1 iron plate | Carries one item per tile, forward, at 4 tiles per second. Takes from one side only. |
 | Splitter | 6 iron plates | Takes from the back and shares between the front, left and right. |
 | Merger | 6 iron plates | Takes from the back, left and right in turn and pushes forward. |
-| Furnace | 12 iron plates | Smelts ore into plates, burning coal. Takes from any side but its front. |
-| Assembler | 20 iron plates + 5 copper plates | Crafts wire, gears or circuits. Takes from any side but its front. |
+| Furnace | 12 iron plates | Smelts ore into plates and stone into bricks, burning coal. Takes from any side but its front. |
+| Assembler | 20 iron plates + 5 copper plates | Crafts the recipe the player chose. Takes from any side but its front. |
 | Storage | 8 iron plates | Takes anything from any side and delivers it to the stock. |
+| Dispenser | 8 iron plates | Puts one item per second from the stock onto the tile in front of it. The player chooses which item: anything a recipe makes. |
+
+**Storage and dispenser together** let a factory be built in separate parts: one plant
+fills the stock with steel, and a dispenser somewhere else feeds that steel to another
+machine, with no belt between the two. The stock is one shared warehouse.
+
+An item that leaves the stock through a dispenser is no longer counted as delivered for
+the current level, so sending stock round to a storage again earns nothing. A dispenser
+cannot give out raw ore, stone or coal: only what a recipe makes.
 
 A new game starts with 100 iron plates: two miners, a furnace, a storage and twenty conveyors
 cost 60.

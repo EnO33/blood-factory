@@ -21,6 +21,7 @@ priv fn kind_of(letter: u8) -> Option<factory.content.Kind> {
         'F' => .Some(.Furnace),
         'A' => .Some(.Assembler),
         'S' => .Some(.Storage),
+        'D' => .Some(.Dispenser),
         _ => .None,
     }
 }
@@ -47,6 +48,9 @@ priv fn ore_of(letter: u8) -> Option<factory.content.Ore> {
 
 priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
     match letter {
+        'i' => .Some(.IronPlate),
+        'u' => .Some(.CopperPlate),
+        'b' => .Some(.Brick),
         'w' => .Some(.Wire),
         'g' => .Some(.Gear),
         'c' => .Some(.Circuit),
@@ -64,11 +68,14 @@ priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
 /// Each row is a list of tokens separated by single spaces, one token per tile:
 ///   `..`   nothing
 ///   `Ce`   a kind letter and a direction letter (`n`, `e`, `s`, `w`). Kinds: `M` miner,
-///          `C` conveyor, `P` splitter, `G` merger, `F` furnace, `A` assembler, `S` storage.
+///          `C` conveyor, `P` splitter, `G` merger, `F` furnace, `A` assembler, `S` storage,
+///          `D` dispenser.
 ///   `Mei`  a miner takes a third letter for the ore under it: `i` iron, `c` copper, `k` coal,
 ///          `s` stone.
 ///   `Aeg`  an assembler takes a third letter for its recipe: `w` wire, `g` gear, `c` circuit,
 ///          `s` steel, `m` motor, `f` frame, `o` module, `r` robot.
+///   `Deg`  a dispenser takes a third letter for what it gives out: the letters above, and
+///          `i` iron plate, `u` copper plate, `b` brick.
 ///
 /// This is a construction kit, not a player action: it puts the named ore under each miner
 /// and adds each building's cost to the stock before placing it through `World.apply`, so
@@ -77,31 +84,64 @@ pub fn World.build(mut w: World, rows: [str], origin: Pos) -> Result<(), BadLayo
     for row in 0..rows.len() {
         let tokens = rows[row].split(" ")
         for col in 0..tokens.len() {
-            let token: [u8] = tokens[col]
-            if token.len() == 2 && token[0] == '.' && token[1] == '.' { continue }
-            if token.len() < 2 || token.len() > 3 { return .Err(.Token) }
-            let .Some(kind) = kind_of(token[0]) else { return .Err(.Token) }
-            let .Some(dir) = dir_of(token[1]) else { return .Err(.Token) }
+            let .Some(piece) = read_token(tokens[col])? else { continue }
             let at = Pos { x: origin.x + col.to_u16(), y: origin.y + row.to_u16() }
             let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
-            let recipe: Option<factory.content.Recipe> = .None
-            if token.len() == 3 {
-                if kind == .Miner {
-                    let .Some(ore) = ore_of(token[2]) else { return .Err(.Token) }
-                    w.ores[index] = (ore.index() + 1).to_u8()
-                } else if kind == .Assembler {
-                    let .Some(r) = recipe_of(token[2]) else { return .Err(.Token) }
-                    recipe = .Some(r)
-                } else {
-                    return .Err(.Token)
-                }
-            }
-            let cost = kind.cost()
+            if piece.ore is .Some(ore) { w.ores[index] = (ore.index() + 1).to_u8() }
+            let cost = piece.kind.cost()
             for i in 0..cost.len() { grant(mut w, cost[i]) }
-            if w.apply(.Place { at, kind, dir, recipe }).is_err() { return .Err(.Occupied) }
+            if w.apply(.Place { at, kind: piece.kind, dir: piece.dir, recipe: piece.recipe }).is_err() { return .Err(.Occupied) }
         }
     }
     .Ok(())
+}
+
+/// The commands a player would give to build the factory drawn by `rows`, in reading
+/// order, with its top-left corner on `origin`. The tokens are those of `World.build`, but
+/// nothing is changed here: applied to a world, the commands need real deposits under
+/// the miners (a miner's ore letter is only a reminder) and are paid for from the stock.
+pub fn plan(rows: [str], origin: Pos) -> Result<Vec<Command>, BadLayout> {
+    let commands: Vec<Command> = []
+    for row in 0..rows.len() {
+        let tokens = rows[row].split(" ")
+        for col in 0..tokens.len() {
+            let .Some(piece) = read_token(tokens[col])? else { continue }
+            let at = Pos { x: origin.x + col.to_u16(), y: origin.y + row.to_u16() }
+            commands.push(.Place { at, kind: piece.kind, dir: piece.dir, recipe: piece.recipe })
+        }
+    }
+    .Ok(commands)
+}
+
+/// One token of a layout: a building, with the ore under a miner or the choice of an
+/// assembler or dispenser.
+@derive(Copy)
+priv struct Piece {
+    kind: factory.content.Kind
+    dir: Dir
+    recipe: Option<factory.content.Recipe>
+    ore: Option<factory.content.Ore>
+}
+
+/// Reads one token; `.None` for the empty tile `..`.
+priv fn read_token(token: [u8]) -> Result<Option<Piece>, BadLayout> {
+    if token.len() == 2 && token[0] == '.' && token[1] == '.' { return .Ok(.None) }
+    if token.len() < 2 || token.len() > 3 { return .Err(.Token) }
+    let .Some(kind) = kind_of(token[0]) else { return .Err(.Token) }
+    let .Some(dir) = dir_of(token[1]) else { return .Err(.Token) }
+    let piece = Piece { kind, dir, recipe: .None, ore: .None }
+    if token.len() == 3 {
+        if kind == .Miner {
+            let .Some(ore) = ore_of(token[2]) else { return .Err(.Token) }
+            piece.ore = .Some(ore)
+        } else if kind.has_choice() {
+            let .Some(r) = recipe_of(token[2]) else { return .Err(.Token) }
+            piece.recipe = .Some(r)
+        } else {
+            return .Err(.Token)
+        }
+    }
+    .Ok(.Some(piece))
 }
 
 /// One production block of the stress scenario, 16 tiles wide and 3 tall, 34 buildings:

@@ -11,13 +11,14 @@ pub enum Kind {
     Furnace
     Assembler
     Storage
+    Dispenser
 }
 
 /// Number of building kinds.
-pub const KIND_COUNT: u64 = 7
+pub const KIND_COUNT: u64 = 8
 
 /// Every building kind, in index order (also the order of the build bar).
-pub const KINDS: [Kind; 7] = [.Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage]
+pub const KINDS: [Kind; 8] = [.Miner, .Conveyor, .Splitter, .Merger, .Furnace, .Assembler, .Storage, .Dispenser]
 
 /// Position of `k` in `KINDS`.
 pub fn Kind.index(k: Kind) -> u64 {
@@ -29,6 +30,7 @@ pub fn Kind.index(k: Kind) -> u64 {
         .Furnace => 4,
         .Assembler => 5,
         .Storage => 6,
+        .Dispenser => 7,
     }
 }
 
@@ -47,6 +49,7 @@ pub fn Kind.name(k: Kind, lang: Lang) -> str {
         .Furnace => lang.pick("Furnace", "Four"),
         .Assembler => lang.pick("Assembler", "Atelier"),
         .Storage => lang.pick("Storage", "Entrep\u{00f4}t"),
+        .Dispenser => lang.pick("Dispenser", "Sortie"),
     }
 }
 
@@ -60,12 +63,13 @@ pub fn Kind.summary(k: Kind, lang: Lang) -> str {
         .Furnace => lang.pick("Smelts ore into plates and stone into bricks, burning coal.", "Fond le minerai en plaques et la pierre en briques en br\u{00fb}lant du charbon."),
         .Assembler => lang.pick("Crafts parts from what it is fed. Tap it to choose what it makes.", "Fabrique des pi\u{00e8}ces avec ce qu'il re\u{00e7}oit. Touchez-le pour choisir ce qu'il fabrique."),
         .Storage => lang.pick("Delivers everything it receives to your stock.", "Ajoute tout ce qu'il re\u{00e7}oit \u{00e0} votre stock."),
+        .Dispenser => lang.pick("Puts items from your stock onto a belt. Tap it to choose which.", "Sort des objets de votre stock sur un tapis. Touchez-la pour choisir lesquels."),
     }
 }
 
 /// What a building costs. Paid from the stock when placed and refunded in full when removed.
 /// One row per `Kind`, in `KINDS` order; unused slots are `NO_STACK`.
-pub const COSTS: [[Stack; 2]; 7] = [
+pub const COSTS: [[Stack; 2]; 8] = [
     [Stack { item: .IronPlate, count: 10u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 1u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 6u32 }, NO_STACK],
@@ -73,7 +77,30 @@ pub const COSTS: [[Stack; 2]; 7] = [
     [Stack { item: .IronPlate, count: 12u32 }, NO_STACK],
     [Stack { item: .IronPlate, count: 20u32 }, Stack { item: .CopperPlate, count: 5u32 }],
     [Stack { item: .IronPlate, count: 8u32 }, NO_STACK],
+    [Stack { item: .IronPlate, count: 8u32 }, NO_STACK],
 ]
+
+/// Whether the player chooses what a building of this kind makes or gives out.
+pub fn Kind.has_choice(k: Kind) -> bool { k == .Assembler || k == .Dispenser }
+
+/// Whether a building of kind `k` may be set to `recipe`. An assembler runs assembler
+/// recipes; a dispenser gives out what any recipe makes.
+pub fn Kind.offers(k: Kind, recipe: Recipe) -> bool {
+    match k {
+        .Assembler => recipe.spec().machine == .Assembler,
+        .Dispenser => true,
+        _ => false,
+    }
+}
+
+/// The choice a building of kind `k` starts with, if it has one.
+pub fn Kind.first_choice(k: Kind) -> Option<Recipe> {
+    match k {
+        .Assembler => .Some(ASSEMBLER_START_RECIPE),
+        .Dispenser => .Some(.IronPlate),
+        _ => .None,
+    }
+}
 
 /// The row of `COSTS` for `k`.
 pub fn Kind.cost(k: Kind) -> [Stack; 2] { COSTS[k.index()] }

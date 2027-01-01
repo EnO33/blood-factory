@@ -4,9 +4,10 @@ namespace factory.browser
 /// JavaScript for the player's iron plate count, the first stock chip.
 priv const PLATES: str = r#"parseInt(document.querySelector(".chip__count")?.textContent ?? "-1", 10)"#
 
-/// JavaScript for the HUD button whose label contains `label`.
+/// JavaScript for the HUD button whose label contains `label`, scrolled into view: the
+/// build bar is wider than the screen.
 priv fn dock_button(label: str) -> str {
-    "[...document.querySelectorAll(\".dock button\")].find(e => e.textContent.includes(${quoted(label)}))"
+    "(() => { const b = [...document.querySelectorAll(\".dock button\")].find(e => e.textContent.includes(${quoted(label)})); b.scrollIntoView({ block: \"nearest\", inline: \"nearest\" }); return b; })()"
 }
 
 /// JavaScript for the menu button whose label contains `label`, scrolled into view.
@@ -78,10 +79,20 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     r.check(start == 100.0, "game: a new game starts with ${start.to_i64()} iron plates")
     r.check(b.text(text_of(".goal__title"))?.contains("Level 1"), "game: the first objective is shown")
     r.check(b.text(text_of(".goal__count"))? == "0/20", "game: the objective shows its progress")
-    let fits = b.holds(r#"[...document.querySelectorAll(".dock button")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44; })"#)?
-    r.check(fits, "game: every HUD button fits the 390px viewport and is at least 44px tall")
-    let conveyor = b.centre(dock_button("Conveyor"))?
-    b.tap(conveyor)?
+    let fits = b.holds(r#"[...document.querySelectorAll(".btn--tool, .btn--icon")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44; })"#)?
+    r.check(fits, "game: every tool button fits the 390px viewport and is at least 44px tall")
+    // The build bar scrolls sideways: its buttons keep a size a finger can hit.
+    let builds = b.holds(r#"[...document.querySelectorAll(".btn--build")].every(e => { const r = e.getBoundingClientRect(); return r.width >= 56 && r.height >= 44 && e.querySelector(".btn__name").scrollWidth <= e.clientWidth; })"#)?
+    r.check(builds, "game: every build button is at least 56 by 44 pixels and shows its whole name")
+    // Scroll to the last building, wait for the HUD to be redrawn, and check the bar stayed.
+    let _ = b.eval(r#"document.querySelector(".dock__row--scroll").scrollLeft = 1000"#)?
+    std.time.sleep(std.time.millis(700))
+    let scrolled = b.number(r#"document.querySelector(".dock__row--scroll").scrollLeft"#)?
+    r.check(scrolled > 20.0, "game: the build bar scrolls and keeps its place when the HUD is redrawn (${scrolled.to_i64()} px)")
+    let last = b.centre(dock_button("Dispenser"))?
+    r.check(last.x > 0.0 && last.x < 390.0, "game: the last building can be scrolled into view")
+    let _ = b.eval(r#"document.querySelector(".dock__row--scroll").scrollLeft = 0"#)?
+    b.tap(b.centre(dock_button("Conveyor"))?)?
     b.drag(Point { x: 40.0, y: 300.0 }, Point { x: 200.0, y: 300.0 }, 12u32)?
     b.wait_for("${PLATES} < 100", 5000, "conveyors paid for")?
     let after = b.number(PLATES)?
@@ -116,7 +127,7 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     b.screenshot("target/game-hud.png")?
 
     // Saving: an edit is written to localStorage at once, and a reload continues the game.
-    b.tap(conveyor)?
+    b.tap(b.centre(dock_button("Conveyor"))?)?
     b.drag(Point { x: 60.0, y: 400.0 }, Point { x: 60.0, y: 480.0 }, 8u32)?
     b.wait_for(r#"(localStorage.getItem("blood-factory.save") ?? "").includes('"cells":[[')"#, 5000, "the edit is saved")?
     let left = b.number(PLATES)?
@@ -171,8 +182,9 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     r.check(title.contains("Niveau 1"), "french: the objective is in French (${title})")
     let bar = b.text(r#"[...document.querySelectorAll(".btn__name")].map(e => e.textContent).join(" ")"#)?
     r.check(bar.contains("Mine") && bar.contains("Tapis") && bar.contains("Four"), "french: the build bar is in French (${bar})")
-    let fits = b.holds(r#"[...document.querySelectorAll(".dock button")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44 && e.scrollWidth <= e.clientWidth + 1; })"#)?
-    r.check(fits, "french: every HUD button fits and no label is cut")
+    let fits = b.holds(r#"[...document.querySelectorAll(".btn--tool, .btn--icon")].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44 && e.scrollWidth <= e.clientWidth + 1; })"#)?
+    let names = b.holds(r#"[...document.querySelectorAll(".btn--build")].every(e => e.querySelector(".btn__name").scrollWidth <= e.clientWidth)"#)?
+    r.check(fits && names, "french: every tool button fits and no label is cut")
     b.screenshot("target/game-fr.png")?
 
     // The menu switches language at once and remembers the choice.
