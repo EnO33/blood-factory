@@ -73,6 +73,7 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | `packages/content` | game data: items, recipes, buildings, levels, balance |
 | `packages/sim` | the simulation: pure, deterministic, integer-only |
 | `packages/bench` | tick benchmarks, native and as a WASM module |
+| `packages/persistence` | save format: versioned JSON text, validated on load |
 | `packages/proto` | go/no-go prototype island (1k-50k WebGL2 sprites, touch, FPS, storage) |
 | `packages/site` | static site builder (native Blood program) and CSS |
 | `packages/tools` | repository tooling in Blood: `build` and the timed `verify` |

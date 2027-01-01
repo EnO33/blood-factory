@@ -5,6 +5,7 @@ Workspace {
     members: [
         "packages/bench",
         "packages/content",
+        "packages/persistence",
         "packages/sim",
         "packages/proto",
         "packages/site",

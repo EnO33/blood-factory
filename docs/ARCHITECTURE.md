@@ -34,7 +34,7 @@ graph TD
 | --- | --- | --- | --- |
 | `content` | merged | none | Typed constant tables. No behaviour beyond lookups. |
 | `sim` | merged | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
-| `persistence` | planned | none | Serialises a world to versioned text and back, with migrations. |
+| `persistence` | merged (format version 1) | none | Serialises a world to versioned JSON text and back (ADR 5). |
 | `render` | planned | none | Turns world state and a camera into `web.GpuBuffer` frames. |
 | `ui` | planned | none | HUD views and the gesture recogniser that turns pointer events into intents. |
 | `app` | planned | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |

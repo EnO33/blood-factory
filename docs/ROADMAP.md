@@ -34,9 +34,12 @@ documentation.
 
 - [x] `sim`: snapshot and validated restore (what a save file holds)
 
+- [x] `persistence`: save format version 1 (JSON), validated decoding, golden save — ADR 5
+
 ## Next
 
-- [ ] `persistence`: versioned save format with migrations
+- [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1
+      save is the contract it will be tested against)
 - [ ] `render`: world rendering over `web.GpuBuffer`
 - [ ] `ui`: HUD, build bar, input gestures
 - [ ] `app`: game island, autosave, tutorial

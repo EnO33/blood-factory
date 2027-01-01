@@ -1,0 +1,12 @@
+/// Save games: a world as versioned text and back, with migrations from older versions.
+/// Pure (`caps: []`): where the text is stored is the app's business.
+Package {
+    name: "factory.persistence"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "factory.content" }
+        Dep { name: "factory.sim" }
+    ]
+}
