@@ -1,6 +1,7 @@
 /// What the suites found: one line per check as they run, and the time each phase took.
 namespace factory.browser
 
+/// The suites' running result.
 pub struct Report {
     pub failed: bool = false
     priv names: Vec<str> = []

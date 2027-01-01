@@ -84,6 +84,7 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
     true
 }
 
+/// `site OUT [BASE]`: writes the static site to `OUT`, for serving under `BASE`.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let ok = try { run_build()? } catch {

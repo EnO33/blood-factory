@@ -18,9 +18,11 @@ pub struct Point {
     pub y: f64
 }
 
-/// The emulated screen: the logical viewport of an iPhone 14.
+/// Width of the emulated screen in CSS pixels: the logical viewport of an iPhone 14.
 pub const VIEW_WIDTH: u32 = 390u32
+/// Height of the emulated screen in CSS pixels.
 pub const VIEW_HEIGHT: u32 = 844u32
+/// Device pixels per CSS pixel on the emulated screen.
 pub const VIEW_DPR: u32 = 3u32
 
 priv const USER_AGENT: str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"

@@ -40,6 +40,9 @@ and the only JS in the page is blood-web's own runtime.
 | Bun | 1.4+ | times the tick benchmark module on JavaScriptCore (tooling only) |
 | Chromium or Chrome | any recent | headless browser test (`CHROME_BIN` overrides the lookup) |
 
+To play, a browser needs WebGL2 and WebAssembly SIMD: Safari 16.4 or later on iPhone
+([ADR 6](docs/adr/0006-browser-floor.md)).
+
 Install Blood with its installer, pinned to the same version:
 
 ```sh
@@ -107,4 +110,17 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | `packages/browser` | headless browser test in Blood: static server, Chrome DevTools client, suites |
 | `tools/` | the one tool that is not Blood: `wasm-bench.ts` times the benchmark module with Bun |
 | `vendor/blood-web` | blood-web's WebGL2 adapter, unmodified, hash-pinned |
-| `docs/` | architecture, game design, decisions (ADRs), measurements (`PERFORMANCE.md`), Blood notes, roadmap |
+| `docs/` | see below |
+
+## Documentation
+
+| Document | What it answers |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | which module does what, and how they may depend on each other |
+| [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | the rules: items, recipes, buildings, how a tick works, levels |
+| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | how to add a machine, a recipe, a level or a save version, and how to update Blood |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | every measurement, with machine and method |
+| [docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md) | what Blood did well, what was missing, what broke, with reproductions |
+| [docs/adr/](docs/adr/) | one note per decision: toolchain pins, prototype go/no-go, tooling, simulation model, save format, browser floor, canvas and DOM |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | what is done, what is not, how to resume |
+| [CHANGELOG.md](CHANGELOG.md) | what changed |

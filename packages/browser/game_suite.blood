@@ -32,6 +32,10 @@ priv const DISTINCT_COLOURS: str = r#"new Promise((resolve) => requestAnimationF
     resolve(seen.size);
 }))"#
 
+/// JavaScript listing the files the page has loaded, with their size in KB and without the
+/// content hash in their names.
+priv const LOADED_FILES: str = r#"performance.getEntriesByType("resource").map(e => e.name.split("/").pop().replace(/\.[0-9a-f]{12}\./, ".") + " " + (e.encodedBodySize / 1000).toFixed(1) + " KB").join(", ")"#
+
 /// Checks that the canvas backing store is the viewport times the device pixel ratio.
 pub fn check_canvas(mut b: Browser, mut r: Report, page: str)
     needs { std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
@@ -44,6 +48,7 @@ pub fn check_canvas(mut b: Browser, mut r: Report, page: str)
     r.check(gpu != "none", "${page}: WebGL2 is available")
 }
 
+/// The game suite: a new player's first minutes, then saving, the menu and the overlay.
 pub fn test_game(mut b: Browser, mut r: Report, site: str)
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
     fails { Stuck } {
@@ -116,6 +121,9 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     b.wait_for(r#"(localStorage.getItem("blood-factory.save") ?? "").includes('"cells":[[')"#, 5000, "the edit is saved")?
     let left = b.number(PLATES)?
     r.check(left < 92.0, "game: the edit was saved to localStorage (${(92.0 - left).to_i64()} conveyors)")
+    // What the page downloaded to get this far (the test server does not compress).
+    let loaded = b.text(LOADED_FILES)?
+    r.check(loaded.contains("game.wasm"), "game: the page loaded ${loaded}")
     b.goto("${site}/")?
     b.wait_for("${PLATES} === ${left.to_i64()}", 20000, "the saved game is restored after a reload")?
     r.check(true, "game: a reload continues the saved game")

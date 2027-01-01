@@ -118,9 +118,13 @@ priv fn create(config: MapConfig) -> World {
     w
 }
 
+/// Map width in tiles.
 pub fn World.width(w: World) -> u32 { w.config.width }
+/// Map height in tiles.
 pub fn World.height(w: World) -> u32 { w.config.height }
+/// The seed the map was generated from.
 pub fn World.seed(w: World) -> u64 { w.config.seed }
+/// Size and seed: everything needed to generate the same map again.
 pub fn World.config(w: World) -> MapConfig { w.config }
 
 /// Simulation steps taken since the game began.

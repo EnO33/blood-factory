@@ -4,6 +4,11 @@ State of the project, kept current so a new session can pick up from here.
 Order of work: prototype, CI, sim, content, render, controls, UI, save, levels, performance,
 documentation.
 
+**Version 1 is complete** (2027-01-01): the five levels can be finished (a test plays a
+solution), CI is green, the site is online and deployed from `main`, and the documents
+below are written. What has not been done is listed under "Not done" so nobody has to
+discover it.
+
 ## Done
 
 - [x] Toolchain pinned (Blood 0.0.29, blood-web `98c9d05`) — ADR 1
@@ -64,17 +69,55 @@ documentation.
 - [x] Tooling: the headless browser test is a Blood program (`packages/browser`); Bun is
       only used to time the benchmark module — ADR 3
 
-## Next
+- [x] Browser floor decided: WebAssembly SIMD stays on, Safari 16.4 or later — ADR 6
 
-- [ ] Performance budgets measured and recorded
-- [ ] Documentation complete
-- [ ] Decide the browser floor: building without WASM SIMD keeps Safari 15.0-16.3 working
-      and costs no tick time, but makes the benchmark module 54% larger
+- [x] Sprites painted at 64 pixels; ADR 7 records why the world is WebGL and the HUD is DOM
+
+- [x] Performance budgets measured and recorded: tick (met, enforced in CI), site weight
+      (339 KB, 136 KB compressed), verify and CI timings — `PERFORMANCE.md`
+
+- [x] Documentation complete: README, ARCHITECTURE, GAME_DESIGN, CONTRIBUTING, BLOOD_NOTES,
+      PERFORMANCE, seven ADRs, CHANGELOG
+
+## Not done
+
+Things a reader might assume were done and were not:
+
+- **No test on a real iPhone by the author.** The owner measured the rendering prototype
+  on an iPhone 18 Pro Max (ADR 2). The game itself has only run in headless Chromium at an
+  iPhone-sized viewport, which is not Safari. Safe areas, the on-screen keyboard over the
+  import box, copy to the clipboard, and a save surviving Safari discarding the tab are
+  written to the specification but unverified on a device.
+- **Frame rate of the game on a phone** is unmeasured; the debug overlay is there to read
+  it (`PERFORMANCE.md`, "Frame rate of the game").
+- **No sound.** It was not required.
+- **The map is 64 x 64 in the game.** The simulation, the save format and the renderer
+  take any size from 16 to 1024 per side, and the benchmark runs 240 x 294, but there is
+  no control to choose a size.
+- **Portrait only by design.** Landscape works because the layout is fluid, but nothing
+  was tuned for it.
+- **Undo history is not saved.** A reload keeps the factory and forgets the 64 undo steps.
+- **The overlay's tick time is an estimate** with millisecond clock steps; for a small
+  factory it reads `~0.00 ms`. Exact tick costs come from the benchmark.
+- **Browsers without WebAssembly SIMD** (Safari before 16.4) cannot run the game (ADR 6).
+
+## Ideas for later
+
+Not promised, roughly in order of value:
+
+- A map size choice for new games (the simulation is ready for it).
+- A hint on a machine that is starved or blocked, drawn on the map.
+- More recipes and a sixth level; `CONTRIBUTING.md` says how.
+- Sound, if blood-web offers a way to play it without hand-written JavaScript (not
+  investigated).
+- A `--opt 3` build if large factories ever make the tick matter (1.8x faster, 40% larger).
 
 ## How to resume
 
 1. Install the pinned toolchain (README).
 2. `blood run factory.tools.main -- verify --base /blood-factory` must pass on `main`
    (check, lint, test, build, browser test).
-3. Pick the first unchecked item above. One feature branch and one small pull request per
-   item; update this file, `CHANGELOG.md` and the affected docs in the same pull request.
+3. Nothing above is unchecked: pick from "Not done" or "Ideas for later", or whatever the
+   owner reports from a real phone. One feature branch and one small pull request per
+   item; update this file, `CHANGELOG.md` and the affected docs in the same pull request
+   (`CONTRIBUTING.md`).

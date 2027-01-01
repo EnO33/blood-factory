@@ -28,6 +28,7 @@ pub struct History {
     priv journal: Vec<Entry>
 }
 
+/// An empty history: nothing to undo, nothing journaled.
 pub fn History.new() -> History { History { undo: [], journal: [] } }
 
 /// Applies `commands` as one player action, for example every conveyor of a dragged line.

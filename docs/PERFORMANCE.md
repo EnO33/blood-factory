@@ -7,9 +7,9 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 
 | Budget | Target | Status |
 | --- | --- | --- |
-| Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed; the game itself is not built yet |
+| Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed. **The game itself has not been measured on a phone**; see "Frame rate of the game" below |
 | Simulation tick | under 8 ms at 10 000 objects | **met**: 0.23 ms in WebAssembly on JavaScriptCore, 0.09 ms native (see below). Enforced in CI |
-| Site weight | measured, not capped | prototype page: see below |
+| Site weight | measured, not capped | the game page downloads 339 KB, 136 KB compressed; see below |
 
 ## Simulation tick
 
@@ -59,7 +59,46 @@ Nothing was optimised: the first implementation met the budget. Known headroom i
 ever needed: cells are copied out of and back into the grid on every visit, and the three
 phases walk the building list three times.
 
+## Frame rate of the game
+
+Not measured on a device by the author, who has none. What is known:
+
+- The game draws the same way as the prototype (one instanced draw of textured quads),
+  and fewer of them. A frame holds only what is on screen: on the 64 x 64 map that is at
+  most 4 096 tiles, each with at most a deposit, a building and an item, so under 12 300
+  sprites at the widest zoom with every tile built. The prototype held 60 FPS at 50 000
+  on the owner's iPhone 18 Pro Max.
+- Per frame the island also runs one to four ticks (0.02 ms each for a factory of a
+  thousand buildings, measured above) and rebuilds the instance buffer.
+- In headless Chromium with software WebGL on the development VM, the debug overlay
+  reports 37 to 46 FPS and about 7 ms of island time per frame for a nearly empty map at
+  1170 x 2532. Software rendering of a full-screen shader dominates that; it says nothing
+  about a phone.
+
+The debug overlay (menu, "Debug overlay") shows FPS, island time per frame and the sprite
+count on the device itself. That is the number to read on a real iPhone.
+
 ## Site weight
+
+Game page (`/`), 2027-01-01. The list of files is what the page actually downloaded in the
+browser test, which prints it (`game: the page loaded ...`); sizes are the files in `dist/`
+and `gzip -9` of them. GitHub Pages serves them compressed.
+
+| Asset | Raw | Gzip |
+| --- | ---: | ---: |
+| `game.wasm` (the whole game) | 243.5 KB | 102.7 KB |
+| blood-web boot runtime | 32.4 KB | 11.8 KB |
+| blood-web host chunk (storage, clipboard, clock) | 38.6 KB | 13.5 KB |
+| blood-web net chunk | 6.8 KB | 2.7 KB |
+| WebGL2 adapter | 9.2 KB | 3.0 KB |
+| CSS | 7.1 KB | 1.8 KB |
+| HTML | 1.0 KB | 0.5 KB |
+| **Total** | **338.6 KB** | **136.0 KB** |
+
+(1 KB is 1 000 bytes here, as in the rest of this file.) The module grew with the game:
+137 KB when it only drew the map, 163 KB with the build bar, 244 KB complete. The largest single step was the save format (JSON encoding and
+decoding with validation). No image, font or sound file is downloaded; sprites are painted
+at start-up.
 
 Prototype page (`/proto/`), 2027-01-01, from the site builder's report:
 
@@ -137,6 +176,34 @@ verify`, which prints this table on every run and writes it to the CI job summar
    | load page and mount island | 0.4 s | 0.2 s |
    | first frames and FPS sample | 0.8 s | 0.9 s |
    | everything else | 3.0 s | 2.0 s |
+
+## Verify today
+
+2027-01-01, with the game complete (161 tests, 11 of them property tests run with 200
+seeds, and 30 browser checks). Local is the development VM with warm caches. CI is the run
+on `main` after the browser test moved to Blood, so `check` and `build browser test`
+compiled the `http` package for the first time there; later runs restore it from the cache.
+
+| Step | Local, warm | CI (`main`) |
+| --- | ---: | ---: |
+| `blood check` | 0.0 s | 7.0 s |
+| `blood lint` | 0.0 s | 0.4 s |
+| `blood test` | 2.5 s | 2.8 s |
+| property tests, 200 seeds | 6.8 s | 6.8 s |
+| build `bench.wasm` and check the tick budget | 2.7 s | 2.6 s |
+| build `game.wasm` | 4.0 s | 3.6 s |
+| build `proto.wasm` | 1.5 s | 1.3 s |
+| build the site builder, assemble the site | 0.0 s | 0.2 s |
+| build the browser test | 2.2 s | 6.1 s |
+| browser test | 11.3 s | 10.9 s |
+| **total** | **31.5 s** | **42.3 s** |
+
+The whole CI job on `main` took 98 s: 23 s of setup, 47 s in `verify`, 15 s saving the
+compile cache, the rest runner overhead; the deploy job took 10 s more.
+
+The browser test is the slowest step and almost all of it is Chromium rendering the game
+with software WebGL (9 s for the game page). The property tests come next; their cost is
+the seed count, chosen in `packages/tools` (`PROPERTY_SEEDS`).
 
 ## What is left
 

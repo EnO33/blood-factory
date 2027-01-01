@@ -56,6 +56,7 @@ pub struct Island {
     pub file: str
 }
 
+/// The islands the site ships.
 pub fn islands() -> Vec<Island> {
     [
         Island { entry: "factory.app.bw_call", file: "game.wasm" },
@@ -284,6 +285,7 @@ priv fn run(args: Args) -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio
     0
 }
 
+/// `tools build | verify | browser | bench`; exits 0 when every step passed.
 pub fn main() -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
     let args = cli.parse<Args>(std.os.args()) catch {
         u => return cli.report(u)

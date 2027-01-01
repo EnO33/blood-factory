@@ -68,6 +68,7 @@ pub struct Touch {
     pub y: f32
 }
 
+/// Everything the prototype keeps between events.
 @derive(Default)
 pub struct State {
     pub count: u32 = 1000u32
@@ -87,6 +88,7 @@ pub struct State {
     pub restored: bool = false
 }
 
+/// What can happen to the prototype.
 pub enum Msg {
     Frame(web.FrameEvent)
     Down(web.PointerEvent)
@@ -97,16 +99,19 @@ pub enum Msg {
     Context(web.GpuContextEvent)
 }
 
+/// Runs once when the island is mounted in the page.
 pub fn on_mount(mut _s: State, _env: web.Env, mut cmds: web.Cmds<Msg>) {
     cmds.storage_get(STORE_KEY)
 }
 
+/// The events the island wants from the host.
 pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.animation_frame { e => .Frame(e) }
     sub.storage(STORE_KEY) { move v => .Stored(move v) }
     sub.gpu_context { move e => .Context(move e) }
 }
 
+/// Handles one message: updates the state and issues commands to the host.
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     match msg {
         .Frame(e) => on_frame(mut s, e, mut cmds),
@@ -308,6 +313,7 @@ pub fn paint_atlas() -> Vec<u8> {
     out
 }
 
+/// The island's DOM: the canvas and what is drawn over it.
 pub fn draw(s: State, mut v: web.View<Msg>) {
     v.el("canvas", id: "stage", class: "stage", label: "Sprite stress test") { v =>
         v.on(web.POINTER_DOWN, prevent: true) { e => .Some(.Down(e)) }
@@ -332,10 +338,12 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     }
 }
 
+/// The island as blood-web sees it.
 pub fn app() -> web.App<State, Msg, ()> {
     web.App.new("proto", draw, on).on_mount(on_mount).listen(listen)
 }
 
+/// The module's only entry point: blood-web's runtime calls it for everything.
 @export("bw_call")
 pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
     web.host.dispatch_prod(app(), op, h, arg, input, mut out)

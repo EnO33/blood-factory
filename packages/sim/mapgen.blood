@@ -36,6 +36,7 @@ pub struct Stream {
     priv n: u64
 }
 
+/// The stream of pseudo-random numbers that `seed` determines.
 pub fn Stream.new(seed: u64) -> Stream { Stream { seed, n: 0 } }
 
 /// The next 64-bit word.
