@@ -616,3 +616,11 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .goal__row .goal__count, .goal__row .goal__bar, .chip__count, .notice { animation: none !important; }
 }
+
+/* ---- Milestones, in the menu. ---- */
+.feats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.feat { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.feat.is-on { color: #7bd88f; }
+.feat__bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.feat__fill { display: block; height: 100%; background: linear-gradient(90deg, #e79a22, #ffd777); }
+.feat.is-on .feat__fill { background: #7bd88f; }

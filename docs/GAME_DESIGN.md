@@ -279,6 +279,17 @@ are ever retuned, and a save from before they existed loads unchanged. A test ch
 that nothing is unlocked later than the first level that asks for it or earlier than what
 makes its inputs.
 
+### Milestones
+
+Beside the levels the game counts what the factory has done in all: fourteen milestones,
+twelve on how much of an item has entered the game since it began (250, 2 500 and 25 000
+iron plates, 1 000 copper plates, 500 gears, 500 circuits, 250 steel, 100 motors, 50
+robots, 100 processors, 10 rockets, 1 station) and two on how many buildings stand (50,
+250). Passing one shows a notice and plays the level sound; the menu lists them all
+with how far each is. They give nothing and are never required, and they go on after
+the last level. They are worked out from the world as it is, so they are not in the
+save, and a game opened again does not announce the ones it had passed.
+
 ### Tutorial
 
 A player with no save is shown four cards: what the deposits are and where the goal is; how

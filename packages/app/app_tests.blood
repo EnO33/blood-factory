@@ -958,3 +958,26 @@ test "the quality setting is remembered, and low draws plainer and with fewer pi
     on(mut fresh, .StoredQuality(.None), mut cmds)
     assert !hud(fresh).low
 }
+
+test "passing a milestone is announced once; a loaded game's milestones are not news" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, frame_at(16.0), mut cmds)
+    assert s.feats == 0 && hud(s).notice.is_empty()
+    // Twenty-five storages: the layout helper pays for them, which brings 200 iron plates
+    // into the game on top of the starting hundred. The first milestone is 250.
+    assert s.world.build(["Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se Se"], factory.sim.pos(2u16, 40u16)).is_ok()
+    on(mut s, frame_at(32.0), mut cmds)
+    assert s.feats == 1 && hud(s).notice.contains("Milestone") && hud(s).notice.contains("250")
+    assert s.cue == .Some(.Level) || !s.sound.on
+    // The next frames say nothing more about it.
+    for i in 0..200u32 { on(mut s, frame_at(48.0 + i.to_f32().to_f64() * 16.0), mut cmds) }
+    assert hud(s).notice.is_empty() && s.feats == 1
+    // The same game, saved and opened again: the milestone is passed, and not announced.
+    let text = factory.persistence.encode(s.world, .None)
+    let later = ready()
+    on(mut later, .Stored(.Some(text)), mut cmds)
+    assert later.feats == 1
+    on(mut later, frame_at(16.0), mut cmds)
+    assert !hud(later).notice.contains("Milestone")
+}

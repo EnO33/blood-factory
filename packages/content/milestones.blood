@@ -1,0 +1,65 @@
+/// Milestones: marks along the way that are not objectives.
+///
+/// A level asks for something new; a milestone counts what the factory has done in all:
+/// how much of a thing it has made since the game began, how many buildings stand. They
+/// cost nothing and give nothing but the pleasure of passing them, and they go on after
+/// the last level. They are worked out from the world as it is, so nothing about them is
+/// saved.
+namespace factory.content
+
+/// What a milestone counts.
+@derive(Copy, Eq, Show)
+pub enum Feat {
+    /// `count` of `item` have entered the game, mined or made.
+    Made { item: Item, count: u64 }
+    /// `count` buildings stand at once.
+    Built { count: u64 }
+}
+
+/// Number of milestones. They fit in the bits of a `u64`.
+pub const MILESTONE_COUNT: u64 = 14
+
+/// The milestones, easiest first within each thing counted.
+pub const MILESTONES: [Feat; 14] = [
+    .Made { item: .IronPlate, count: 250 },
+    .Made { item: .IronPlate, count: 2500 },
+    .Made { item: .IronPlate, count: 25000 },
+    .Made { item: .CopperPlate, count: 1000 },
+    .Made { item: .Gear, count: 500 },
+    .Made { item: .Circuit, count: 500 },
+    .Made { item: .Steel, count: 250 },
+    .Made { item: .Motor, count: 100 },
+    .Made { item: .Robot, count: 50 },
+    .Made { item: .Processor, count: 100 },
+    .Made { item: .Rocket, count: 10 },
+    .Made { item: .Station, count: 1 },
+    .Built { count: 50 },
+    .Built { count: 250 },
+]
+
+/// How far the factory is towards `f`: what it has and what it needs. `made` is how many
+/// of each item have entered the game, `buildings` how many stand.
+pub fn Feat.progress(f: Feat, made: [u64; 38], buildings: u64) -> (u64, u64) {
+    match f {
+        .Made { item, count } => (std.num.min(made[item.index()], count), count),
+        .Built { count } => (std.num.min(buildings, count), count),
+    }
+}
+
+/// What `f` is, in words.
+pub fn Feat.title(f: Feat, lang: Lang) -> str {
+    match f {
+        .Made { item, count } => lang.pick("${count} \u{00d7} ${item.name(lang)}", "${count} \u{00d7} ${item.name(lang)}"),
+        .Built { count } => lang.pick("${count} buildings standing", "${count} b\u{00e2}timents en place"),
+    }
+}
+
+/// The milestones passed, as bits: bit `i` is set when `MILESTONES[i]` is reached.
+pub fn milestones_passed(made: [u64; 38], buildings: u64) -> u64 {
+    let bits = 0u64
+    for i in 0..MILESTONE_COUNT {
+        let (have, need) = MILESTONES[i].progress(made, buildings)
+        if have >= need { bits = bits | (1u64 << i) }
+    }
+    bits
+}

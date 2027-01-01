@@ -37,6 +37,10 @@ priv const DISTINCT_COLOURS: str = r#"new Promise((resolve) => requestAnimationF
 /// content hash in their names.
 priv const LOADED_FILES: str = r#"performance.getEntriesByType("resource").map(e => e.name.split("/").pop().replace(/\.[0-9a-f]{12}\./, ".") + " " + (e.encodedBodySize / 1000).toFixed(1) + " KB").join(", ")"#
 
+/// The field a save is pasted into, brought into view first: the menu is taller than the
+/// screen.
+const IMPORT_FIELD: str = r#"(() => { const f = document.querySelectorAll(".menu textarea")[1]; f.scrollIntoView({ block: "center" }); return f; })()"#
+
 /// Leaves the title screen by its main button, whose label contains `label`.
 pub fn enter(mut b: Browser, label: str)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
@@ -217,7 +221,7 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     b.wait_for("${PLATES} === ${left.to_i64() - 1}", 5000, "one more conveyor")?
     b.tap(menu)?
     b.wait_for(r#"document.querySelectorAll(".menu textarea").length === 2"#, 5000, "menu opens again")?
-    b.tap(b.centre(r#"document.querySelectorAll(".menu textarea")[1]"#)?)?
+    b.tap(b.centre(IMPORT_FIELD)?)?
     let _ = b.send("Input.insertText", "{\"text\":${quoted(exported)}}")?
     b.tap(b.centre(menu_button("Load"))?)?
     b.wait_for("!document.querySelector(\".menu\") && ${PLATES} === ${left.to_i64()}", 5000, "the pasted save is loaded")?
@@ -290,7 +294,7 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     // burns, and plates arrive in the stock.
     b.tap(b.centre(dock_button("\u{2630}"))?)?
     b.wait_for(r#"document.querySelectorAll(".menu textarea").length === 2"#, 5000, "menu opens for the factory")?
-    b.tap(b.centre(r#"document.querySelectorAll(".menu textarea")[1]"#)?)?
+    b.tap(b.centre(IMPORT_FIELD)?)?
     let _ = b.send("Input.insertText", "{\"text\":${quoted(WORKING_FACTORY)}}")?
     b.tap(b.centre(menu_button("Load"))?)?
     b.wait_for("!document.querySelector(\".menu\") && ${PLATES} >= 56", 5000, "the factory is loaded")?
@@ -303,7 +307,7 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     // is pasted in: twenty plates delivered, nothing built.
     b.tap(b.centre(dock_button("\u{2630}"))?)?
     b.wait_for(r#"document.querySelectorAll(".menu textarea").length === 2"#, 5000, "menu opens for the level card")?
-    b.tap(b.centre(r#"document.querySelectorAll(".menu textarea")[1]"#)?)?
+    b.tap(b.centre(IMPORT_FIELD)?)?
     let _ = b.send("Input.insertText", "{\"text\":${quoted(ALMOST_LEVEL_TWO)}}")?
     b.tap(b.centre(menu_button("Load"))?)?
     b.wait_for(r#"document.querySelector(".card")"#, 5000, "the level card")?
