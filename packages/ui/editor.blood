@@ -1,0 +1,225 @@
+/// The editor: what a gesture does to the world, given the tool in hand.
+namespace factory.ui
+
+/// What the player's finger does.
+@derive(Copy, Eq, Show)
+pub enum Tool {
+    /// Tap selects a building; drag moves the camera.
+    Inspect
+    /// Tap places a building of this kind; with conveyors, drag traces a line of them.
+    Build(factory.content.Kind)
+    /// Tap or drag removes buildings.
+    Erase
+}
+
+/// The player's editing state: tool, facing, selection and the drag in progress.
+pub struct Editor {
+    pub tool: Tool
+    /// The facing given to the next building placed.
+    pub dir: factory.sim.Dir
+    /// The building picked with the inspect tool.
+    pub selected: Option<factory.sim.Pos>
+    /// Tiles crossed by the drag in progress, in order, when the tool traces or erases.
+    priv trace: Vec<factory.sim.Pos>
+    /// Where the dragging finger last was, when the drag moves the camera.
+    priv grip: Option<Point>
+}
+
+pub fn Editor.new() -> Editor {
+    Editor { tool: .Inspect, dir: .East, selected: .None, trace: [], grip: .None }
+}
+
+/// Whether a drag with the current tool draws on the map (instead of moving the camera).
+priv fn Editor.traces(e: Editor) -> bool {
+    e.tool == .Build(.Conveyor) || e.tool == .Erase
+}
+
+/// Picks a tool. Choosing one drops the selection and any drag in progress.
+pub fn Editor.pick(mut e: Editor, tool: Tool) {
+    e.tool = tool
+    e.selected = .None
+    e.trace.clear()
+    e.grip = .None
+}
+
+/// The direction of one step from `a` to the neighbouring tile `b`.
+priv fn step_dir(a: factory.sim.Pos, b: factory.sim.Pos) -> factory.sim.Dir {
+    if b.x > a.x { .East } else if b.x < a.x { .West } else if b.y > a.y { .South } else { .North }
+}
+
+/// Extends the trace to `to`, one neighbouring tile at a time, so a fast finger leaves no
+/// gaps. Stepping back onto the previous tile shortens the trace instead.
+priv fn Editor.extend(mut e: Editor, to: factory.sim.Pos) {
+    if e.trace.is_empty() {
+        e.trace.push(to)
+        return
+    }
+    let last = e.trace[e.trace.len() - 1]
+    loop (cur: factory.sim.Pos = last) {
+        if cur == to { break }
+        let dx = if to.x > cur.x { to.x - cur.x } else { cur.x - to.x }
+        let dy = if to.y > cur.y { to.y - cur.y } else { cur.y - to.y }
+        let next = if dx >= dy {
+            factory.sim.Pos { x: if to.x > cur.x { cur.x + 1u16 } else { cur.x - 1u16 }, y: cur.y }
+        } else {
+            factory.sim.Pos { x: cur.x, y: if to.y > cur.y { cur.y + 1u16 } else { cur.y - 1u16 } }
+        }
+        let n = e.trace.len()
+        if n >= 2 && e.trace[n - 2] == next {
+            e.trace.truncate(n - 1)
+        } else {
+            e.trace.push(next)
+        }
+        continue(next)
+    }
+}
+
+/// The facing of the conveyor on tile `i` of the trace: towards the next tile, and for the
+/// last tile the same way as the step that reached it.
+priv fn Editor.trace_dir(e: Editor, i: u64) -> factory.sim.Dir {
+    let n = e.trace.len()
+    if i + 1 < n { step_dir(e.trace[i], e.trace[i + 1]) } else if n >= 2 { step_dir(e.trace[n - 2], e.trace[n - 1]) } else { e.dir }
+}
+
+/// The commands the finished trace stands for.
+priv fn Editor.trace_commands(e: Editor, w: factory.sim.World) -> Vec<factory.sim.Command> {
+    let cmds: Vec<factory.sim.Command> = []
+    for i in 0..e.trace.len() {
+        let at = e.trace[i]
+        if e.tool == .Erase {
+            if w.cell_at(at).is_some() { cmds.push(.Remove { at }) }
+            continue
+        }
+        let dir = e.trace_dir(i)
+        match w.cell_at(at) {
+            .None => cmds.push(.Place { at, kind: .Conveyor, dir, recipe: .None }),
+            // Tracing over a conveyor turns it; any other building is left alone.
+            .Some(c) => if c.kind == .Conveyor && c.dir != dir { cmds.push(.Turn { at, dir }) },
+        }
+    }
+    cmds
+}
+
+priv fn tap(mut e: Editor, at: factory.sim.Pos, mut w: factory.sim.World, mut h: factory.sim.History) -> Option<factory.sim.Rejected> {
+    match e.tool {
+        .Inspect => {
+            e.selected = if w.cell_at(at).is_some() { .Some(at) } else { .None }
+            .None
+        }
+        .Erase => h.perform(mut w, [factory.sim.Command.Remove { at }]).refused,
+        .Build(kind) => {
+            // Tapping a building of the kind in hand turns it to the current facing, or a
+            // quarter turn on if it already faces that way.
+            if w.cell_at(at) is .Some(c) && c.kind == kind {
+                let dir = if c.dir == e.dir { c.dir.toward(.Right) } else { e.dir }
+                e.dir = dir
+                return h.perform(mut w, [factory.sim.Command.Turn { at, dir }]).refused
+            }
+            h.perform(mut w, [factory.sim.Command.Place { at, kind, dir: e.dir, recipe: .None }]).refused
+        }
+    }
+}
+
+/// Applies one gesture: moves the camera, or edits the world through `h` so it can be
+/// undone. Returns why the edit was refused, if it was, so the player can be told.
+pub fn Editor.handle(
+    mut e: Editor, gesture: Gesture, mut w: factory.sim.World, mut h: factory.sim.History, mut camera: factory.render.Camera,
+) -> Option<factory.sim.Rejected> {
+    let refused: Option<factory.sim.Rejected> = .None
+    match gesture {
+        .Tap { at } => {
+            if camera.pos_at(at.x, at.y, w.width(), w.height()) is .Some(tile) { refused = tap(mut e, tile, mut w, mut h) }
+        }
+        .DragStart { at } => {
+            e.trace.clear()
+            e.grip = .None
+            if e.traces() {
+                if camera.pos_at(at.x, at.y, w.width(), w.height()) is .Some(tile) { e.trace.push(tile) }
+            } else {
+                e.grip = .Some(at)
+            }
+        }
+        .DragMove { at } => {
+            if e.grip is .Some(from) {
+                camera = camera.panned(at.x - from.x, at.y - from.y)
+                e.grip = .Some(at)
+            } else if e.traces() && camera.pos_at(at.x, at.y, w.width(), w.height()) is .Some(tile) {
+                e.extend(tile)
+            }
+        }
+        .DragEnd => {
+            if !e.trace.is_empty() {
+                let cmds = e.trace_commands(w)
+                if e.tool == .Build(.Conveyor) { e.dir = e.trace_dir(e.trace.len() - 1) }
+                refused = h.perform(mut w, cmds).refused
+            }
+            e.trace.clear()
+            e.grip = .None
+        }
+        .DragCancel => {
+            e.trace.clear()
+            e.grip = .None
+        }
+        .Pan { dx, dy } => camera = camera.panned(dx, dy),
+        .Pinch { factor, at } => camera = camera.zoomed(factor, at.x, at.y),
+    }
+    camera = camera.clamped(w.width(), w.height())
+    e.settle(w)
+    refused
+}
+
+/// A selection only makes sense while its building stands.
+priv fn Editor.settle(mut e: Editor, w: factory.sim.World) {
+    if e.selected is .Some(at) && w.cell_at(at).is_none() { e.selected = .None }
+}
+
+/// Undoes the most recent edit.
+pub fn Editor.undo(mut e: Editor, mut w: factory.sim.World, mut h: factory.sim.History) -> Option<factory.sim.Rejected> {
+    let outcome = h.undo(mut w)
+    e.settle(w)
+    outcome.refused
+}
+
+/// Turns the selected building a quarter turn, or the facing of the next building when
+/// nothing is selected.
+pub fn Editor.rotate(mut e: Editor, mut w: factory.sim.World, mut h: factory.sim.History) -> Option<factory.sim.Rejected> {
+    if e.selected is .Some(at) && w.cell_at(at) is .Some(c) {
+        return h.perform(mut w, [factory.sim.Command.Turn { at, dir: c.dir.toward(.Right) }]).refused
+    }
+    e.dir = e.dir.toward(.Right)
+    .None
+}
+
+/// Removes the selected building.
+pub fn Editor.remove_selected(mut e: Editor, mut w: factory.sim.World, mut h: factory.sim.History) -> Option<factory.sim.Rejected> {
+    let at = e.selected?
+    e.selected = .None
+    h.perform(mut w, [factory.sim.Command.Remove { at }]).refused
+}
+
+/// Chooses what the selected assembler makes.
+pub fn Editor.set_recipe(
+    e: Editor, recipe: factory.content.Recipe, mut w: factory.sim.World, mut h: factory.sim.History,
+) -> Option<factory.sim.Rejected> {
+    let at = e.selected?
+    h.perform(mut w, [factory.sim.Command.SetRecipe { at, recipe }]).refused
+}
+
+/// What to draw over the world: the drag in progress and the selection.
+pub fn Editor.overlay(e: Editor, w: factory.sim.World) -> factory.render.Overlay {
+    let ghosts: Vec<factory.render.Ghost> = []
+    for i in 0..e.trace.len() {
+        let at = e.trace[i]
+        let here = w.cell_at(at)
+        if e.tool == .Erase {
+            if here is .Some(c) { ghosts.push(factory.render.Ghost { at, kind: c.kind, dir: c.dir, ok: false }) }
+        } else {
+            let ok = match here {
+                .None => true,
+                .Some(c) => c.kind == .Conveyor,
+            }
+            ghosts.push(factory.render.Ghost { at, kind: .Conveyor, dir: e.trace_dir(i), ok })
+        }
+    }
+    factory.render.Overlay { ghosts, selected: e.selected }
+}

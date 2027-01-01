@@ -36,7 +36,7 @@ graph TD
 | `sim` | merged | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
 | `persistence` | merged (format version 1) | none | Serialises a world to versioned JSON text and back (ADR 5). |
 | `render` | merged | none | Camera, a sprite atlas painted in code, and frames as `web.GpuBuffer` commands. |
-| `ui` | planned | none | HUD views and the gesture recogniser that turns pointer events into intents. |
+| `ui` | in progress: gestures and the editor; HUD views next | none | The gesture recogniser, the editing tools it drives, and the HUD. |
 | `app` | in progress: frame loop and drawing; input, HUD and saving next | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
 | `proto` | merged | none | Rendering prototype kept as a stress test (ADR 2). |
 | `site` | merged | `Fs`, `Stdio`, `Env` | Native program that assembles the static site. |
@@ -82,6 +82,29 @@ it therefore `provide`s the layers around the code that uses them.
 the remainder, and caps a frame at 8 ticks: a tab that slept drops its backlog instead of
 freezing to catch up. The remainder, as a fraction of a tick, is what the renderer uses to
 draw items between ticks. The simulation never sees real time.
+
+## Input
+
+Pointer events go through two pure state machines in `packages/ui`, so the whole path from
+a finger to a command is tested natively:
+
+1. **`Gestures`** turns pointer events (down, move, up, cancel, each with a pointer id) into
+   gestures. One finger lifted in place is a tap; one finger moved more than 10 px is a drag;
+   two fingers pan with their midpoint and pinch with their spread. A second finger cancels
+   a drag, and all fingers must lift before a new tap or drag can start.
+2. **`Editor`** applies a gesture with the tool in hand. It moves the camera, or edits the
+   world through `History` so every edit can be undone. A conveyor drag is filled in tile by
+   tile however fast the finger moves, is previewed as ghosts, and is committed as one
+   undoable action when the finger lifts.
+
+| Tool | Tap | One-finger drag |
+| --- | --- | --- |
+| Inspect | select the building under the finger | move the camera |
+| Build (conveyor) | place, or turn the conveyor under the finger | trace a line of conveyors |
+| Build (other kinds) | place, or turn a building of the same kind | move the camera |
+| Erase | remove | remove everything crossed |
+
+With any tool, two fingers pan and pinch.
 
 ## Rendering
 

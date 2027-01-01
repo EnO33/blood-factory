@@ -1,0 +1,13 @@
+/// The player's side of the game: touch gestures, the editing tools they drive, and the HUD.
+/// Pure (`caps: []`): gestures and tools are plain state machines, tested natively.
+Package {
+    name: "factory.ui"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "factory.content" }
+        Dep { name: "factory.sim" }
+        Dep { name: "factory.render" }
+    ]
+}

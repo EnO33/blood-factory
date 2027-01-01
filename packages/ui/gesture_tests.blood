@@ -1,0 +1,99 @@
+namespace factory.ui
+
+fn pt(x: f32, y: f32) -> Point { Point { x, y } }
+
+test "a finger that goes down and up in place is a tap" {
+    let g = Gestures.new()
+    assert g.down(1i32, pt(100.0, 200.0)).is_empty()
+    assert g.moved(1i32, pt(104.0, 203.0)).is_empty()
+    assert g.up(1i32) == [Gesture.Tap { at: pt(104.0, 203.0) }]
+    assert g.fingers() == 0
+}
+
+test "a finger that moves past the slop drags from where it went down" {
+    let g = Gestures.new()
+    let _ = g.down(1i32, pt(100.0, 200.0))
+    assert g.moved(1i32, pt(120.0, 200.0)) == [Gesture.DragStart { at: pt(100.0, 200.0) }, Gesture.DragMove { at: pt(120.0, 200.0) }]
+    assert g.moved(1i32, pt(150.0, 210.0)) == [Gesture.DragMove { at: pt(150.0, 210.0) }]
+    // Coming back near the start is still a drag, not a tap.
+    assert g.moved(1i32, pt(101.0, 200.0)) == [Gesture.DragMove { at: pt(101.0, 200.0) }]
+    assert g.up(1i32) == [Gesture.DragEnd]
+}
+
+test "two fingers pan with their midpoint and pinch with their spread" {
+    let g = Gestures.new()
+    let _ = g.down(1i32, pt(100.0, 300.0))
+    let _ = g.down(2i32, pt(200.0, 300.0))
+    // Both fingers move right by 20: the midpoint moves 10 per event, the spread changes
+    // and changes back.
+    let first = g.moved(1i32, pt(120.0, 300.0))
+    assert first[0] == Gesture.Pan { dx: 10.0, dy: 0.0 }
+    let second = g.moved(2i32, pt(220.0, 300.0))
+    assert second[0] == Gesture.Pan { dx: 10.0, dy: 0.0 }
+    // One finger moves away: the spread doubles around the new midpoint.
+    let pinch = g.moved(2i32, pt(320.0, 300.0))
+    assert pinch[1] == Gesture.Pinch { factor: 2.0, at: pt(220.0, 300.0) }
+    // Lifting either finger ends it without a tap or a drag, even if the other moves on.
+    assert g.up(1i32).is_empty()
+    assert g.moved(2i32, pt(400.0, 400.0)).is_empty()
+    assert g.up(2i32).is_empty()
+    // The next single finger is a fresh start.
+    let _ = g.down(3i32, pt(10.0, 10.0))
+    assert g.up(3i32) == [Gesture.Tap { at: pt(10.0, 10.0) }]
+}
+
+test "a second finger cancels a drag in progress" {
+    let g = Gestures.new()
+    let _ = g.down(1i32, pt(100.0, 200.0))
+    let _ = g.moved(1i32, pt(160.0, 200.0))
+    assert g.down(2i32, pt(300.0, 300.0)) == [Gesture.DragCancel]
+    assert g.up(1i32).is_empty() && g.up(2i32).is_empty()
+}
+
+test "a cancelled finger never taps" {
+    let g = Gestures.new()
+    let _ = g.down(1i32, pt(100.0, 200.0))
+    assert g.cancel(1i32).is_empty()
+    let _ = g.down(1i32, pt(100.0, 200.0))
+    let _ = g.moved(1i32, pt(200.0, 200.0))
+    assert g.cancel(1i32) == [Gesture.DragCancel]
+    assert g.fingers() == 0
+}
+
+test "a third finger and unknown fingers are ignored" {
+    let g = Gestures.new()
+    let _ = g.down(1i32, pt(0.0, 0.0))
+    let _ = g.down(2i32, pt(50.0, 0.0))
+    assert g.down(3i32, pt(90.0, 90.0)).is_empty() && g.fingers() == 2
+    assert g.moved(3i32, pt(95.0, 95.0)).is_empty()
+    assert g.up(3i32).is_empty() && g.cancel(9i32).is_empty()
+}
+
+test "any sequence of pointer events is handled and leaves a consistent state" (seed: u64, mut random: std.Tape) {
+    let g = Gestures.new()
+    let drags: i64 = 0
+    for _ in 0..200u64 {
+        let id = random.pick(4).to_i32()
+        let at = pt(random.pick(400).to_f32(), random.pick(800).to_f32())
+        let out = match random.pick(4) {
+            0 => g.down(id, at),
+            1 => g.moved(id, at),
+            2 => g.up(id),
+            _ => g.cancel(id),
+        }
+        for i in 0..out.len() {
+            match out[i] {
+                .DragStart { .. } => drags += 1,
+                .DragEnd | .DragCancel => drags -= 1,
+                .Tap { .. } => assert drags == 0,
+                .Pinch { factor, .. } => assert factor > 0.0,
+                _ => {}
+            }
+        }
+        // A drag is open at most once, and never while two fingers are down.
+        assert drags == 0 || drags == 1
+        assert g.fingers() <= 2
+        assert !(drags == 1 && g.fingers() == 2)
+    }
+    let _ = seed
+}

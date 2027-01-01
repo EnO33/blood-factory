@@ -43,9 +43,11 @@ documentation.
 
 - [x] `app` (1/n): the game island draws the map and runs ticks; it is the site's home page
 
+- [x] `ui` (1/2): gesture recogniser and editor (tools, conveyor tracing, selection)
+
 ## Next
 
-- [ ] `ui`: gestures (tap, drag, pinch, two-finger pan) and the build bar
+- [ ] `app`: wire pointer events to the editor; build bar
 - [ ] `app`: HUD (stocks, rates, objective), pause and speed, undo
 - [ ] `app`: autosave, export and import
 - [ ] `app`: tutorial, debug overlay

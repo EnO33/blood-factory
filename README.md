@@ -73,6 +73,7 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | --- | --- |
 | `packages/content` | game data: items, recipes, buildings, levels, balance |
 | `packages/render` | camera, code-painted sprite atlas, WebGL2 frames |
+| `packages/ui` | gestures, editing tools, HUD |
 | `packages/sim` | the simulation: pure, deterministic, integer-only |
 | `packages/app` | the game island: frame loop, effects, drawing |
 | `packages/bench` | tick benchmarks, native and as a WASM module |
