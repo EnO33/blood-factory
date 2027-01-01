@@ -17,7 +17,7 @@ priv const SPLIT_SIDES: [Side; 3] = [.Front, .Left, .Right]
 priv const INTAKE_SIDES: [Side; 3] = [.Back, .Left, .Right]
 
 priv fn is_belt(kind: factory.content.Kind) -> bool {
-    kind == .Conveyor || kind == .Splitter || kind == .Merger
+    kind.is_conveyor() || kind == .Splitter || kind == .Merger
 }
 
 /// Whether `c` holds enough inputs and has enough room to craft `spec` once more.
@@ -82,8 +82,8 @@ priv fn World.work(mut w: World) {
         let at = w.active[i].to_u64()
         let .Some(c) = w.cells[at] else { continue }
         match c.kind {
-            .Conveyor | .Splitter | .Merger => {
-                if c.slot.is_some() && c.progress.to_u32() < factory.content.BELT_TICKS {
+            .Conveyor | .Express | .Splitter | .Merger => {
+                if c.slot.is_some() && c.progress.to_u32() < c.kind.belt_ticks() {
                     w.cells[at] = .Some(Cell { progress: c.progress + 1u16, ..c })
                 }
             }
@@ -124,8 +124,8 @@ priv fn World.work(mut w: World) {
 /// The item `c` is ready to hand over this tick, if any.
 priv fn ready(c: Cell) -> Option<factory.content.Item> {
     match c.kind {
-        .Conveyor | .Splitter | .Merger => {
-            if c.progress.to_u32() >= factory.content.BELT_TICKS { c.slot } else { .None }
+        .Conveyor | .Express | .Splitter | .Merger => {
+            if c.progress.to_u32() >= c.kind.belt_ticks() { c.slot } else { .None }
         }
         .Miner | .Dispenser => c.slot,
         .Assembler => {
@@ -162,7 +162,7 @@ priv fn World.accepts(w: World, target: u64, item: factory.content.Item, travel:
     let .Some(c) = w.cells[target] else { return false }
     let side = c.dir.side_of(travel.toward(.Back))
     match c.kind {
-        .Conveyor => c.slot.is_none() && c.feed == .Some(side),
+        .Conveyor | .Express => c.slot.is_none() && c.feed == .Some(side),
         .Splitter => c.slot.is_none() && side == .Back,
         .Merger => c.slot.is_none() && side != .Front,
         .Furnace | .Assembler => side != .Front && wants(c, item),
@@ -252,7 +252,7 @@ priv fn World.accept(mut w: World) {
         let at = w.active[i].to_u64()
         let .Some(c) = w.cells[at] else { continue }
         match c.kind {
-            .Conveyor => {
+            .Conveyor | .Express => {
                 if c.slot.is_none() && c.feed is .Some(side) && w.pull(at, c.dir, side) is .Some(item) {
                     w.cells[at] = .Some(Cell { slot: .Some(item), progress: 0u16, entered: side, ..c })
                 }

@@ -98,6 +98,8 @@ discover it.
 - [x] Home-screen install: icons painted in code and encoded by Blood's `image` package,
       web manifest, full-screen metas
 
+- [x] Express conveyor (10 tiles per second, costs steel), upgrade by dragging
+
 ## Not done
 
 Things a reader might assume were done and were not:

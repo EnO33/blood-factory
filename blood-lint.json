@@ -1,4 +1,4 @@
 {
   "lexicon": true,
-  "affine": ["factory.sim.Stream", "factory.app.Meter"]
+  "affine": ["factory.sim.Stream", "factory.app.Meter", "factory.ui.Purse"]
 }

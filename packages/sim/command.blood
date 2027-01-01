@@ -70,7 +70,7 @@ priv fn World.feed_of(w: World, at: u64, dir: Dir) -> Option<Side> {
 /// Recomputes the feed side of the conveyor on `at`, if there is one.
 priv fn refresh_feed(mut w: World, at: u64) {
     if w.cells[at] is .Some(c) {
-        if c.kind == .Conveyor {
+        if c.kind.is_conveyor() {
             w.cells[at] = .Some(Cell { feed: w.feed_of(at, c.dir), ..c })
         }
     }

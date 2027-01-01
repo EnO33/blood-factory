@@ -74,6 +74,7 @@ mistake never costs anything but time.
 | Furnace | 12 iron plates | Smelts ore into plates and stone into bricks, burning coal. Takes from any side but its front. |
 | Assembler | 20 iron plates + 5 copper plates | Crafts the recipe the player chose. Takes from any side but its front. |
 | Storage | 8 iron plates | Takes anything from any side and delivers it to the stock. |
+| Express conveyor | 1 iron plate + 1 steel | A conveyor that carries 10 tiles per second instead of 4. Dragging it over conveyors replaces them, and the other way round. |
 | Dispenser | 8 iron plates | Puts one item per second from the stock onto the tile in front of it. The player chooses which item: anything a recipe makes. |
 
 A building that has stopped shows why. A mark in its corner on the map: amber with an

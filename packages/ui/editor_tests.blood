@@ -233,3 +233,41 @@ test "any sequence of gestures and tools is handled, and the world stays consist
     }
     let _ = seed
 }
+
+test "dragging the express conveyor over conveyors upgrades them in one undoable step" {
+    let w = factory.sim.World.standard(5)
+    let h = factory.sim.History.new()
+    let camera = factory.render.Camera { x: 0.0, y: 0.0, zoom: 40.0, width: 400.0, height: 800.0 }
+    let e = Editor.new()
+    // A row with no deposit is not needed: belts may lie on deposits.
+    let y = 410.0
+    e.pick(.Build(.Conveyor))
+    let _ = e.handle(.DragStart { at: Point { x: 210.0, y } }, mut w, mut h, mut camera)
+    let _ = e.handle(.DragMove { at: Point { x: 330.0, y } }, mut w, mut h, mut camera)
+    let _ = e.handle(.DragEnd, mut w, mut h, mut camera)
+    assert w.building_count() == 4
+    let plates = w.stock(.IronPlate)
+    // No steel: the upgrade is refused and nothing changes.
+    e.pick(.Build(.Express))
+    let _ = e.handle(.DragStart { at: Point { x: 210.0, y } }, mut w, mut h, mut camera)
+    let _ = e.handle(.DragMove { at: Point { x: 330.0, y } }, mut w, mut h, mut camera)
+    assert e.handle(.DragEnd, mut w, mut h, mut camera) == .Some(.CannotAfford)
+    assert w.building_count() == 4 && w.stock(.IronPlate) == plates
+    // With steel (a save from a later game), every tile is replaced, and one undo restores them.
+    let richer = w.snapshot()
+    richer.stock[factory.content.Item.Steel.index()] = 10u32
+    richer.used[factory.content.Item.Steel.index()] = 0
+    let w2 = match factory.sim.World.restore(richer) {
+        .Ok(restored) => restored,
+        .Err(_) => w.clone(),
+    }
+    let h2 = factory.sim.History.new()
+    let _ = e.handle(.DragStart { at: Point { x: 210.0, y } }, mut w2, mut h2, mut camera)
+    let _ = e.handle(.DragMove { at: Point { x: 330.0, y } }, mut w2, mut h2, mut camera)
+    assert e.handle(.DragEnd, mut w2, mut h2, mut camera) == .None
+    assert w2.stock(.Steel) == 6u32 && w2.building_count() == 4
+    let (tx, ty) = camera.tile_at(210.0, y)
+    assert (w2.cell_at(factory.sim.pos(tx.to_u16(), ty.to_u16())) ?? factory.sim.Cell { kind: .Storage, dir: .North }).kind == .Express
+    assert e.undo(mut w2, mut h2) == .None
+    assert w2.stock(.Steel) == 10u32 && (w2.cell_at(factory.sim.pos(tx.to_u16(), ty.to_u16())) ?? factory.sim.Cell { kind: .Storage, dir: .North }).kind == .Conveyor
+}
