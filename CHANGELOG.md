@@ -40,6 +40,7 @@ All notable changes to this project are recorded here. The format follows
   pause, speed x1/x2/x4, and a panel for the selected building (recipe, remove).
 - The game saves itself: edits at once, production every five seconds, everything when the
   page is hidden. A reload continues where you left.
+- Menu: the save as text to copy, a box to paste a save into, and new game.
 - A test plays a complete solution of the five levels and replays it exactly.
 - `verify` runs every property test with 200 seeds.
 - Model checking of the conveyor (508 states) and the splitter (1 140 states) against the

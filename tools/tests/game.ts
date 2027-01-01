@@ -86,5 +86,30 @@ export async function testGame({ browser, url, check, phase }: Suite) {
   await browser.goto(url("/"));
   await browser.waitFor(`!!document.querySelector(".chip__count") && parseInt(document.querySelector(".chip__count").textContent, 10) === ${100 - spent}`, 20000, "the saved game is restored after a reload");
   check(true, "game: a reload continues the saved game");
+
+  // Export and import as text, through the menu.
+  const saved = await plates();
+  const menu = await button("\u2630");
+  await browser.tap(menu.x, menu.y);
+  await browser.waitFor(`!!document.querySelector(".menu")`, 5000, "menu opens");
+  const exported = await browser.eval<string>(`document.querySelector(".menu textarea").value`);
+  check(exported.startsWith('{"format":"blood-factory-save"'), `game: the menu shows the save as text (${exported.length} characters)`);
+  const close = await browser.eval<{ x: number; y: number }>(`(() => { const r = [...document.querySelectorAll(".menu button")].at(-1).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await browser.tap(close.x, close.y);
+  await browser.waitFor(`!document.querySelector(".menu")`, 5000, "menu closes");
+  // Change the game, then paste the exported text back.
+  const conveyorAgain = await button("Conveyor");
+  await browser.tap(conveyorAgain.x, conveyorAgain.y);
+  await browser.tap(200, 560);
+  await browser.waitFor(`parseInt(document.querySelector(".chip__count").textContent, 10) === ${saved - 1}`, 5000, "one more conveyor");
+  await browser.tap(menu.x, menu.y);
+  await browser.waitFor(`document.querySelectorAll(".menu textarea").length === 2`, 5000, "menu opens again");
+  const box = await browser.eval<{ x: number; y: number }>(`(() => { const r = document.querySelectorAll(".menu textarea")[1].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await browser.tap(box.x, box.y);
+  await browser.send("Input.insertText", { text: exported });
+  const load = await browser.eval<{ x: number; y: number }>(`(() => { const r = [...document.querySelectorAll(".menu button")].find(e => e.textContent.includes("Load")).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await browser.tap(load.x, load.y);
+  await browser.waitFor(`!document.querySelector(".menu") && parseInt(document.querySelector(".chip__count").textContent, 10) === ${saved}`, 5000, "the pasted save is loaded");
+  check(true, "game: a pasted save replaces the game");
   phase("game page");
 }

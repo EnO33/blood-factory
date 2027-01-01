@@ -41,6 +41,12 @@ pub fn Saving.autosave(mut s: Saving, w: factory.sim.World, edits: u64) needs { 
     if edits != s.edits || Clock.now_ms() - s.at_ms >= AUTOSAVE_MS { s.save(w, edits) }
 }
 
+/// Says the world was replaced (a save was imported, a new game started): the next frame
+/// writes it whatever its tick.
+pub fn Saving.edited(mut s: Saving) {
+    s.edits = std.u64.MAX
+}
+
 /// What reading the stored save gave.
 pub enum Loaded {
     /// There was no save: a new game starts.

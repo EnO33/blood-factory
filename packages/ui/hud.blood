@@ -1,8 +1,8 @@
 /// The HUD: the buttons and read-outs drawn over the map, as blood-web views.
 namespace factory.ui
 
-/// A HUD button was pressed.
-@derive(Copy, Eq, Show)
+/// A HUD button was pressed, or a HUD field was typed in.
+@derive(Eq, Show)
 pub enum Press {
     /// Take a tool in hand.
     Pick(Tool)
@@ -18,6 +18,27 @@ pub enum Press {
     Recipe(factory.content.Recipe)
     /// Remove the selected building.
     Remove
+    /// Open or close the menu.
+    Menu
+    /// Copy the save text shown in the menu to the clipboard.
+    CopySave
+    /// The text in the import box changed.
+    ImportText(str)
+    /// Load the save pasted into the import box.
+    Import
+    /// Start a new game. Asked twice: the first press only arms the button.
+    NewGame
+}
+
+/// The menu: saving by hand and starting over.
+pub struct Menu {
+    pub open: bool = false
+    /// The current game as save text, filled in when the menu opens.
+    pub export: str = ""
+    /// What the player pasted into the import box.
+    pub import: str = ""
+    /// The new-game button was pressed once and waits for a second press.
+    pub armed: bool = false
 }
 
 /// Progress towards one goal of the current level.
@@ -45,6 +66,7 @@ pub struct Hud {
     pub selected: Option<factory.sim.Cell>
     /// A short message for the player, or empty.
     pub notice: str
+    pub menu: Menu
 }
 
 /// The part of the HUD that is neither the world nor the editor: the state of the session.
@@ -53,6 +75,7 @@ pub struct Session {
     pub paused: bool
     pub speed: u32
     pub notice: str
+    pub menu: Menu
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -79,6 +102,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
     Hud {
         tool: e.tool, dir: e.dir, level, goals, stock, rates, selected,
         can_undo: session.can_undo, paused: session.paused, speed: session.speed, notice: session.notice.clone(),
+        menu: session.menu.clone(),
     }
 }
 
@@ -173,6 +197,22 @@ priv fn draw_selection(c: factory.sim.Cell, mut v: web.View<Press>) {
     }
 }
 
+/// The menu: the save as text to copy, a box to paste one into, and new game.
+priv fn draw_menu(m: Menu, mut v: web.View<Press>) {
+    v.cls("div", "menu") { v =>
+        v.cls_text("div", "menu__title", "Save")
+        v.cls_text("div", "menu__text", "The game saves itself. This is the same save as text: copy it to keep it or move it to another device.")
+        v.field("export", "Save text", m.export, kind: .Area, class: "menu__box", readonly: true) { move text => .ImportText(text) }
+        v.button("copy", "Copy the save", .CopySave, class: "btn")
+        v.cls_text("div", "menu__title", "Load")
+        v.field("import", "Paste a save here", m.import, kind: .Area, class: "menu__box", placeholder: "Paste a save here") { move text => .ImportText(text) }
+        v.button("import-go", "Load this save", .Import, class: "btn", disabled: m.import.is_empty())
+        v.cls_text("div", "menu__title", "New game")
+        v.button("new", if m.armed { "Tap again to erase this factory" } else { "Start a new game" }, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })
+        v.button("close", "Back to the game", .Menu, class: "btn is-on")
+    }
+}
+
 /// Draws the whole HUD: objective and stock at the top, selection panel, notice, and the
 /// dock with the tools on its first row and the buildings on its second.
 pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
@@ -180,6 +220,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
         draw_goal(h, mut v)
         draw_stock(h, mut v)
     }
+    if h.menu.open { draw_menu(h.menu, mut v) }
     if !h.notice.is_empty() {
         v.cls_text("div", "notice", h.notice)
     }
@@ -192,6 +233,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
             v.button("undo", "Undo", .Undo, class: "btn btn--tool", disabled: !h.can_undo)
             v.button("pause", if h.paused { "Play" } else { "Pause" }, .Pause, class: on_class("btn btn--tool", h.paused))
             v.button("speed", "x${h.speed}", .Speed, class: "btn btn--tool", label: "Speed")
+            v.button("menu", "\u{2630}", .Menu, class: on_class("btn btn--icon", h.menu.open), label: "Menu")
         }
         v.cls("div", "dock__row") { v =>
             for i in 0..factory.content.KIND_COUNT {

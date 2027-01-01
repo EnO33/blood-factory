@@ -9,8 +9,9 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 
 - **Play:** https://eno33.github.io/blood-factory/
 - **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today the five levels can be played
-  by touch and the game saves itself; export, import and the tutorial are not there yet.
-  The go/no-go rendering prototype stays at `/proto/`.
+  by touch, the game saves itself and a save can be exported and imported as text; the
+  tutorial and the debug overlay are not there yet. The go/no-go rendering prototype stays
+  at `/proto/`.
 
 ## How to play
 
@@ -25,6 +26,7 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 | Undo | take back the last edit, a whole traced line at once |
 | Select an assembler | choose what it makes (wire, gear or circuit) or remove it |
 | Pause, x1 | stop time, or run it at x2 or x4 |
+| Menu (the three bars) | copy the save as text, paste a save to load it, start a new game |
 
 No application JavaScript is written by hand: the game is a freestanding WebAssembly module
 and the only JS in the page is blood-web's own runtime.

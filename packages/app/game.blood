@@ -25,6 +25,10 @@ pub struct State {
     /// Frames since the HUD was last redrawn.
     pub hud_age: u32
     pub saving: Saving
+    pub menu: factory.ui.Menu
+    /// The seed the host gave at mount, and how many games were started from it.
+    pub seed: u64
+    pub games: u64
     /// The time of the last frame, on the frame clock.
     pub now_ms: f64
     /// The WebGL context is lost: nothing can be drawn until it is restored.
@@ -65,6 +69,9 @@ pub fn new_game() -> State needs { Random } {
         notice_frames: 0u32,
         hud_age: 0u32,
         saving: Saving {},
+        menu: factory.ui.Menu {},
+        seed: 0,
+        games: 0,
         now_ms: 0.0,
         context_lost: false,
     }
@@ -80,6 +87,7 @@ pub fn on_mount(mut s: State, env: web.Env, mut cmds: web.Cmds<Msg>) {
     provide { Random.Fixed(high ^ low) } {
         s = new_game()
     }
+    s.seed = high ^ low
     // The answer comes back as `Msg.Stored`; until then nothing is saved.
     cmds.storage_get(SAVE_KEY)
 }
@@ -96,16 +104,20 @@ priv fn flush(writes: Vec<(str, str)>, mut cmds: web.Cmds<Msg>) {
     for i in 0..writes.len() { cmds.storage_set(writes[i].0, writes[i].1) }
 }
 
+/// Continues with `world`: a loaded save or a new game. Undo history and the selection
+/// belong to the game that was on screen, so they start afresh.
+priv fn adopt(mut s: State, move world: factory.sim.World) {
+    s.camera = factory.render.Camera.centered(world.width(), world.height()).resized(s.camera.width, s.camera.height)
+    s.world = move world
+    s.history = factory.sim.History.new()
+    s.editor = factory.ui.Editor.new()
+}
+
 /// The stored save arrived: continue that game, or keep the new one.
 priv fn stored(mut s: State, text: Option<str>) needs { Storage } {
     match s.saving.load(text) {
         .Nothing => {}
-        .Game(world) => {
-            s.camera = factory.render.Camera.centered(world.width(), world.height()).resized(s.camera.width, s.camera.height)
-            s.world = move world
-            s.history = factory.sim.History.new()
-            s.editor = factory.ui.Editor.new()
-        }
+        .Game(world) => adopt(mut s, move world),
         .Unreadable(why) => notify(mut s, "${why.message()} A new game was started."),
     }
 }
@@ -175,7 +187,37 @@ priv fn gestures(mut s: State, done: Vec<factory.ui.Gesture>) -> bool {
 
 priv fn point(e: web.PointerEvent) -> factory.ui.Point { factory.ui.Point { x: e.x, y: e.y } }
 
-priv fn press(mut s: State, p: factory.ui.Press) {
+/// Opens or closes the menu. Opening it writes the game out as text for the export box.
+priv fn toggle_menu(mut s: State) {
+    s.menu = if s.menu.open { factory.ui.Menu {} } else { factory.ui.Menu { open: true, export: factory.persistence.encode(s.world) } }
+}
+
+/// Loads the save pasted into the import box.
+priv fn import(mut s: State) {
+    match factory.persistence.decode(s.menu.import.trim()) {
+        .Ok(world) => {
+            adopt(mut s, move world)
+            s.saving.edited()
+            s.menu = factory.ui.Menu {}
+            notify(mut s, "Save loaded.")
+        }
+        .Err(why) => notify(mut s, why.message()),
+    }
+}
+
+/// Starts a new game on a map nobody has seen: the host's seed, stirred once more for
+/// every game started from it.
+priv fn restart(mut s: State) {
+    s.games += 1
+    let world = provide { Random.Fixed(std.rand.splitmix_word(s.seed, s.games)) } { new_game().world }
+    adopt(mut s, move world)
+    s.saving.edited()
+    s.pace = Pace {}
+    s.menu = factory.ui.Menu {}
+    notify(mut s, "New game.")
+}
+
+priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
     match p {
         .Pick(tool) => s.editor.pick(tool),
         .Rotate => {
@@ -195,6 +237,16 @@ priv fn press(mut s: State, p: factory.ui.Press) {
         .Remove => {
             let refused = s.editor.remove_selected(mut s.world, mut s.history)
             tell(mut s, refused)
+        }
+        .Menu => toggle_menu(mut s),
+        .CopySave => {
+            cmds.clipboard_write(s.menu.export)
+            notify(mut s, "Save copied.")
+        }
+        .ImportText(text) => s.menu.import = move text,
+        .Import => import(mut s),
+        .NewGame => {
+            if s.menu.armed { restart(mut s) } else { s.menu.armed = true }
         }
     }
 }
@@ -216,7 +268,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Up(e) => gestures(mut s, s.gestures.up(e.pointer_id)),
         .Cancel(e) => gestures(mut s, s.gestures.cancel(e.pointer_id)),
         .Hud(p) => {
-            press(mut s, p)
+            press(mut s, move p, mut cmds)
             true
         }
         .Stored(text) => {
@@ -249,6 +301,7 @@ pub fn hud(s: State) -> factory.ui.Hud {
         paused: s.pace.paused,
         speed: s.pace.speed,
         notice: s.notice.clone(),
+        menu: s.menu.clone(),
     })
 }
 
