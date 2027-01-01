@@ -171,6 +171,26 @@ What was checked before starting, because the later steps depend on it:
   pixels the ground shader has to fill. The choice is stored with the other
   preferences.
 
+## A second plan: what the owner asked for next, and what each can be here
+
+The owner asked for detailed models, PBR materials, planar reflections, rim lighting,
+volumetric light and impact effects. These are terms from 3D rendering, and this game is
+flat sprites seen from straight above, painted by code. Each is done as far as that
+allows, and this section says what each one really is here.
+
+- **PBR materials.** *Done, in the sense that matters: a surface is described by what it
+  is, not by how bright to draw it.* The second atlas now holds, for every pixel, the
+  normal's x and y, how rough the surface is and how much of a metal (`surface` in
+  `relief.blood`); the normal's z follows from x and y. The sprite shader lights from
+  that: a rough surface scatters the light by how squarely it faces it; a metal has no
+  colour of its own and shows the sky above it, tinted; the highlight is tight on a
+  smooth surface and absent on a rough one, white on paint and glass and the metal's
+  own colour on metal. It is not a measured BRDF and nothing is energy-conserving: the
+  painted colour still carries the shading that was painted into it, and a flat matte
+  surface is returned exactly as painted.
+- **Rim lighting.** *Done.* A cold light from behind, opposite the fixed one, catches
+  the edges that turn away from the viewer, strongest on what is smooth.
+
 ## What this is not
 
 It is not a AAA game, and no amount of shader work will make it one: those have art

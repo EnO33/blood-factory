@@ -146,32 +146,64 @@ void main() {
     return;
   }
   if (u_relief.x > 0.5) {
-    // The surface's normal, from its own cell to the map: through the bend, then the
+    // The surface under this pixel: which way it faces, how rough it is, how much of a
+    // metal. The normal goes from its own cell to the map: through the bend, then the
     // way the sprite is turned.
-    vec4 relief = texture(u_normals, uv);
-    vec3 n = relief.xyz * 2.0 - 1.0;
-    vec2 flat_n = n.x * right + n.y * down;
-    flat_n = vec2(flat_n.x * v_turn.x - flat_n.y * v_turn.y, flat_n.x * v_turn.y + flat_n.y * v_turn.x);
-    n = normalize(vec3(flat_n, n.z));
+    vec4 surf = texture(u_normals, uv);
+    vec2 tilt = surf.xy * 2.0 - 1.0;
+    tilt = tilt.x * right + tilt.y * down;
+    tilt = vec2(tilt.x * v_turn.x - tilt.y * v_turn.y, tilt.x * v_turn.y + tilt.y * v_turn.x);
+    vec3 n = normalize(vec3(tilt, sqrt(max(1.0 - dot(tilt, tilt), 0.0)) + 0.0001));
+    float rough = surf.z;
+    float metal = surf.w;
+    vec3 eye = vec3(0.0, 0.0, 1.0);
     // One light, fixed, high in the top left: the same one that lights the land.
     vec3 light = normalize(vec3(-0.50, -0.62, 0.60));
-    float facing = dot(n, light);
-    // A surface that faces the viewer keeps the tone it was painted in.
-    paint.rgb *= clamp((0.42 + 0.9 * max(facing, 0.0)) / (0.42 + 0.9 * light.z), 0.0, 1.9);
-    // Metal throws the light back where it faces half way between light and eye.
-    float glint = pow(max(dot(n, normalize(light + vec3(0.0, 0.0, 1.0))), 0.0), 28.0);
-    paint.rgb += vec3(1.0, 0.96, 0.88) * glint * relief.a * 0.55 * paint.a * (1.0 - step(0.999, n.z));
-    // The lamps light what faces them: a machine next to a furnace is warm on that side.
+    // What was painted is the surface's own colour (held times its cover).
+    vec3 base = paint.rgb;
+    // A rough surface scatters the light: it is lit by how squarely it faces it. One that
+    // faces the viewer keeps exactly the tone it was painted in.
+    vec3 matte = base * clamp((0.42 + 0.9 * max(dot(n, light), 0.0)) / (0.42 + 0.9 * light.z), 0.0, 1.9);
+    // A metal has no colour of its own to scatter: it shows what is above it, tinted.
+    // What is above is the night sky, brighter towards the light.
+    vec3 bounce = reflect(-eye, n);
+    float sky = mix(0.35, 1.75, smoothstep(-0.35, 0.95, dot(bounce, light)));
+    float sky_flat = mix(0.35, 1.75, smoothstep(-0.35, 0.95, light.z));
+    vec3 mirror = base * mix(sky / sky_flat, 1.0, rough * rough);
+    vec3 lit = mix(matte, mirror, metal);
+    // The highlight: tight and bright on a smooth surface, gone on a rough one, white on
+    // paint and glass, the metal's own colour on metal.
+    float smooth_ = 1.0 - rough;
+    float tight = 4.0 + 220.0 * smooth_ * smooth_;
+    vec3 half_way = normalize(light + eye);
+    float glint = pow(max(dot(n, half_way), 0.0), tight) * (tight + 8.0) / 60.0 * smooth_ * smooth_;
+    vec3 glint_tint = mix(vec3(1.0, 0.96, 0.88) * paint.a, base * 2.2 + vec3(0.12) * paint.a, metal);
+    // Only what is tilted or truly smooth glints: a flat matte sprite is left alone.
+    lit += glint_tint * glint * max(dot(n, light), 0.0) * (1.0 - step(0.9999, n.z) * step(0.5, rough));
+    // Rim light: a cold light from behind, opposite the fixed one, catches the edges
+    // that turn away from the viewer.
+    vec3 behind = normalize(vec3(0.55, 0.68, 0.30));
+    float rim = pow(1.0 - n.z, 1.6) * max(dot(n, behind), 0.0);
+    // (Strongest on what is smooth; leaves and rock only take a little of it.)
+    lit += vec3(0.36, 0.52, 0.85) * rim * (0.25 + 0.75 * smooth_) * 0.9 * paint.a;
+    // The lamps light what faces them: a machine next to a furnace is warm on that side,
+    // and a smooth surface throws the lamp back.
     vec3 lamps = vec3(0.0);
+    vec3 sparks = vec3(0.0);
     for (int i = 0; i < 8; i++) {
       vec4 lamp = u_lights[i];
       if (lamp.w <= 0.0) { continue; }
       vec3 to = vec3(lamp.xy - v_world, 0.45);
       float near = max(1.0 - length(to.xy) / lamp.z, 0.0);
-      lamps += u_tints[i].rgb * (near * near * lamp.w * max(dot(n, normalize(to)), 0.0));
+      vec3 way = normalize(to);
+      float power = near * near * lamp.w;
+      lamps += u_tints[i].rgb * (power * max(dot(n, way), 0.0));
+      sparks += u_tints[i].rgb * (power * pow(max(dot(n, normalize(way + eye)), 0.0), tight) * smooth_ * smooth_ * 1.5);
     }
     // (Light itself, drawn with no cover, is not lit.)
-    paint.rgb += paint.rgb * lamps * 1.9 * step(0.001, paint.a);
+    float solid = step(0.001, paint.a);
+    lit += (base * lamps * 1.9 * mix(1.0, 0.45, metal) + glint_tint * sparks) * solid;
+    paint.rgb = mix(paint.rgb, lit, solid);
   }
   o_color = paint * v_opacity * cover;
 }

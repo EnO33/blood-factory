@@ -718,10 +718,11 @@ test "the atlas of normals is flat where nothing stands and slopes at the edge o
     let (rx, _, _, _) = atlas_pixel(normals, .Assembler, CELL_PX * 57u32 / 64u32, row)
     let (_, ty, _, _) = atlas_pixel(normals, .Assembler, CELL_PX / 2u32, CELL_PX * 7u32 / 64u32)
     assert lx < 100u8 && rx > 156u8 && ty < 100u8 && apart(ly, 128u8) < 12
-    // Metal shines: the alpha carries how much.
-    assert la > 100u8 && la < 130u8
+    // A painted casing is part metal: the alpha carries how much.
+    assert la > 80u8 && la < 100u8
     let (fx, fy, fz, _) = atlas_pixel(normals, .Assembler, CELL_PX * 11u32 / 64u32, row)
-    assert apart(fx, 128u8) < 6 && apart(fy, 128u8) < 6 && fz > 250u8
+    // (The third channel is how rough the surface is: a worn casing, a little over half.)
+    assert apart(fx, 128u8) < 6 && apart(fy, 128u8) < 6 && fz > 130u8 && fz < 150u8
     // A conveyor's normals join from its last row to its first, like its picture.
     for px in 0..CELL_PX {
         let (x0, y0, _, _) = atlas_pixel(normals, .Conveyor, px, 0u32)
@@ -729,7 +730,7 @@ test "the atlas of normals is flat where nothing stands and slopes at the edge o
         // (The ribs slope steeply: a row and the next differ by a good part of a rib.)
         assert apart(x0, x1) <= 6 && apart(y0, y1) <= 50
     }
-    // Its rails shine, its rubber does not.
+    // Its rails are bare metal, its rubber is not.
     let (_, _, _, rail) = atlas_pixel(normals, .Conveyor, CELL_PX * 9u32 / 64u32, row)
     let (_, _, _, bed) = atlas_pixel(normals, .Conveyor, CELL_PX / 2u32, row)
     assert rail > 150u8 && bed < 30u8

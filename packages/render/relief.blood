@@ -110,16 +110,27 @@ priv fn domes(x: f32, y: f32, parts: [(f32, f32, f32)], top: f32) -> f32 {
     highest
 }
 
-/// How shiny sprite `s` is at (`x`, `y`), from 0 (wood, rubber, rock) to 1 (polished).
-pub fn shine(s: Sprite, x: f32, y: f32) -> f32 {
+/// What the surface of sprite `s` is made of at (`x`, `y`), as light sees it: how rough
+/// it is, from 0 (a mirror) to 1 (chalk), and how much of a metal, from 0 (paint, wood,
+/// rubber, rock) to 1 (bare metal). Rough and not a metal is how every flat sprite is
+/// taken: such a surface is shown exactly as it was painted.
+pub fn surface(s: Sprite, x: f32, y: f32) -> (f32, f32) {
     match s {
-        .Miner | .MinerBusy | .Drill | .DrillBusy | .Furnace | .FurnaceLit | .Assembler | .AssemblerBusy => 0.45,
-        .Foundry | .FoundryLit | .Smelter | .SmelterLit | .Factory | .FactoryBusy | .Complex | .ComplexBusy | .Excavator | .ExcavatorBusy => 0.6,
-        // The rails shine, the rubber does not.
-        .Conveyor | .Express | .Turbo | .Splitter | .Merger | .Sorter => if std.f32.abs(x) > 0.64 { 0.7 } else { 0.06 },
-        .Cog | .ItemIronPlate | .ItemCopperPlate | .ItemGlass => 0.85,
-        .ItemIronOre | .ItemCopperOre | .ItemCoal | .ItemSulfur => 0.5,
-        _ => 0.0,
+        // Painted casings: the paint is worn, and metal shows through it.
+        .Miner | .MinerBusy | .Furnace | .FurnaceLit | .Assembler | .AssemblerBusy => (0.55, 0.35),
+        // The heavier tiers are bare dark steel.
+        .Drill | .DrillBusy | .Foundry | .FoundryLit | .Factory | .FactoryBusy => (0.42, 0.7),
+        .Smelter | .SmelterLit | .Complex | .ComplexBusy | .Excavator | .ExcavatorBusy => (0.34, 0.85),
+        // Rails are polished by what runs past them; rubber drinks the light.
+        .Conveyor | .Express | .Turbo | .Splitter | .Merger | .Sorter => if std.f32.abs(x) > 0.64 { (0.28, 1.0) } else { (0.92, 0.0) },
+        .Storage | .Dispenser => (0.82, 0.0),
+        .Cog | .ItemGear => (0.25, 1.0),
+        .ItemIronPlate | .ItemCopperPlate | .ItemSteel | .ItemPipe => (0.3, 1.0),
+        .ItemGlass | .ItemLens => (0.06, 0.0),
+        .ItemIronOre | .ItemCopperOre => (0.5, 0.6),
+        .ItemCoal | .ItemSulfur => (0.35, 0.0),
+        .ItemStone | .ItemSand | .Stones => (0.9, 0.0),
+        _ => (1.0, 0.0),
     }
 }
 
@@ -127,9 +138,9 @@ pub fn shine(s: Sprite, x: f32, y: f32) -> f32 {
 /// tile, so a machine half a tile high would hide its neighbours. This flattens it.
 priv const STEEPNESS: f32 = 1.5
 
-/// Paints the atlas of normals, cell for cell like `paint_atlas`: red and green are the
+/// Paints the atlas of surfaces, cell for cell like `paint_atlas`: red and green are the
 /// normal's x and y (to the right and down the cell) from -1 to 1 stored as 0 to 255, blue
-/// its z (towards the viewer), alpha how shiny the surface is.
+/// how rough the surface is and alpha how much of a metal.
 pub fn paint_normals() -> Vec<u8> {
     let width = ATLAS_COLS * CELL_PX
     let height_px = ATLAS_ROWS * CELL_PX
@@ -139,6 +150,7 @@ pub fn paint_normals() -> Vec<u8> {
         out[i * 4] = 128u8
         out[i * 4 + 1] = 128u8
         out[i * 4 + 2] = 255u8
+        out[i * 4 + 3] = 0u8
     }
     let side = CELL_PX.to_u64()
     let heights: Vec<f32> = Vec.filled(side * side, 0.0f32)
@@ -169,10 +181,13 @@ pub fn paint_normals() -> Vec<u8> {
                 let at = ((top + py) * width.to_u64() + left + px) * 4
                 out[at] = ((0.0 - dx / length) * 127.0 + 128.0).to_u8()
                 out[at + 1] = ((0.0 - dy / length) * 127.0 + 128.0).to_u8()
-                out[at + 2] = (1.0 / length * 127.0 + 128.0).to_u8()
                 let x = (px.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
                 let y = (py.to_f32() + 0.5) / CELL_PX.to_f32() * 2.0 - 1.0
-                out[at + 3] = (shine(s, x, y) * 255.0).to_u8()
+                // The normal's z follows from its x and y, which leaves two channels for
+                // what the surface is made of.
+                let (rough, metal) = surface(s, x, y)
+                out[at + 2] = (rough * 255.0).to_u8()
+                out[at + 3] = (metal * 255.0).to_u8()
             }
         }
     }
