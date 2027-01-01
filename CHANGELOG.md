@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Cloud shadows drift over the map; shrubs and stones dot the bare ground; the turning
+  cog of miners and assemblers is a proper toothed wheel.
 - The camera has inertia: the map glides on after a push, slows down, and stops under a
   finger or at the edge of the map.
 - Conveyors that turn are drawn as curves, and items follow the curve.

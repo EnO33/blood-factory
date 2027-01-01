@@ -63,17 +63,19 @@ pub enum Sprite {
     Cog
     Glow
     Puff
+    Shrub
+    Stones
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 46] = [
+pub const SPRITES: [Sprite; 48] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
     .OreStone, .ItemStone, .ItemBrick, .ItemSteel, .ItemMotor, .ItemFrame, .ItemModule, .ItemRobot,
     .Dispenser, .MarkStarved, .MarkBlocked, .Express,
     .ToolSelect, .ToolErase, .ToolFacing, .ToolUndo, .ToolPause, .ToolPlay,
-    .Shadow, .Cog, .Glow, .Puff,
+    .Shadow, .Cog, .Glow, .Puff, .Shrub, .Stones,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -125,6 +127,8 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .Cog => 43u32,
         .Glow => 44u32,
         .Puff => 45u32,
+        .Shrub => 46u32,
+        .Stones => 47u32,
     }
 }
 
@@ -234,6 +238,14 @@ priv fn gear(x: f32, y: f32, radius: f32, teeth: f32) -> f32 {
     let wave = std.f32.cos(std.f32.atan2(y, x) * teeth)
     let outer = cover(r - radius - 0.12 * std.f32.clamp(wave * 3.0, -1.0, 1.0))
     outer * (1.0 - cover(r - radius * 0.32))
+}
+
+/// A wheel with `teeth` square teeth standing `tooth` proud of a disc of radius `radius`.
+priv fn wheel(x: f32, y: f32, radius: f32, tooth: f32, teeth: f32) -> f32 {
+    let r = std.f32.hypot(x, y)
+    // 1 on a tooth, 0 between two, with steep sides.
+    let on = std.f32.clamp(std.f32.cos(std.f32.atan2(y, x) * teeth) * 4.0 + 0.5, 0.0, 1.0)
+    cover(r - radius - tooth * on)
 }
 
 /// The body every machine shares: a rounded plate with a lighter top edge and a notch at the
@@ -434,10 +446,37 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
         }
         .Shadow => shadow(x, y),
         .Cog => {
-            // The part that turns on a working miner or assembler: a bright cog on a dark one.
-            let p = over(CLEAR, rgb(0.2, 0.13, 0.03), gear(x, y, 0.37, 8.0))
-            p = over(p, lit(rgb(0.98, 0.8, 0.32), x * 2.2, y * 2.2, 1.0), gear(x, y, 0.33, 8.0))
-            over(p, rgb(0.32, 0.22, 0.06), disc(x, y, 0.0, 0.0, 0.07))
+            // The part that turns on a working miner or assembler: a brass wheel with ten
+            // square teeth, a darker rim round it, spokes cut out and a hub.
+            let p = over(CLEAR, rgb(0.16, 0.1, 0.02), wheel(x, y, 0.36, 0.1, 10.0))
+            p = over(p, lit(rgb(0.98, 0.8, 0.32), x * 2.0, y * 2.0, 1.0), wheel(x, y, 0.33, 0.085, 10.0))
+            p = over(p, rgb(0.62, 0.44, 0.1), disc(x, y, 0.0, 0.0, 0.24) * (1.0 - disc(x, y, 0.0, 0.0, 0.2)))
+            p = over(p, rgb(0.2, 0.13, 0.03), disc(x, y, 0.0, 0.0, 0.12))
+            over(p, rgb(0.98, 0.86, 0.5), disc(x, y, 0.0, 0.0, 0.06))
+        }
+        .Shrub => {
+            // A bush seen from above: a dark skirt, then leaves lit on top.
+            let p = over(CLEAR, Paint { r: 0.02, g: 0.05, b: 0.03, a: 0.5 }, disc(x, y, 0.05, 0.1, 0.62))
+            let leaves: [(f32, f32, f32); 5] = [(-0.25, -0.1, 0.36), (0.22, -0.2, 0.32), (0.05, 0.22, 0.38), (-0.12, 0.3, 0.26), (0.32, 0.18, 0.26)]
+            for i in 0..leaves.len() {
+                let (lx, ly, lr) = leaves[i]
+                p = over(p, rgb(0.1, 0.27, 0.15), disc(x, y, lx, ly + 0.03, lr))
+                p = over(p, rgb(0.2, 0.44, 0.24), disc(x, y, lx, ly, lr * 0.82))
+                p = over(p, rgb(0.36, 0.62, 0.34), disc(x, y, lx - lr * 0.25, ly - lr * 0.28, lr * 0.35))
+            }
+            p
+        }
+        .Stones => {
+            // Three grey stones, each with its shadow and a pale top.
+            let stones: [(f32, f32, f32); 3] = [(-0.2, 0.1, 0.34), (0.3, -0.15, 0.24), (0.25, 0.32, 0.18)]
+            let p = CLEAR
+            for i in 0..stones.len() {
+                let (sx, sy, sr) = stones[i]
+                p = over(p, Paint { r: 0.0, g: 0.0, b: 0.0, a: 0.45 }, disc(x, y, sx + 0.05, sy + 0.07, sr))
+                p = over(p, rgb(0.4, 0.42, 0.45), disc(x, y, sx, sy, sr * 0.92))
+                p = over(p, rgb(0.62, 0.64, 0.67), disc(x, y, sx - sr * 0.22, sy - sr * 0.25, sr * 0.5))
+            }
+            p
         }
         // Light: a warm colour that fades out from the middle. `paint_atlas` stores it
         // without cover, so that it adds to what is under it instead of hiding it.
