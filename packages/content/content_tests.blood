@@ -1,0 +1,90 @@
+namespace factory.content
+
+test "item, ore, kind and recipe indexes match their tables" {
+    for i in 0..ITEM_COUNT { assert ITEMS[i].index() == i && Item.from_index(i) == .Some(ITEMS[i]) }
+    for i in 0..ORES.len() { assert ORES[i].index() == i && Ore.from_index(i) == .Some(ORES[i]) }
+    for i in 0..KIND_COUNT { assert KINDS[i].index() == i && Kind.from_index(i) == .Some(KINDS[i]) }
+    for i in 0..RECIPE_COUNT { assert RECIPE_LIST[i].index() == i && Recipe.from_index(i) == .Some(RECIPE_LIST[i]) }
+}
+
+test "out-of-range indexes are rejected, not trapped" {
+    assert Item.from_index(ITEM_COUNT) == .None
+    assert Ore.from_index(3) == .None
+    assert Kind.from_index(KIND_COUNT) == .None
+    assert Recipe.from_index(std.u64.MAX) == .None
+}
+
+test "spec tables are in enum order" {
+    for i in 0..RECIPE_COUNT { assert RECIPES[i].recipe == RECIPE_LIST[i] }
+    assert COSTS.len() == KIND_COUNT
+    assert LEVELS.len() == LEVEL_COUNT
+}
+
+test "every recipe runs in a furnace or an assembler, takes time and makes something" {
+    for i in 0..RECIPE_COUNT {
+        let r = RECIPES[i]
+        assert r.machine == .Furnace || r.machine == .Assembler
+        assert r.ticks > 0u32 && r.output.count > 0u32
+        assert r.inputs[0].count > 0u32
+        assert r.needs(r.output.item) == 0u32
+    }
+    assert DEFAULT_ASSEMBLER_RECIPE.spec().machine == .Assembler
+}
+
+/// True when `item` can be obtained starting from ore deposits alone.
+fn producible(item: Item, depth: u64) -> bool {
+    for i in 0..ORES.len() {
+        if ORES[i].item() == item { return true }
+    }
+    if depth == 0 { return false }
+    for i in 0..RECIPE_COUNT {
+        let r = RECIPES[i]
+        if r.output.item == item {
+            let ok = true
+            for k in 0..r.inputs.len() {
+                if r.inputs[k].count > 0u32 && !producible(r.inputs[k].item, depth - 1) { ok = false }
+            }
+            if ok { return true }
+        }
+    }
+    false
+}
+
+test "every item is producible from ore" {
+    for i in 0..ITEM_COUNT { assert producible(ITEMS[i], RECIPE_COUNT) }
+}
+
+test "every level has a goal that can be produced, and building costs can be paid" {
+    for i in 0..LEVEL_COUNT {
+        assert LEVELS[i].goals[0].count > 0u32
+        for k in 0..LEVELS[i].goals.len() {
+            if LEVELS[i].goals[k].count > 0u32 { assert producible(LEVELS[i].goals[k].item, RECIPE_COUNT) }
+        }
+    }
+    for i in 0..KIND_COUNT {
+        let cost = KINDS[i].cost()
+        assert cost[0].count > 0u32
+        for k in 0..cost.len() {
+            if cost[k].count > 0u32 { assert producible(cost[k].item, RECIPE_COUNT) }
+        }
+    }
+}
+
+test "the starting stock pays for a first production line" {
+    // Two miners, a furnace, a storage and twenty conveyors.
+    let need = 2u32 * Kind.Miner.cost()[0].count + Kind.Furnace.cost()[0].count
+        + Kind.Storage.cost()[0].count + 20u32 * Kind.Conveyor.cost()[0].count
+    assert STARTING_STOCK[0].item == .IronPlate && STARTING_STOCK[0].count >= need
+}
+
+test "every item, building and level has display text" {
+    for i in 0..ITEM_COUNT { assert !ITEMS[i].name().is_empty() }
+    for i in 0..KIND_COUNT { assert !KINDS[i].name().is_empty() && !KINDS[i].summary().is_empty() }
+    for i in 0..=LEVEL_COUNT { assert !level_title(i).is_empty() && !level_hint(i).is_empty() }
+    assert level_title(LEVEL_COUNT) == "Free play"
+}
+
+test "the map size limits fit the position type" {
+    assert DEFAULT_MAP_SIDE <= MAX_MAP_SIDE
+    assert MAX_MAP_SIDE.to_u64() <= std.u16.MAX.to_u64()
+}

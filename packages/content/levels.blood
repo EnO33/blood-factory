@@ -1,0 +1,63 @@
+/// Levels: the five objectives, then free play.
+namespace factory.content
+
+/// One objective. A goal is met when that many items were delivered to storage since the
+/// level started.
+@derive(Copy, Eq, Show)
+pub struct LevelSpec {
+    /// Deliveries required. Unused slots are `NO_STACK`.
+    pub goals: [Stack; 3]
+    /// Added to the stock when the level is completed.
+    pub reward: [Stack; 2]
+}
+
+/// Number of levels before free play.
+pub const LEVEL_COUNT: u64 = 5
+
+/// The levels in order. Completing the last one starts free play.
+pub const LEVELS: [LevelSpec; 5] = [
+    LevelSpec {
+        goals: [Stack { item: .IronPlate, count: 20u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 40u32 }, NO_STACK],
+    },
+    LevelSpec {
+        goals: [Stack { item: .CopperPlate, count: 20u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 40u32 }, Stack { item: .CopperPlate, count: 10u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Gear, count: 20u32 }, Stack { item: .Wire, count: 40u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 60u32 }, Stack { item: .CopperPlate, count: 20u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Circuit, count: 15u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 80u32 }, Stack { item: .CopperPlate, count: 20u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Gear, count: 50u32 }, Stack { item: .Circuit, count: 30u32 }, NO_STACK],
+        reward: [NO_STACK, NO_STACK],
+    },
+]
+
+/// Title of level `index` (0-based); free play past the last level.
+pub fn level_title(index: u64) -> str {
+    match index {
+        0 => "First plates",
+        1 => "Copper",
+        2 => "Parts",
+        3 => "Circuits",
+        4 => "Full production",
+        _ => "Free play",
+    }
+}
+
+/// One sentence shown with the objective of level `index` (0-based).
+pub fn level_hint(index: u64) -> str {
+    match index {
+        0 => "Feed a furnace with iron ore and coal, and send the plates to a storage.",
+        1 => "Copper ore smelts the same way. Keep the iron line running.",
+        2 => "Assemblers turn plates into gears and wire. Tap one to choose its recipe.",
+        3 => "A circuit needs one iron plate and three wires: feed both into one assembler.",
+        4 => "Scale up: split your plate lines to feed several assemblers at once.",
+        _ => "All objectives met. Build whatever you like.",
+    }
+}

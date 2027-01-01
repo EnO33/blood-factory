@@ -1,0 +1,8 @@
+/// Game data: items, recipes, buildings, levels and balance constants. Pure typed tables with
+/// no behaviour beyond lookups, so balancing never touches simulation code.
+Package {
+    name: "factory.content"
+    src: "."
+    caps: []
+    test_caps: []
+}

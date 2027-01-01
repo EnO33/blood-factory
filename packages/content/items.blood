@@ -1,0 +1,99 @@
+/// Items: everything that travels on a conveyor or sits in a stock.
+namespace factory.content
+
+/// An item kind. The order is the index used by per-item arrays and by the save format:
+/// append new items at the end and never reorder.
+@derive(Copy, Eq, Hash, Show)
+pub enum Item {
+    IronOre
+    CopperOre
+    Coal
+    IronPlate
+    CopperPlate
+    Wire
+    Gear
+    Circuit
+}
+
+/// Number of item kinds; the length of every per-item array.
+pub const ITEM_COUNT: u64 = 8
+
+/// Every item, in index order.
+pub const ITEMS: [Item; 8] = [.IronOre, .CopperOre, .Coal, .IronPlate, .CopperPlate, .Wire, .Gear, .Circuit]
+
+/// Position of `i` in `ITEMS`.
+pub fn Item.index(i: Item) -> u64 {
+    match i {
+        .IronOre => 0,
+        .CopperOre => 1,
+        .Coal => 2,
+        .IronPlate => 3,
+        .CopperPlate => 4,
+        .Wire => 5,
+        .Gear => 6,
+        .Circuit => 7,
+    }
+}
+
+/// The item at `index`, or `.None` when out of range (for example from a damaged save).
+pub fn Item.from_index(index: u64) -> Option<Item> {
+    if index < ITEM_COUNT { .Some(ITEMS[index]) } else { .None }
+}
+
+/// Display name.
+pub fn Item.name(i: Item) -> str {
+    match i {
+        .IronOre => "Iron ore",
+        .CopperOre => "Copper ore",
+        .Coal => "Coal",
+        .IronPlate => "Iron plate",
+        .CopperPlate => "Copper plate",
+        .Wire => "Wire",
+        .Gear => "Gear",
+        .Circuit => "Circuit",
+    }
+}
+
+/// A quantity of one item. `count == 0` means "no stack" in fixed-size tables.
+@derive(Copy, Eq, Show)
+pub struct Stack {
+    pub item: Item
+    pub count: u32
+}
+
+/// The empty slot used to pad fixed-size stack tables.
+pub const NO_STACK: Stack = Stack { item: .IronOre, count: 0u32 }
+
+/// What a deposit tile yields. The order is the index used by the save format.
+@derive(Copy, Eq, Hash, Show)
+pub enum Ore {
+    Iron
+    Copper
+    Coal
+}
+
+/// Every ore, in index order.
+pub const ORES: [Ore; 3] = [.Iron, .Copper, .Coal]
+
+/// The item a miner extracts from a deposit of this ore.
+pub fn Ore.item(o: Ore) -> Item {
+    match o {
+        .Iron => .IronOre,
+        .Copper => .CopperOre,
+        .Coal => .Coal,
+    }
+}
+
+/// Position of `o` in `ORES`.
+pub fn Ore.index(o: Ore) -> u64 {
+    match o {
+        .Iron => 0,
+        .Copper => 1,
+        .Coal => 2,
+    }
+}
+
+/// The ore at `index`, or `.None` when out of range.
+pub fn Ore.from_index(index: u64) -> Option<Ore> {
+    if index < ORES.len() { .Some(ORES[index]) } else { .None }
+}
