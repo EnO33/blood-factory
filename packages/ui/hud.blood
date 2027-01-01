@@ -76,8 +76,8 @@ pub const TUTORIAL_CARDS: u64 = 4
 pub fn tutorial_card(step: u64, lang: factory.content.Lang) -> str {
     match step {
         0 => lang.pick(
-            "The dotted tiles are deposits: blue-grey iron, orange copper, black coal, pale stone. Pinch to zoom in. Your goal is at the top of the screen.",
-            "Les cases \u{00e0} points sont des gisements : fer gris-bleu, cuivre orange, charbon noir, pierre claire. Pincez pour zoomer. Votre objectif est en haut de l'\u{00e9}cran.",
+            "The rocky outcrops are deposits: blue-grey iron, orange copper, black coal, pale stone. Pinch to zoom in. Your goal is at the top of the screen.",
+            "Les affleurements rocheux sont des gisements : fer gris-bleu, cuivre orange, charbon noir, pierre claire. Pincez pour zoomer. Votre objectif est en haut de l'\u{00e9}cran.",
         ),
         1 => lang.pick(
             "Pick Miner and tap a deposit. Pick Conveyor and drag to trace a line from the miner. Turn sets the way new buildings face.",

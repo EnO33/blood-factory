@@ -141,6 +141,8 @@ discover it.
 
 - [x] Textures: 128-pixel atlas cells, bevelled casings, deposits as outcrops
 
+- [x] Land and deposits painted by the ground shader (grass, earth, relief, outcrops)
+
 ## Not done
 
 Things a reader might assume were done and were not:

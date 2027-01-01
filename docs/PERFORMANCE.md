@@ -100,12 +100,17 @@ ADR 10 changed what a frame costs, and only part of that could be measured here.
   page's suite went from 12 s to 23 s and the whole browser test from 17 s to 34 s, which
   makes it 64% of `verify` (52 s locally). The ground shader does four or five noise
   lookups for every pixel of a 1170 x 2532 canvas; a software renderer pays for each.
+- **Measured again after the land and the deposits moved into the shader:** the game
+  page's suite takes 52 s and the French page's 21 s on the software renderer; the
+  browser test is now most of `verify`. Deposits no longer cost a sprite per tile.
 - **Measured: sprites per frame.** One more per building (its shadow), one per working
   miner and assembler (the turning part), three per working furnace (glow, two puffs).
   A factory of a thousand buildings draws about 2 300 sprites instead of 1 100; the
   prototype held 60 FPS at 50 000 on the owner's phone.
 - **Not measured: the ground shader on a phone's GPU.** It is new work on every pixel of
-  every frame. Nothing here can say what it costs on an iPhone; the debug overlay shows
+  every frame, and it grew: about eight noise lookups, four texture reads and, inside a
+  deposit, nine cells searched. The owner reported the first version of it as smooth
+  on an iPhone 18 Pro Max; this one has not been seen on a device. Nothing here can say what it costs on an iPhone; the debug overlay shows
   the frame rate there. If it is too much, the noise can be dropped to one octave or the
   canvas drawn at a lower resolution: both are one-line changes in the shader and the
   renderer.
