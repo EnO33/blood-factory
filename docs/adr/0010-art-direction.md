@@ -39,6 +39,14 @@ and moss with a factory built on it.
   the fraction of the tick), so a paused game is still and a game at x4 is four times as
   busy, and a frame can be tested without a GPU.
 
+- **A way in.** The page opens on a title screen laid over the game, which is already
+  running behind it, blurred: the name in gold, a turning cog, one large button (Play, or
+  Continue when a saved game was found, with the level it is at) and the languages. The
+  first touch of a session is therefore on a button, which is also what lets the browser
+  start the sound.
+- **Interface with depth.** Panels and buttons carry a highlight along their top edge and
+  a shadow under them, like the machines; what is selected glows in the accent colour.
+
 ## What this is not
 
 It is not a AAA game, and no amount of shader work will make it one: those have art

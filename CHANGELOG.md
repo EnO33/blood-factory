@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- A title screen over the running game, with Play or Continue and the languages. Panels
+  and buttons have highlights and shadows.
 - New look, second part: conveyors run, drills and cogs turn, furnaces glow, flicker and
   smoke. Everything stops when the game is paused.
 - New look, first part: the ground is soil and moss painted by a shader, buildings cast

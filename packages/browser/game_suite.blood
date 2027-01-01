@@ -37,6 +37,15 @@ priv const DISTINCT_COLOURS: str = r#"new Promise((resolve) => requestAnimationF
 /// content hash in their names.
 priv const LOADED_FILES: str = r#"performance.getEntriesByType("resource").map(e => e.name.split("/").pop().replace(/\.[0-9a-f]{12}\./, ".") + " " + (e.encodedBodySize / 1000).toFixed(1) + " KB").join(", ")"#
 
+/// Leaves the title screen by its main button, whose label contains `label`.
+pub fn enter(mut b: Browser, label: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
+    fails { Stuck } {
+    b.wait_for("document.querySelector(\".title .btn--hero\")?.textContent.includes(${quoted(label)})", 20000, "the title screen offers ${label}")?
+    b.tap(b.centre(r#"document.querySelector(".title .btn--hero")"#)?)?
+    b.wait_for(r#"!document.querySelector(".title")"#, 5000, "the title screen closes")?
+}
+
 /// Checks that the canvas backing store is the viewport times the device pixel ratio.
 pub fn check_canvas(mut b: Browser, mut r: Report, page: str)
     needs { std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
@@ -58,7 +67,13 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     // The first frames create the WebGL context and size the canvas.
     b.wait_for("document.getElementById('stage').width === ${VIEW_WIDTH * VIEW_DPR}", 20000, "game canvas sized to the viewport")?
     check_canvas(mut b, mut r, "game")?
+    // The page opens on the title screen, with the game already drawn behind it.
+    b.wait_for(r#"document.querySelector(".title__name")"#, 5000, "the title screen")?
+    let name = b.text(text_of(".title__name"))?
+    r.check(name == "Blood Factory" && !b.holds(r#"document.querySelector(".dock")"#)?, "game: the page opens on the title screen, without the game's controls")
     std.time.sleep(std.time.millis(300))
+    b.screenshot("target/game-title.png")?
+    enter(mut b, "Play")?
     b.screenshot("target/game.png")?
 
     // A new player is shown the tutorial: read it through.
@@ -177,6 +192,8 @@ pub fn test_game(mut b: Browser, mut r: Report, site: str)
     let loaded = b.text(LOADED_FILES)?
     r.check(loaded.contains("game.wasm"), "game: the page loaded ${loaded}")
     b.goto("${site}/")?
+    // A returning player is offered to continue.
+    enter(mut b, "Continue")?
     b.wait_for("${PLATES} === ${left.to_i64()}", 20000, "the saved game is restored after a reload")?
     r.check(true, "game: a reload continues the saved game")
     r.check(!b.holds(r#"document.querySelector(".tutorial")"#)?, "game: a returning player is not shown the tutorial")
@@ -224,6 +241,7 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
     fails { Stuck } {
     b.goto("${site}/fr/")?
+    enter(mut b, "Continuer")?
     b.wait_for(r#"document.querySelector(".goal__title")"#, 20000, "French page mount")?
     r.check(b.text("document.documentElement.lang")? == "fr", "french: the page declares its language")
     let title = b.text(text_of(".goal__title"))?
@@ -243,6 +261,7 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     b.wait_for(r#"document.querySelector(".goal__title").textContent.includes("Level 1")"#, 5000, "the game switches to English")?
     r.check(b.text(r#"localStorage.getItem("blood-factory.lang")"#)? == "en", "french: the chosen language is remembered")
     b.goto("${site}/fr/")?
+    enter(mut b, "Continue")?
     b.wait_for(r#"document.querySelector(".goal__title")?.textContent.includes("Level 1")"#, 20000, "the stored choice wins over the page")?
     r.check(true, "french: a stored choice wins over the page's language")
 
