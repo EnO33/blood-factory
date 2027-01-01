@@ -58,3 +58,28 @@ blood build hello.bw_call -o h.wasm --emit cdylib --target wasm32-unknown-unknow
 Consequence for this project: code running in the browser cannot time itself. Frame time
 comes from blood-web's frame event, and tick cost is measured from outside the module
 (see `docs/ARCHITECTURE.md`, "Performance").
+
+## Tooling in Blood
+
+Repository tooling is written in Blood where that is reasonable (ADR 3).
+
+| Tool | Language | Notes |
+| --- | --- | --- |
+| Site assembly (`packages/site`) | Blood | `web.build.Site` |
+| Build and timed verification (`packages/tools`) | Blood | `std.sys.Process`, `std.time.Timer`, `std.crypto.sha256`, `@derive(cli.Command)`; about 170 lines, worked on the first run |
+| Static server for tests (`tools/lib/serve.ts`) | Bun | see below |
+| Headless browser driver (`tools/lib/cdp.ts`) | Bun | see below |
+| Toolchain install in CI | shell in the CI action | Blood cannot install itself |
+
+What keeps the browser test in Bun for now: it needs a WebSocket client (Chrome DevTools
+Protocol), a child process whose stderr is read while it runs, JSON both ways and an HTTP
+server. Blood has all four on paper (`http`'s WebSocket client, `std.sys.spawn_io`,
+`std.json`, `http`), but `http` pulls in TLS and crypto providers and six capabilities, and
+the port has not been attempted yet. It is tracked in `docs/ROADMAP.md`; this entry will be
+replaced by the result.
+
+Things that went well writing the tools in Blood:
+
+- A Blood program can run `blood` itself as a child process: `blood run factory.tools.main`
+  spawning `blood build` and `blood test` against the same store works.
+- `@derive(cli.Command)` gives `--help`, defaults and usage errors from a struct.

@@ -13,3 +13,4 @@ All notable changes to this project are recorded here. The format follows
   FPS counter, sprite count saved to `localStorage`.
 - Static site builder with GitHub Pages sub-path support.
 - CI (check, lint, test, build, headless browser test) and GitHub Pages deployment.
+- `packages/tools`: build and timed verification written in Blood; CI runs it as one step.
