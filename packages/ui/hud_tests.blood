@@ -98,3 +98,9 @@ test "every tutorial card is illustrated by sprites that exist" {
     // The first card shows the four deposits it names.
     assert tutorial_art(0) == [factory.render.Sprite.OreIron, .OreCopper, .OreCoal, .OreStone]
 }
+
+test "a count that moves swaps between two classes, and zero has none" {
+    assert tick_class("goal__row", 0u32) == "goal__row"
+    assert tick_class("goal__row", 1u32) == "goal__row tick-b" && tick_class("goal__row", 2u32) == "goal__row tick-a"
+    for n in 1..50u32 { assert tick_class("x", n) != tick_class("x", n + 1u32) }
+}

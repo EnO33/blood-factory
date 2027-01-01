@@ -136,6 +136,9 @@ discover it.
 
 - [x] Progress by unlocks: buildings and recipes earned level by level
 
+- [x] Feedback and light: delivery jumps in the HUD, contact shadows, work lights, sparks,
+      dust, storage flash
+
 ## Not done
 
 Things a reader might assume were done and were not:

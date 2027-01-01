@@ -130,9 +130,10 @@ test "a frame draws one sprite per visible deposit and carried item, and two per
     let w = scene(["Mei Ce Ce Ce Se"])?
     let out = std.bytes.Bytes.new()
     // Three leftover deposits of the cleared stress block, one under the new miner; then
-    // each of the five buildings and the shadow it casts; and the miner's turning drill.
+    // each of the five buildings and the shadow it casts, with a second, contact shadow
+    // under the miner and the storage; and the miner's turning drill and its dust.
     let empty = collect(w, above(w), 0.0, Overlay {}, mut out)
-    assert empty - scenery(w, above(w)) == 4u32 + 5u32 + 5u32 + 1u32
+    assert empty - scenery(w, above(w)) == 4u32 + 5u32 + 7u32 + 2u32
     assert out.len() == (empty * INSTANCE_BYTES).to_u64()
     // After 26 ticks the first ore is on the second conveyor.
     w.run(26)
@@ -191,7 +192,7 @@ test "the first frame uploads programs and atlas, later frames only draw" {
     let second = web.GpuBuffer.new()
     r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
     assert first.encoded_len() > second.encoded_len() + (ATLAS_COLS * CELL_PX * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
-    assert r.instance_count() - scenery(w, above(w)) == 11u32
+    assert r.instance_count() - scenery(w, above(w)) == 14u32
     // After a lost context everything is uploaded again.
     r.reset()
     let third = web.GpuBuffer.new()
@@ -268,7 +269,7 @@ test "shadows are drawn after the deposits and before every building" {
         }
         if cells[i] == Sprite.Furnace.cell() || cells[i] == Sprite.Conveyor.cell() { first_building = std.num.min(first_building, i) }
     }
-    assert first_shadow < n.to_u64() && last_shadow - first_shadow == 2 && last_shadow < first_building
+    assert first_shadow < n.to_u64() && last_shadow - first_shadow == 4 && last_shadow < first_building
     // The shadow is soft: black, strongest under the building, gone before its cell's edge.
     let px = paint_atlas()
     let left = Sprite.Shadow.cell() % ATLAS_COLS * CELL_PX
@@ -336,16 +337,20 @@ test "a working furnace glows and smokes, a working miner and assembler turn a c
     let out = std.bytes.Bytes.new()
     // At rest: two drills turning, no fire.
     let idle = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
-    assert count_of(idle, .Cog) == 2 && count_of(idle, .Glow) == 0 && count_of(idle, .Puff) == 0
+    assert count_of(idle, .Cog) == 2 && count_of(idle, .Glow) == 0 && count_of(idle, .Spark) == 0
+    // Each drill raises dust.
+    assert count_of(idle, .Puff) == 2
     assert count_of(idle, .Furnace) == 1 && count_of(idle, .Assembler) == 1
     // Once ore and coal have arrived the furnace burns; later the assembler makes gears.
     w.run(120)
     let burning = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
-    assert count_of(burning, .FurnaceLit) == 1 && count_of(burning, .Glow) == 1 && count_of(burning, .Puff) == 2
+    assert count_of(burning, .FurnaceLit) == 1 && count_of(burning, .Glow) == 1 && count_of(burning, .Puff) >= 2
     w.run(200)
     let making = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
     // (A miner whose ore is not taken stops its drill, so only the assembler's cog is certain.)
     assert count_of(making, .AssemblerBusy) == 1 && count_of(making, .Assembler) == 0 && count_of(making, .Cog) >= 1
+    // A working assembler lights the ground and throws two sparks.
+    assert count_of(making, .GlowCool) == 1 && count_of(making, .Spark) == 2
     // The glow is light: it never hides what is under it, and it stays dim enough to add.
     for i in 0..burning.len() {
         if burning[i].0 == Sprite.Glow.cell() { assert burning[i].1 > 0.2 && burning[i].1 < 0.8 }
@@ -504,10 +509,34 @@ test "a machine with a recipe wears a badge of what it makes, a belt never does"
     let out = std.bytes.Bytes.new()
     let found = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
     assert count_of(found, item_sprite(.IronPlate)) == 0 && count_of(found, item_sprite(.Gear)) == 1
-    // Four buildings cast a shadow each; the badge sits on a dark patch.
-    assert count_of(found, .Shadow) == 4 + 1
+    // Four buildings cast a shadow each, the three machines a contact shadow too; the
+    // badge sits on a dark patch.
+    assert count_of(found, .Shadow) == 4 + 3 + 1
     // Changing the recipe changes the badge.
     assert w.apply(.SetRecipe { at: factory.sim.pos(3u16, 8u16), recipe: .Wire }).is_ok()
     let after = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
     assert count_of(after, item_sprite(.Gear)) == 0 && count_of(after, item_sprite(.Wire)) == 1
+}
+
+test "a storage lights up as an item reaches the end of the belt that feeds it" {
+    let w = scene(["Mei Ce Se"])?
+    let out = std.bytes.Bytes.new()
+    // Nothing on the belt yet.
+    assert arriving(w, 4u32, 8u32, 0.0) == 0.0
+    let seen_dark = false
+    let seen_lit = false
+    let brightest = 0.0
+    for _ in 0..60u32 {
+        w.step()
+        let taking = arriving(w, 4u32, 8u32, 0.5)
+        let glows = count_of(looks(out, collect(w, above(w), 0.5, Overlay {}, mut out)), .Glow)
+        // The light is there exactly when something is arriving.
+        assert (glows == 1) == (taking > 0.0)
+        seen_dark = seen_dark || taking == 0.0
+        seen_lit = seen_lit || taking > 0.0
+        brightest = std.f32.max(brightest, taking)
+    }
+    assert seen_dark && seen_lit && brightest > 0.6 && brightest <= 1.0
+    // A belt that points elsewhere lights nothing: the miner's tile receives nothing.
+    assert arriving(w, 2u32, 8u32, 0.5) == 0.0 && arriving(w, 0u32, 0u32, 0.5) == 0.0
 }
