@@ -65,6 +65,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The land is reworked: tufts of grass with flowers, cracked dry earth with half-sunk
+  stones, relief lit by the fixed light and by the lamps. Two ores that touch meet
+  along a curve.
 - Post-processing: bloom round light sources, a film tone curve, and a grade that is
   cold in the shadows and warm in the lights.
 - Dynamic lights: working furnaces and assemblers light the land and the machines beside

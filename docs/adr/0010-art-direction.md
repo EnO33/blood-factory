@@ -18,20 +18,29 @@ them needs drawn art.
 The game is a **diorama seen from straight above at night**: a small lit table of earth
 and moss with a factory built on it.
 
-- **Ground.** Land painted in the fragment shader from layered value noise: meadow and
-  bare earth in broad patches, grass with blades that lean one way, earth with clods
-  and grit, and relief (every lump is lit from the top left and dark on its other
-  side). Joints between tiles show faintly when zoomed in. The land darkens towards
-  the edge of the map and falls into the dark; the corners of the screen fall off like
-  a lens. No repetition, anchored to the world.
+- **Ground.** Land painted in the fragment shader: meadow and bare earth in broad
+  patches decided by noise, then, up close and on the fine setting, what is strewn on
+  them, from one scatter of points (a point in every cell of a grid, six and a half
+  cells to a tile). In the meadow each point is a tuft: a mound of its own green, dark
+  at its foot where the next one shades it, a flower on a few. In the earth the lines
+  half way between points are cracks where the ground is dry, and some points carry a
+  half-sunk stone. At the border the meadow ends in whole tufts. The ground has a
+  normal (the slope of its lumps, bent by the tuft or the stone on it) and is lit like
+  the sprites: by the fixed light, and by the lamps on the side that faces them. Seen
+  from far, or on the low setting, only the broad strokes are drawn. Joints between
+  tiles show faintly when zoomed in. The land darkens towards the edge of the map and
+  falls into the dark; the corners of the screen fall off like a lens. No repetition,
+  anchored to the world.
 - **Deposits are part of the land.** They are not sprites. The renderer sends the
   shader a texture of one pixel per tile saying which ore lies there; the shader blends
   the four tiles around each pixel, loosens the outline with noise, and inside it paints
   a bed of rock strewn with lumps of ore: a scatter of cells, one lump in each, every
   lump with its own size and outline, broken into flat faces and lit like the land,
   with a highlight on metal, coal and crystal. Sand has ripples instead of lumps, and
-  copper weathers green. A field of ore reads as one outcrop whose edge follows the
-  tiles that carry ore to within a fifth of a tile; the ghost of a miner still says
+  copper weathers green. The map is bent a little by noise before the tiles are looked
+  up, so two ores that touch meet along a curve and not in steps. A field of ore reads
+  as one outcrop whose edge follows the tiles that carry ore to within a quarter of a
+  tile; the ghost of a miner still says
   exactly where it can go. The first look drew a token per tile, then a tile of rock
   per tile: both showed the grid more than the ground.
 - **Light from the viewer.** Every sprite is shaded as if lit from straight above:
