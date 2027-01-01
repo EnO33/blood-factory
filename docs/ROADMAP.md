@@ -4,9 +4,9 @@ State of the project, kept current so a new session can pick up from here.
 Order of work: prototype, CI, sim, content, render, controls, UI, save, levels, performance,
 documentation.
 
-**Version 1 is complete** (2027-01-01): the five levels can be finished (a test plays a
-solution), CI is green, the site is online and deployed from `main`, and the documents
-below are written. What has not been done is listed under "Not done" so nobody has to
+**The game is complete from start to finish** (2027-01-01): ten levels that a test plays
+through, English and French, sound, nine buildings, fifteen items; CI is green, the site
+is online and deployed from `main`, and the documents below are written. What has not been done is listed under "Not done" so nobody has to
 discover it.
 
 ## Done
@@ -116,6 +116,14 @@ Things a reader might assume were done and were not:
   it (`PERFORMANCE.md`, "Frame rate of the game").
 - **Sound is unverified on a phone.** It raises no error in headless Chromium; whether
   iOS Safari lets it play is for the owner to hear (ADR 9). There is no music.
+- **Adding the game to the home screen is unverified on a phone**: the icon and the
+  manifest are tested in Chromium; how iOS shows them, and the full-screen mode, are not.
+- **The ten levels have been played by a test, not by a person.** The solution is real
+  (commands, deposits, costs), but whether the hints are enough and the pace is right is
+  for a player to say.
+- **`/` opens in English** whatever the phone's language; French is at `/fr/` or one tap
+  in the menu away (ADR 8).
+- **A dispenser cannot give out ore, stone or coal**, only what a recipe makes.
 - **Portrait only by design.** Landscape works because the layout is fluid, but nothing
   was tuned for it.
 - **Undo history is not saved.** A reload keeps the factory and forgets the 64 undo steps.
@@ -127,8 +135,12 @@ Things a reader might assume were done and were not:
 
 Not promised, roughly in order of value:
 
-- More recipes and a sixth level; `CONTRIBUTING.md` says how.
+- A filter that sends one kind of item one way and the rest another, and a crossing that
+  lets two belts pass through each other: the two logistics pieces still missing.
+- Unlocking buildings level by level, so the build bar grows with the game.
+- Several save slots.
 - Music (effects exist; ADR 9).
+- A third language: ADR 8 says what it costs.
 - A `--opt 3` build if large factories ever make the tick matter (1.8x faster, 40% larger).
 
 ## How to resume

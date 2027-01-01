@@ -30,9 +30,11 @@ screen. A game started there keeps its own save, separate from Safari's.
 | Select, then tap a building | select it; drag moves the map |
 | Two fingers | move the map; pinch to zoom |
 | Undo | take back the last edit, a whole traced line at once |
-| Select an assembler | choose what it makes (wire, gear or circuit) or remove it |
+| Select a building | see what it holds and why it stopped; choose what an assembler makes or what a dispenser gives out; remove it |
+| Drag the express conveyor over conveyors | upgrade them (costs steel) |
+| Swipe the build bar sideways | reach the buildings that do not fit the screen |
 | Pause, x1 | stop time, or run it at x2 or x4 |
-| Menu (the three bars) | copy the save as text, paste a save to load it, start a new game, switch language, turn the sound off, read the tutorial again, show the debug overlay |
+| Menu (the three bars) | copy the save as text, paste a save to load it, start a new game on a map of the size you choose, switch language, turn the sound off, read the tutorial again, show the debug overlay |
 
 No application JavaScript is written by hand: the game is a freestanding WebAssembly module
 and the only JS in the page is blood-web's own runtime.

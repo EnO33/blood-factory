@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- README and roadmap describe the second half of the game and list what is still
+  unverified on a real phone.
 - The menu shows the figures of the game so far: game time, buildings, and what was made
   of each item.
 - New building: the express conveyor, more than twice as fast, paid for with steel. Dragging
