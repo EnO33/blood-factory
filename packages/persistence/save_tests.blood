@@ -1,0 +1,133 @@
+namespace factory.persistence
+
+/// A small running factory on real deposits, built only with player commands: a miner on
+/// the first deposit tile that has a free row to its east, conveyors, a furnace, a storage.
+fn sample(seed: u64, ticks: u64) -> factory.sim.World fails { factory.sim.BadMap } {
+    let w = factory.sim.World.new(factory.sim.MapConfig { width: 24u32, height: 24u32, seed })?
+    for y in 0..24u16 {
+        for x in 0..16u16 {
+            if w.ore_at(factory.sim.pos(x, y)).is_some() {
+                let _ = w.apply(.Place { at: factory.sim.pos(x, y), kind: .Miner, dir: .East, recipe: .None })
+                for step in 1..4u16 {
+                    let _ = w.apply(.Place { at: factory.sim.pos(x + step, y), kind: .Conveyor, dir: .East, recipe: .None })
+                }
+                let _ = w.apply(.Place { at: factory.sim.pos(x + 4u16, y), kind: .Furnace, dir: .East, recipe: .None })
+                let _ = w.apply(.Place { at: factory.sim.pos(x + 5u16, y), kind: .Storage, dir: .East, recipe: .None })
+                w.run(ticks)
+                return w
+            }
+        }
+    }
+    w
+}
+
+test "a save decodes to an equal world that then runs identically" {
+    let w = sample(11, 250)?
+    let text = encode(w)
+    let copy = decode(text)?
+    assert copy == w
+    w.run(400)
+    copy.run(400)
+    assert copy == w
+    // Encoding is stable: the same world always gives the same text.
+    assert encode(decode(text)?) == text
+}
+
+test "saves round-trip after any amount of play" (seed: u64, mut random: std.Tape) {
+    let w = sample(seed, random.pick(600))?
+    let copy = decode(encode(w))?
+    assert copy == w
+}
+
+/// A version 1 save written by the first release of the format. It must load forever: if a
+/// format change breaks this test, add a migration instead of editing the text.
+const GOLDEN_V1: str = r#"{"format":"blood-factory-save","version":1,"width":24,"height":24,"seed":11,"tick":250,"level":0,"stock":[0,0,0,67,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0],"used":[0,0,0,33,0,0,0,0],"cells":[[198,0,1,0,1,0,0,0,2],[199,1,1,0,1,5,0,0,2],[200,1,1,0,1,5,0,0,2],[201,1,1,0,1,5,0,0,2],[202,4,1,0,0,0,0,0,2,4,0,0,0,0,0,0,0],[203,6,1,0,0,0,0,0,2]]}"#
+
+/// The same game before anything was built, for tests that put their own rows in.
+const EMPTY_V1: str = r#"{"format":"blood-factory-save","version":1,"width":24,"height":24,"seed":11,"tick":0,"level":0,"stock":[0,0,0,100,0,0,0,0],"delivered":[0,0,0,0,0,0,0,0],"used":[0,0,0,0,0,0,0,0],"cells":[]}"#
+
+test "the golden version 1 save still loads" {
+    let w = decode(GOLDEN_V1)?
+    assert w.tick() == 250 && w.seed() == 11 && w.width() == 24u32 && w.height() == 24u32
+    assert w.stock(.IronPlate) == 67u32 && w.level() == 0
+    assert w.building_count() == 6
+    // Tile 198 is (6, 8): a miner facing east, holding the ore it cannot hand over because
+    // the three conveyors after it are full and the furnace has no coal.
+    let miner = w.cell_at(factory.sim.pos(6u16, 8u16)) ?? factory.sim.Cell { kind: .Storage, dir: .North }
+    assert miner.kind == .Miner && miner.dir == .East && miner.slot == .Some(.IronOre)
+    let furnace = w.cell_at(factory.sim.pos(10u16, 8u16)) ?? factory.sim.Cell { kind: .Storage, dir: .North }
+    assert furnace.kind == .Furnace && furnace.inv[0] == 4u8 && !furnace.crafting
+    assert w.is_conserved()
+    // It is exactly what today's encoder writes for the same game.
+    assert encode(sample(11, 250)?) == GOLDEN_V1
+}
+
+fn refusal(text: str) -> Option<LoadError> {
+    match decode(text) {
+        .Ok(_) => .None,
+        .Err(e) => .Some(e),
+    }
+}
+
+test "every way a text can be wrong has its own error" {
+    assert refusal("") is .Some(.Unreadable { .. })
+    assert refusal("not json at all") is .Some(.Unreadable { .. })
+    assert refusal("{\"format\":\"blood-factory-save\",\"version\":\"one\"}") is .Some(.Unreadable { .. })
+    assert refusal("{}") == .Some(.NotASave)
+    assert refusal("[1,2,3]") is .Some(.Unreadable { .. })
+    assert refusal("{\"format\":\"something-else\",\"version\":1}") == .Some(.NotASave)
+    assert refusal("{\"format\":\"blood-factory-save\",\"version\":0}") == .Some(.NotASave)
+    assert refusal("{\"format\":\"blood-factory-save\",\"version\":2}") == .Some(.TooNew { version: 2u32 })
+    // The right header but the body is missing.
+    assert refusal("{\"format\":\"blood-factory-save\",\"version\":1}") is .Some(.Unreadable { .. })
+    // Seven stock counters instead of eight.
+    assert refusal(EMPTY_V1.replace("\"stock\":[0,0,0,100,0,0,0,0]", "\"stock\":[0,0,0,100,0,0,0]")) == .Some(.Malformed)
+    // A building row of the wrong length, and one with an unknown kind.
+    assert refusal(EMPTY_V1.replace("\"cells\":[]", "\"cells\":[[1,2,3]]")) == .Some(.Malformed)
+    assert refusal(EMPTY_V1.replace("\"cells\":[]", "\"cells\":[[30,99,0,0,0,0,0,0,0]]")) == .Some(.Malformed)
+    // A conveyor row with a machine's inventory attached.
+    assert refusal(EMPTY_V1.replace("\"cells\":[]", "\"cells\":[[30,1,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1]]")) == .Some(.Malformed)
+    // Well formed, but a map of 2 x 24 tiles is not a possible game.
+    assert refusal(EMPTY_V1.replace("\"width\":24", "\"width\":2")) == .Some(.Impossible { why: .Map })
+    // Well formed, but a miner on bare ground is not possible either.
+    let w = decode(EMPTY_V1)?
+    let bare: u32 = 0u32
+    for i in 0..(24u32 * 24u32) {
+        if w.ore_at(factory.sim.pos((i % 24u32).to_u16(), (i / 24u32).to_u16())).is_none() { bare = i; break }
+    }
+    assert refusal(EMPTY_V1.replace("\"cells\":[]", "\"cells\":[[${bare},0,1,0,0,0,0,0,0]]")) == .Some(.Impossible { why: .Deposit })
+}
+
+test "every error has a sentence for the player" {
+    let errors: [LoadError; 5] = [
+        .Unreadable { detail: "expected a number" }, .NotASave, .TooNew { version: 9u32 }, .Malformed,
+        .Impossible { why: .Deposit },
+    ]
+    for i in 0..errors.len() { assert errors[i].message().len() > 10 }
+    assert errors[2].message().contains("9")
+}
+
+test "arbitrary text never traps the decoder" (seed: u64, mut random: std.Tape) {
+    let text = random.utf8(200)
+    // Random text is not a save unless it happens to spell the format name.
+    assert decode(text).is_err() || text.contains(FORMAT)
+    let _ = seed
+}
+
+test "a damaged save never traps and whatever loads can be played" (seed: u64, mut random: std.Tape) {
+    let text = encode(sample(3, 180)?)
+    let bytes: Vec<u8> = std.bytes.of_str(text)
+    // Overwrite a few characters with digits, brackets, commas and quotes.
+    let junk: [u8; 8] = ['0', '9', '[', ']', ',', '"', '-', '7']
+    for _ in 0..(1 + random.pick(5)) {
+        bytes[random.pick(bytes.len())] = junk[random.pick(junk.len())]
+    }
+    // Only ASCII was written over ASCII, so the text is still UTF-8.
+    let damaged = std.text.from_utf8(bytes)?
+    if decode(damaged) is .Ok(w) {
+        assert w.is_conserved()
+        w.run(200)
+        assert w.is_conserved()
+    }
+    let _ = seed
+}

@@ -26,6 +26,7 @@ All notable changes to this project are recorded here. The format follows
 - `packages/bench` and `tools/wasm-bench.ts`: tick benchmarks, native and in WebAssembly.
   `verify` fails when a tick at 10 000 objects exceeds 8 ms.
 - `packages/sim`: `World.snapshot` and a validating `World.restore`.
+- `packages/persistence`: save format version 1, JSON text with validated decoding (ADR 5).
 - `verify` runs every property test with 200 seeds.
 - Model checking of the conveyor (508 states) and the splitter (1 140 states) against the
   real simulation.

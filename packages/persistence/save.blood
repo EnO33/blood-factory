@@ -1,0 +1,192 @@
+/// The save format: JSON text with a format name and a version.
+///
+/// A save is what the player exports and imports, so it is read with the same care as any
+/// other user input: nothing in it can trap, and every refusal has a reason.
+namespace factory.persistence
+
+/// Names the file type, so that arbitrary JSON is not mistaken for a save.
+pub const FORMAT: str = "blood-factory-save"
+
+/// The version `encode` writes. `decode` reads every version from 1 up to this one.
+pub const VERSION: u32 = 1u32
+
+/// The fields every version has. Read first, to choose how to read the rest.
+@derive(std.Json)
+priv struct Header {
+    format: str = ""
+    version: u32 = 0u32
+}
+
+/// Version 1 of the save format.
+///
+/// A building is a row of numbers, to keep a full map small:
+/// `[tile, kind, dir, recipe, slot, progress, crafting, turn, entered]`, followed by the
+/// eight inventory counts when the building is a furnace or an assembler.
+/// `tile` is `y * width + x`; `kind`, `dir` and `entered` are indexes into the tables of
+/// `factory.content` and `factory.sim`; `recipe` and `slot` are an index plus one, or zero
+/// for none; `crafting` is 0 or 1.
+@derive(std.Json)
+pub struct SaveV1 {
+    pub format: str
+    pub version: u32
+    pub width: u32
+    pub height: u32
+    pub seed: u64
+    pub tick: u64
+    pub level: u32
+    pub stock: Vec<u32>
+    pub delivered: Vec<u32>
+    pub used: Vec<u64>
+    pub cells: Vec<Vec<u32>>
+}
+
+/// Why a text could not be loaded.
+@derive(Eq, Show)
+pub enum LoadError {
+    /// The text is not JSON, or a field has the wrong type. `detail` says where.
+    Unreadable { detail: str }
+    /// The JSON is not a Blood Factory save.
+    NotASave
+    /// The save was written by a newer version of the game.
+    TooNew { version: u32 }
+    /// A value is outside what the format allows (an unknown building kind, a row of the
+    /// wrong length).
+    Malformed
+    /// The save is well formed but does not describe a possible game.
+    Impossible { why: factory.sim.BadSnapshot }
+}
+
+/// One sentence for the player.
+pub fn LoadError.message(e: LoadError) -> str {
+    match e {
+        .Unreadable { detail } => "This is not a valid save: ${detail}",
+        .NotASave => "This text is not a Blood Factory save.",
+        .TooNew { version } => "This save comes from a newer version of the game (format ${version}).",
+        .Malformed => "This save is damaged.",
+        .Impossible { why } => "This save is damaged (${why}).",
+    }
+}
+
+priv const ROW_LENGTH: u64 = 9
+priv const MACHINE_ROW_LENGTH: u64 = 17
+
+priv fn is_machine(kind: factory.content.Kind) -> bool { kind == .Furnace || kind == .Assembler }
+
+priv fn encode_cell(p: factory.sim.Placed) -> Vec<u32> {
+    let c = p.cell
+    let row: Vec<u32> = [
+        p.at,
+        c.kind.index().to_u32(),
+        c.dir.index().to_u32(),
+        if c.recipe is .Some(r) { r.index().to_u32() + 1u32 } else { 0u32 },
+        if c.slot is .Some(item) { item.index().to_u32() + 1u32 } else { 0u32 },
+        c.progress.to_u32(),
+        if c.crafting { 1u32 } else { 0u32 },
+        c.turn.to_u32(),
+        c.entered.index().to_u32(),
+    ]
+    if is_machine(c.kind) {
+        for i in 0..c.inv.len() { row.push(c.inv[i].to_u32()) }
+    }
+    row
+}
+
+priv fn decode_cell(row: Vec<u32>) -> Option<factory.sim.Placed> {
+    if row.len() != ROW_LENGTH && row.len() != MACHINE_ROW_LENGTH { return .None }
+    let kind = factory.content.Kind.from_index(row[1].to_u64())?
+    if is_machine(kind) != (row.len() == MACHINE_ROW_LENGTH) { return .None }
+    let dir = factory.sim.Dir.from_index(row[2].to_u64())?
+    let recipe: Option<factory.content.Recipe> = if row[3] == 0u32 {
+        .None
+    } else {
+        .Some(factory.content.Recipe.from_index(row[3].to_u64() - 1)?)
+    }
+    let slot: Option<factory.content.Item> = if row[4] == 0u32 {
+        .None
+    } else {
+        .Some(factory.content.Item.from_index(row[4].to_u64() - 1)?)
+    }
+    if row[5] > std.u16.MAX.to_u32() || row[6] > 1u32 || row[7] > std.u8.MAX.to_u32() || row[8] > 3u32 { return .None }
+    let inv: [u8; 8] = [0u8; 8]
+    if row.len() == MACHINE_ROW_LENGTH {
+        for i in 0..inv.len() {
+            let count = row[ROW_LENGTH + i]
+            if count > std.u8.MAX.to_u32() { return .None }
+            inv[i] = count.to_u8()
+        }
+    }
+    .Some(factory.sim.Placed {
+        at: row[0],
+        cell: factory.sim.Cell {
+            kind, dir, recipe, slot, inv,
+            progress: row[5].to_u16(),
+            crafting: row[6] == 1u32,
+            turn: row[7].to_u8(),
+            entered: factory.sim.SIDES[row[8].to_u64()],
+        },
+    })
+}
+
+priv fn to_v1(s: factory.sim.Snapshot) -> SaveV1 {
+    let cells: Vec<Vec<u32>> = Vec.with_capacity(s.cells.len())
+    for i in 0..s.cells.len() { cells.push(encode_cell(s.cells[i])) }
+    SaveV1 {
+        format: FORMAT,
+        version: 1u32,
+        width: s.config.width,
+        height: s.config.height,
+        seed: s.config.seed,
+        tick: s.tick,
+        level: s.level,
+        stock: s.stock.to_vec(),
+        delivered: s.delivered.to_vec(),
+        used: s.used.to_vec(),
+        cells,
+    }
+}
+
+priv fn from_v1(save: SaveV1) -> Option<factory.sim.Snapshot> {
+    let count = factory.content.ITEM_COUNT
+    if save.stock.len() != count || save.delivered.len() != count || save.used.len() != count { return .None }
+    let stock: [u32; 8] = [0u32; 8]
+    let delivered: [u32; 8] = [0u32; 8]
+    let used: [u64; 8] = [0u64; 8]
+    for i in 0..count {
+        stock[i] = save.stock[i]
+        delivered[i] = save.delivered[i]
+        used[i] = save.used[i]
+    }
+    let cells: Vec<factory.sim.Placed> = Vec.with_capacity(save.cells.len())
+    for i in 0..save.cells.len() { cells.push(decode_cell(save.cells[i])?) }
+    .Some(factory.sim.Snapshot {
+        config: factory.sim.MapConfig { width: save.width, height: save.height, seed: save.seed },
+        tick: save.tick,
+        level: save.level,
+        stock, delivered, used, cells,
+    })
+}
+
+/// Writes `w` as save text in the current format version.
+pub fn encode(w: factory.sim.World) -> str {
+    std.json.encode(to_v1(w.snapshot()))
+}
+
+priv fn unreadable(bad: std.json.Bad) -> LoadError { .Unreadable { detail: bad.format() } }
+
+/// Reads save text of any supported version into a world. Older versions are migrated up to
+/// the current one first. Never traps: every way the text can be wrong has a `LoadError`.
+pub fn decode(text: str) -> Result<factory.sim.World, LoadError> {
+    let header = std.json.decode<Header>(text) catch {
+        bad => return .Err(unreadable(bad))
+    }
+    if header.format != FORMAT || header.version == 0u32 { return .Err(.NotASave) }
+    if header.version > VERSION { return .Err(.TooNew { version: header.version }) }
+    let save = std.json.decode<SaveV1>(text) catch {
+        bad => return .Err(unreadable(bad))
+    }
+    let .Some(snapshot) = from_v1(save) else { return .Err(.Malformed) }
+    match factory.sim.World.restore(snapshot) {
+        .Ok(w) => .Ok(w),
+        .Err(why) => .Err(.Impossible { why }),
+    }
+}
