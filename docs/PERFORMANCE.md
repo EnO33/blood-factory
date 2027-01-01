@@ -7,7 +7,7 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 
 | Budget | Target | Status |
 | --- | --- | --- |
-| Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurement, ADR 2); game not built yet |
+| Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed; the game itself is not built yet |
 | Simulation tick | under 8 ms at 10 000 objects | not measured yet: the simulation does not exist |
 | Site weight | measured, not capped | prototype page: see below |
 
@@ -72,10 +72,23 @@ verify`, which prints this table on every run and writes it to the CI job summar
 3. **Browser test sleeps (about 3 s of fixed waiting).** Replaced by waits on the condition
    being tested. Local time went from 5.0 s to 3.7 s.
 
-## Still slow
+4. **Render benchmarking in the browser test (about 3 s).** Once real-device numbers existed
+   (ADR 2), the 50k tier and the FPS sampling were removed from the automated test.
 
-The browser test is now the slowest step in CI (18.5 s of a 44 s job). On the runner, 12.5 s
-pass between starting the test and its first assertion, against 1.0 s locally; the test now
-prints the wall time of each phase (`PHASES` line) so the next CI run shows whether that is
-Chromium start-up, page load or the first WebGL frames in software GL. That line decides what
-to optimise next.
+## Not fixable from here: Chromium start-up on the runner
+
+The browser test prints the wall time of each phase (`PHASES` line). Two CI runs of the same
+test code:
+
+| Phase | Run A | Run B |
+| --- | ---: | ---: |
+| launch Chromium | 10.1 s | 0.8 s |
+| load page and mount island | 0.4 s | 0.1 s |
+| first frames and FPS sample | 0.8 s | 0.8 s |
+| everything else | 5.8 s | 4.7 s |
+
+The launch time depends on the runner VM, not on this repository: same flags, same binary,
+12x apart. Locally it is 0.2-0.4 s. When a launch takes more than 2 s the test prints how
+long the DevTools endpoint took and Chromium's own start-up output, so a persistent problem
+would be visible. After these changes a warm CI job is about 30 s, of which the project's own
+work (Blood steps and the browser test) is about 11 s.

@@ -8,8 +8,8 @@ documentation.
 
 - [x] Toolchain pinned (Blood 0.0.29, blood-web `98c9d05`) — ADR 1
 - [x] Go/no-go prototype: WebGL2 sprites, touch, FPS, storage — ADR 2 (go).
-      Real device: 60 FPS at 10 000 sprites in Safari on an iPhone 18 Pro Max.
-      25k and 50k tiers added; their real-device numbers are still to be measured.
+      Real device: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max.
+      Render benchmarking is closed.
 - [x] CI: check, lint, test, build, headless browser test
 - [x] GitHub Pages deployment with sub-path support, gated on main's CI
 - [x] Build and CI timings measured and the slowest parts optimised — `PERFORMANCE.md`
