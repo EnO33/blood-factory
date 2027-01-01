@@ -76,6 +76,15 @@ priv fn recipe_of(letter: u8) -> Option<factory.content.Recipe> {
         'k' => .Some(.Capsule),
         'z' => .Some(.Satellite),
         'q' => .Some(.Rocket),
+        '1' => .Some(.Pipe),
+        '2' => .Some(.Cable),
+        '3' => .Some(.Lens),
+        '4' => .Some(.Laser),
+        '5' => .Some(.Generator),
+        '6' => .Some(.Antenna),
+        '7' => .Some(.Habitat),
+        '8' => .Some(.Station),
+        '9' => .Some(.Probe),
         _ => .None,
     }
 }

@@ -40,6 +40,15 @@ pub fn Recipe.unlocked_at(r: Recipe) -> u64 {
         .Booster | .Capsule => 16,
         .Satellite => 17,
         .Rocket => 18,
+        .Pipe => 20,
+        .Cable => 20,
+        .Lens => 21,
+        .Laser => 21,
+        .Generator => 22,
+        .Antenna => 22,
+        .Habitat => 24,
+        .Station => 24,
+        .Probe => 23,
     }
 }
 

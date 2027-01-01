@@ -1,4 +1,4 @@
-/// Levels: twenty objectives, then free play.
+/// Levels: twenty-five objectives, then free play.
 namespace factory.content
 
 /// One objective. A goal is met when that many items were delivered to storage since the
@@ -12,10 +12,10 @@ pub struct LevelSpec {
 }
 
 /// Number of levels before free play.
-pub const LEVEL_COUNT: u64 = 20
+pub const LEVEL_COUNT: u64 = 25
 
 /// The levels in order. Completing the last one starts free play.
-pub const LEVELS: [LevelSpec; 20] = [
+pub const LEVELS: [LevelSpec; 25] = [
     LevelSpec {
         goals: [Stack { item: .IronPlate, count: 20u32 }, NO_STACK, NO_STACK],
         reward: [Stack { item: .IronPlate, count: 40u32 }, NO_STACK],
@@ -94,6 +94,26 @@ pub const LEVELS: [LevelSpec; 20] = [
     },
     LevelSpec {
         goals: [Stack { item: .Rocket, count: 10u32 }, Stack { item: .Satellite, count: 10u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 100u32 }, Stack { item: .CopperPlate, count: 50u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Pipe, count: 20u32 }, Stack { item: .Cable, count: 20u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 100u32 }, Stack { item: .Steel, count: 30u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Lens, count: 15u32 }, Stack { item: .Laser, count: 8u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 100u32 }, Stack { item: .CopperPlate, count: 50u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Generator, count: 5u32 }, Stack { item: .Antenna, count: 5u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 120u32 }, Stack { item: .Steel, count: 40u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Probe, count: 3u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 120u32 }, Stack { item: .CopperPlate, count: 60u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Station, count: 3u32 }, NO_STACK, NO_STACK],
         reward: [NO_STACK, NO_STACK],
     },
 ]
@@ -121,6 +141,11 @@ pub fn level_title(index: u64, lang: Lang) -> str {
         17 => lang.pick("Orbit", "Orbite"),
         18 => lang.pick("Lift-off", "D\u{00e9}collage"),
         19 => lang.pick("Space programme", "Programme spatial"),
+        20 => lang.pick("Fittings", "Raccords"),
+        21 => lang.pick("Optics", "Optique"),
+        22 => lang.pick("Power and signal", "\u{00c9}nergie et signal"),
+        23 => lang.pick("Deep space", "Espace lointain"),
+        24 => lang.pick("The station", "La station"),
         _ => lang.pick("Free play", "Jeu libre"),
     }
 }
@@ -183,6 +208,26 @@ pub fn level_hint(index: u64, lang: Lang) -> str {
         19 => lang.pick(
             "Ten launches, ten satellites. Every plant you built has to keep up.",
             "Dix lancements, dix satellites. Toutes vos usines doivent suivre.",
+        ),
+        20 => lang.pick(
+            "Pipes are drawn from steel; a cable is wire sheathed in glass fibre.",
+            "Les tuyaux sont tir\u{00e9}s de l'acier ; un c\u{00e2}ble, c'est du fil gain\u{00e9} de fibre de verre.",
+        ),
+        21 => lang.pick(
+            "Grind glass into lenses. A laser is a lens on a battery.",
+            "Taillez le verre en lentilles. Un laser, c'est une lentille sur une batterie.",
+        ),
+        22 => lang.pick(
+            "A generator is an engine and its pipes; an antenna is cable on a frame.",
+            "Un g\u{00e9}n\u{00e9}rateur, c'est un r\u{00e9}acteur et ses tuyaux ; une antenne, du c\u{00e2}ble sur un ch\u{00e2}ssis.",
+        ),
+        23 => lang.pick(
+            "A probe is a satellite with an antenna to call home.",
+            "Une sonde, c'est un satellite avec une antenne pour appeler la maison.",
+        ),
+        24 => lang.pick(
+            "A habitat is a capsule under a solar panel. A station is a habitat and a generator.",
+            "Un habitat, c'est une capsule sous un panneau solaire. Une station, un habitat et un g\u{00e9}n\u{00e9}rateur.",
         ),
         _ => lang.pick("All objectives met. Build whatever you like.", "Tous les objectifs sont atteints. Construisez ce que vous voulez."),
     }

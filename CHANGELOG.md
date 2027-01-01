@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Nine items and recipes (pipe, cable, lens, laser, generator, antenna, habitat,
+  station, probe) and five levels, 21 to 25. Save format version 5.
 - Two buildings: the sorter, which sends a chosen item straight on and the rest out of
   its sides, and the drill, a miner twice as fast.
 - A graphics setting in the menu: low turns off the relief lighting and draws the map

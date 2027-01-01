@@ -143,9 +143,9 @@ pub struct Hud {
     /// Index of the current level; `factory.content.LEVEL_COUNT` in free play.
     pub level: u64
     pub goals: Vec<Goal>
-    pub stock: [u32; 29]
+    pub stock: [u32; 38]
     /// Items delivered to storage over the last minute, by item.
-    pub rates: [u32; 29]
+    pub rates: [u32; 38]
     /// The selected building, if any, and what it is doing.
     pub selected: Option<factory.sim.Cell>
     pub status: factory.sim.Status
@@ -177,7 +177,7 @@ pub struct Stats {
     pub ticks: u64
     pub buildings: u64
     /// Items that have entered the game, by item.
-    pub made: [u64; 29]
+    pub made: [u64; 38]
 }
 
 /// Game time as minutes and seconds at speed x1: `12 min 05 s`.
@@ -214,8 +214,8 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
             if g.count > 0u32 { goals.push(Goal { item: g.item, have: std.num.min(w.delivered(g.item), g.count), need: g.count }) }
         }
     }
-    let stock: [u32; 29] = [0u32; 29]
-    let rates: [u32; 29] = [0u32; 29]
+    let stock: [u32; 38] = [0u32; 38]
+    let rates: [u32; 38] = [0u32; 38]
     for i in 0..factory.content.ITEM_COUNT {
         stock[i] = w.stock(factory.content.ITEMS[i])
         rates[i] = w.rate_per_minute(factory.content.ITEMS[i])
@@ -228,7 +228,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         .Some(c) => w.status(c),
         .None => .Working,
     }
-    let made: [u64; 29] = [0u64; 29]
+    let made: [u64; 38] = [0u64; 38]
     for i in 0..factory.content.ITEM_COUNT { made[i] = w.made(factory.content.ITEMS[i]) }
     Hud {
         stats: Stats { ticks: w.tick(), buildings: w.building_count(), made },
@@ -324,7 +324,7 @@ priv fn cost_text(kind: factory.content.Kind) -> str {
 }
 
 /// Whether `stock` pays for a building of this kind.
-pub fn affordable(stock: [u32; 29], kind: factory.content.Kind) -> bool {
+pub fn affordable(stock: [u32; 38], kind: factory.content.Kind) -> bool {
     let cost = kind.cost()
     for i in 0..cost.len() {
         if stock[cost[i].item.index()] < cost[i].count { return false }

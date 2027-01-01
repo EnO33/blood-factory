@@ -94,7 +94,7 @@ test "a furnace takes nothing through its front and ignores what it cannot smelt
     let w = built(["Mei Cw Fe"])?
     // The conveyor pushes west, away from the furnace: nothing must arrive.
     w.run(200)
-    assert cell(w, 3u16, 1u16).inv == [0u8; 29]
+    assert cell(w, 3u16, 1u16).inv == [0u8; 38]
     let gear = built(["Fe", "Cn", "Mni"])?
     gear.run(300)
     // Ore enters from the side; with no coal the furnace never starts.
@@ -118,7 +118,7 @@ test "an assembler makes gears from plates and honours its recipe" {
     let gears = w.delivered(.Gear)
     w.run(600)
     assert w.delivered(.Gear) <= gears + 1u32
-    assert cell(w, 5u16, 1u16).inv == [0u8; 29]
+    assert cell(w, 5u16, 1u16).inv == [0u8; 38]
     assert w.is_conserved()
 }
 

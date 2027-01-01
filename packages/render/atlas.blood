@@ -88,10 +88,19 @@ pub enum Sprite {
     Sorter
     Drill
     DrillBusy
+    ItemPipe
+    ItemCable
+    ItemLens
+    ItemLaser
+    ItemGenerator
+    ItemAntenna
+    ItemHabitat
+    ItemStation
+    ItemProbe
 }
 
 /// Every sprite, in cell order.
-pub const SPRITES: [Sprite; 71] = [
+pub const SPRITES: [Sprite; 80] = [
     .OreIron, .OreCopper, .OreCoal, .Miner, .Conveyor, .Splitter, .Merger, .Furnace,
     .Assembler, .Storage, .FurnaceLit, .AssemblerBusy, .GhostOk, .GhostBad, .Select, .MinerBusy,
     .ItemIronOre, .ItemCopperOre, .ItemCoal, .ItemIronPlate, .ItemCopperPlate, .ItemWire, .ItemGear, .ItemCircuit,
@@ -102,6 +111,7 @@ pub const SPRITES: [Sprite; 71] = [
     .OreSand, .OreSulfur, .ItemSand, .ItemSulfur, .ItemGlass, .ItemConcrete, .ItemProcessor, .ItemBattery,
     .ItemSolar, .ItemFuel, .ItemEngine, .ItemHull, .ItemBooster, .ItemCapsule, .ItemSatellite, .ItemRocket,
     .GlowCool, .Spark, .Tree, .Shade, .Sorter, .Drill, .DrillBusy,
+    .ItemPipe, .ItemCable, .ItemLens, .ItemLaser, .ItemGenerator, .ItemAntenna, .ItemHabitat, .ItemStation, .ItemProbe,
 ]
 
 /// The atlas cell of `s`: `row * ATLAS_COLS + column`.
@@ -178,6 +188,15 @@ pub fn Sprite.cell(s: Sprite) -> u32 {
         .Sorter => 68u32,
         .Drill => 69u32,
         .DrillBusy => 70u32,
+        .ItemPipe => 71u32,
+        .ItemCable => 72u32,
+        .ItemLens => 73u32,
+        .ItemLaser => 74u32,
+        .ItemGenerator => 75u32,
+        .ItemAntenna => 76u32,
+        .ItemHabitat => 77u32,
+        .ItemStation => 78u32,
+        .ItemProbe => 79u32,
     }
 }
 
@@ -225,6 +244,15 @@ pub fn item_sprite(item: factory.content.Item) -> Sprite {
         .Capsule => .ItemCapsule,
         .Satellite => .ItemSatellite,
         .Rocket => .ItemRocket,
+        .Pipe => .ItemPipe,
+        .Cable => .ItemCable,
+        .Lens => .ItemLens,
+        .Laser => .ItemLaser,
+        .Generator => .ItemGenerator,
+        .Antenna => .ItemAntenna,
+        .Habitat => .ItemHabitat,
+        .Station => .ItemStation,
+        .Probe => .ItemProbe,
     }
 }
 
@@ -530,6 +558,104 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.1, 0.1, 0.1), chevron(x, y, 0.0, -0.3, 0.2, 0.06))
             p = over(p, rgb(0.1, 0.1, 0.1), chevron(y, x, 0.0, -0.3, 0.2, 0.06))
             over(p, rgb(0.1, 0.1, 0.1), chevron(y, 0.0 - x, 0.0, -0.3, 0.2, 0.06))
+        }
+        .ItemPipe => {
+            // A length of steel pipe lying across: a bright line along it, a flange each end.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.05, 0.66, 0.22, 0.1))
+            p = over(p, brushed(rgb(0.5, 0.54, 0.62), SEED_PLATE + 500, y, x), slab(x, y, 0.0, 0.0, 0.6, 0.17, 0.08))
+            p = over(p, rgb(0.86, 0.89, 0.95), slab(x, y, 0.0, -0.07, 0.56, 0.03, 0.01))
+            p = over(p, rgb(0.3, 0.33, 0.4), slab(x, y, -0.52, 0.0, 0.07, 0.25, 0.03))
+            over(p, rgb(0.3, 0.33, 0.4), slab(x, y, 0.52, 0.0, 0.07, 0.25, 0.03))
+        }
+        .ItemCable => {
+            // A coil of black cable with its copper end showing.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.6))
+            p = over(p, rgb(0.13, 0.14, 0.16), disc(x, y, 0.0, 0.0, 0.55))
+            p = over(p, rgb(0.24, 0.25, 0.28), disc(x, y, 0.0, 0.0, 0.47) * (1.0 - disc(x, y, 0.0, 0.0, 0.42)))
+            p = over(p, rgb(0.24, 0.25, 0.28), disc(x, y, 0.0, 0.0, 0.34) * (1.0 - disc(x, y, 0.0, 0.0, 0.29)))
+            p = over(p, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.0, 0.19))
+            over(p, rgb(0.95, 0.62, 0.3), slab(x, y, 0.5, -0.38, 0.13, 0.06, 0.03))
+        }
+        .ItemLens => {
+            // A disc of glass in a brass ring, with the light caught in it.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.05, 0.56))
+            p = over(p, rgb(0.78, 0.62, 0.26), disc(x, y, 0.0, 0.0, 0.52))
+            p = over(p, lit(rgb(0.45, 0.72, 0.9), x * 1.6, y * 1.6, 1.3), disc(x, y, 0.0, 0.0, 0.42))
+            p = over(p, rgb(0.95, 0.99, 1.0), disc(x, y, -0.16, -0.17, 0.11))
+            over(p, Paint { r: 1.0, g: 1.0, b: 1.0, a: 0.5 }, disc(x, y, 0.16, 0.18, 0.06))
+        }
+        .ItemLaser => {
+            // A dark barrel with cooling fins and a red eye.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.05, 0.64, 0.3, 0.08))
+            p = over(p, rgb(0.2, 0.22, 0.27), slab(x, y, -0.06, 0.0, 0.52, 0.24, 0.06))
+            for k in 0..4u32 {
+                p = over(p, rgb(0.4, 0.43, 0.5), slab(x, y, -0.44 + k.to_f32() * 0.17, 0.0, 0.03, 0.3, 0.01))
+            }
+            p = over(p, rgb(0.55, 0.1, 0.1), disc(x, y, 0.48, 0.0, 0.2))
+            p = over(p, rgb(1.0, 0.3, 0.25), disc(x, y, 0.48, 0.0, 0.13))
+            over(p, rgb(1.0, 0.85, 0.8), disc(x, y, 0.45, -0.03, 0.05))
+        }
+        .ItemGenerator => {
+            // A housing round a core that glows green.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.06, 0.6, 0.6, 0.16))
+            p = over(p, brushed(rgb(0.36, 0.4, 0.47), SEED_PLATE + 600, x, y), slab(x, y, 0.0, 0.0, 0.54, 0.54, 0.14))
+            p = over(p, rgb(0.08, 0.1, 0.12), disc(x, y, 0.0, 0.0, 0.38))
+            p = over(p, rgb(0.2, 0.75, 0.45), disc(x, y, 0.0, 0.0, 0.3))
+            p = over(p, rgb(0.7, 1.0, 0.8), disc(x, y, 0.0, 0.0, 0.16))
+            for k in 0..4u32 {
+                let bx = if k % 2u32 == 0u32 { -0.42 } else { 0.42 }
+                let by = if k < 2u32 { -0.42 } else { 0.42 }
+                p = over(p, rgb(0.8, 0.83, 0.9), disc(x, y, bx, by, 0.05))
+            }
+            p
+        }
+        .ItemAntenna => {
+            // A dish seen from above: a pale bowl, ribs, and the feed on its arm.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), disc(x, y, 0.02, 0.06, 0.6))
+            p = over(p, lit(rgb(0.8, 0.82, 0.86), x * 1.5, y * 1.5, 1.2), disc(x, y, 0.0, 0.0, 0.55))
+            p = over(p, rgb(0.55, 0.58, 0.64), slab(x, y, 0.0, 0.0, 0.55, 0.02, 0.01) * disc(x, y, 0.0, 0.0, 0.55))
+            p = over(p, rgb(0.55, 0.58, 0.64), slab(x, y, 0.0, 0.0, 0.02, 0.55, 0.01) * disc(x, y, 0.0, 0.0, 0.55))
+            p = over(p, rgb(0.2, 0.22, 0.27), slab(x + y, y - x, 0.0, 0.0, 0.03, 0.34, 0.01))
+            over(p, rgb(0.95, 0.45, 0.3), disc(x, y, 0.0, 0.0, 0.1))
+        }
+        .ItemHabitat => {
+            // A white cylinder on its side with a row of lit windows and a hatch.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.06, 0.66, 0.4, 0.3))
+            p = over(p, lit(rgb(0.86, 0.88, 0.92), x * 1.2, y * 2.0, 1.0), slab(x, y, 0.0, 0.0, 0.6, 0.34, 0.28))
+            p = over(p, rgb(0.5, 0.54, 0.62), slab(x, y, 0.0, 0.0, 0.025, 0.34, 0.01))
+            for k in 0..3u32 {
+                p = over(p, rgb(0.98, 0.82, 0.4), disc(x, y, -0.34 + k.to_f32() * 0.16, -0.05, 0.055))
+            }
+            p = over(p, rgb(0.25, 0.28, 0.34), disc(x, y, 0.36, 0.02, 0.13))
+            over(p, rgb(0.45, 0.8, 0.98), disc(x, y, 0.36, 0.02, 0.08))
+        }
+        .ItemStation => {
+            // A hub with four arms and a panel at the end of each.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.05, 0.7, 0.12, 0.04))
+            p = over(p, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.05, 0.12, 0.7, 0.04))
+            p = over(p, rgb(0.62, 0.65, 0.72), slab(x, y, 0.0, 0.0, 0.66, 0.06, 0.02))
+            p = over(p, rgb(0.62, 0.65, 0.72), slab(x, y, 0.0, 0.0, 0.06, 0.66, 0.02))
+            for k in 0..4u32 {
+                let px = if k == 0u32 { -0.56 } else if k == 1u32 { 0.56 } else { 0.0 }
+                let py = if k == 2u32 { -0.56 } else if k == 3u32 { 0.56 } else { 0.0 }
+                p = over(p, rgb(0.14, 0.3, 0.7), slab(x, y, px, py, 0.15, 0.15, 0.02))
+                p = over(p, rgb(0.45, 0.65, 0.95), slab(x, y, px, py - 0.07, 0.13, 0.04, 0.01))
+            }
+            p = over(p, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, 0.03, 0.3))
+            p = over(p, lit(rgb(0.88, 0.9, 0.94), x * 2.0, y * 2.0, 1.2), disc(x, y, 0.0, 0.0, 0.26))
+            over(p, rgb(0.98, 0.82, 0.4), disc(x, y, 0.0, 0.0, 0.09))
+        }
+        .ItemProbe => {
+            // A gold body, a dish ahead of it, one long panel and a boom.
+            let p = over(CLEAR, rgb(0.03, 0.03, 0.04), slab(x, y, 0.0, 0.06, 0.3, 0.32, 0.06))
+            p = over(p, rgb(0.14, 0.3, 0.7), slab(x, y, 0.5, 0.1, 0.24, 0.13, 0.02))
+            p = over(p, rgb(0.45, 0.65, 0.95), slab(x, y, 0.5, 0.04, 0.22, 0.04, 0.01))
+            p = over(p, rgb(0.55, 0.58, 0.64), slab(x, y, -0.48, 0.16, 0.26, 0.02, 0.01))
+            p = over(p, rgb(0.95, 0.76, 0.3), slab(x, y, 0.0, 0.08, 0.24, 0.26, 0.05))
+            p = over(p, rgb(1.0, 0.93, 0.6), slab(x, y, -0.1, 0.04, 0.05, 0.18, 0.02))
+            p = over(p, rgb(0.03, 0.03, 0.04), disc(x, y, 0.0, -0.36, 0.3))
+            p = over(p, lit(rgb(0.84, 0.86, 0.9), x * 2.0, (y + 0.38) * 2.0, 1.2), disc(x, y, 0.0, -0.38, 0.26))
+            over(p, rgb(0.3, 0.33, 0.4), disc(x, y, 0.0, -0.38, 0.06))
         }
         .Sorter => {
             // A belt under a cover with a violet plate: a window in its middle shows what
