@@ -1,0 +1,8 @@
+namespace factory.render
+
+/// Painting the atlas, once at start-up.
+pub fn bench_paint_atlas(mut b: std.perf.Bencher) -> u64 {
+    let sum = 0u64
+    while b.step() { sum += paint_atlas().len() }
+    sum
+}

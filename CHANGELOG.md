@@ -53,6 +53,11 @@ All notable changes to this project are recorded here. The format follows
   exactly.
 - `docs/PERFORMANCE.md`: measured install, build, test and CI times, and what was optimised.
 
+### Changed
+
+- Sprites are painted at 64 pixels instead of 32, so they stay sharp when zoomed in on a
+  high-density screen. Notices are no longer outlined in the warning colour.
+
 ### Fixed
 
 - Map generation: on maps smaller than 32 tiles per side two starting deposits could
