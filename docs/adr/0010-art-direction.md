@@ -125,7 +125,17 @@ and after each (`docs/shots/`, taken by `blood run factory.tools.main -- shots`)
    through the air, the lamps are what it does to surfaces. The low setting has no
    lamps.
 4. **Post-processing.** Bloom on light sources only, tone mapping, colour grading (cold
-   shadows, warm lights). *Not started.*
+   shadows, warm lights). *Done.* On the fine setting the scene is drawn into a texture
+   the size of the canvas. The sprites are then drawn once more at a quarter of the
+   size with everything but light put out: light is what was painted with colour and no
+   cover, so the shader can tell it apart without a second list. That picture is
+   blurred across and down (nine samples each way) and is the glare. A last pass puts
+   scene and glare on the screen through a film curve, which lets lights roll off to
+   white instead of clipping, and grades the result: blue in the shadows, warm where it
+   is lit, a little more colour. The exposure is set low, to keep the night. The
+   targets are eight bits a channel, which is why the glare is built from the lights
+   alone and not from whatever is brightest. The low setting draws straight to the
+   screen as before.
 
 What was checked before starting, because the later steps depend on it:
 

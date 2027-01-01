@@ -151,9 +151,13 @@ discover it.
 
 - [x] Dynamic lights, step 3 of 4: furnaces and assemblers light land and machines
 
+- [x] Post-processing, step 4 of 4: glare of the light sources, film curve, grade
+
 ## Not done
 
-- **Post-processing** (ADR 10, step 4).
+- **The four steps of ADR 10 are done but none has been seen moving on a phone**: the
+  frame rate with relief, lamps and post-processing, the shimmer when zoomed out, and
+  the time the page takes to open are all for the owner to read on a device.
 
 Things a reader might assume were done and were not:
 
