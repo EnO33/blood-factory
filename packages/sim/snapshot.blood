@@ -1,0 +1,138 @@
+/// Snapshots: the persistent state of a world as plain data, and back.
+namespace factory.sim
+
+/// One building with the index of its tile (`y * width + x`).
+@derive(Copy, Eq, Show)
+pub struct Placed {
+    pub at: u32
+    pub cell: Cell
+}
+
+/// Everything needed to rebuild a world: what a save file holds. The ore layer is not part
+/// of it, because it is a function of the map configuration; neither are the statistics
+/// derived while running.
+@derive(Eq, Show)
+pub struct Snapshot {
+    pub config: MapConfig
+    pub tick: u64
+    pub level: u32
+    pub stock: [u32; 8]
+    pub delivered: [u32; 8]
+    pub used: [u64; 8]
+    /// Buildings in ascending tile order.
+    pub cells: Vec<Placed>
+}
+
+/// Why a snapshot was refused. Restoring never traps, whatever the snapshot contains.
+@derive(Copy, Eq, Show)
+pub enum BadSnapshot {
+    /// The map configuration is not supported.
+    Map
+    /// A building is off the map, or buildings are not in ascending tile order.
+    Position
+    /// A miner does not stand on a deposit.
+    Deposit
+    /// A building has a recipe it cannot run, or an assembler has none.
+    Recipe
+    /// A building holds items, progress or a rotation that its kind cannot have.
+    Contents
+    /// The level or a counter is out of range.
+    Counter
+}
+
+/// Largest stock, delivery or usage counter accepted from a snapshot. Far above anything a
+/// game reaches, and low enough that adding to it can never overflow.
+priv const COUNTER_LIMIT: u64 = 1_000_000_000
+
+/// Largest count of one item a machine may hold in a snapshot.
+priv const INVENTORY_LIMIT: u8 = 32u8
+
+/// The persistent state of `w` as plain data.
+pub fn World.snapshot(w: World) -> Snapshot {
+    let cells: Vec<Placed> = Vec.with_capacity(w.active.len())
+    for i in 0..w.active.len() {
+        if w.cells[w.active[i].to_u64()] is .Some(cell) { cells.push(Placed { at: w.active[i], cell }) }
+    }
+    Snapshot {
+        config: w.config,
+        tick: w.tick,
+        level: w.level,
+        stock: w.stock,
+        delivered: w.delivered,
+        used: w.used,
+        cells,
+    }
+}
+
+/// Whether `c` could have been produced by the simulation on a tile with deposit `ore`.
+priv fn check_cell(c: Cell, ore: Option<factory.content.Ore>) -> Result<(), BadSnapshot> {
+    let belt = is_belt(c.kind)
+    let machine = c.kind == .Furnace || c.kind == .Assembler
+    if c.turn > 2u8 { return .Err(.Contents) }
+    if !machine {
+        if c.recipe.is_some() { return .Err(.Recipe) }
+        if c.crafting || c.inv != [0u8; 8] { return .Err(.Contents) }
+    }
+    if c.kind == .Storage && (c.slot.is_some() || c.progress != 0u16) { return .Err(.Contents) }
+    if belt && c.progress.to_u32() > factory.content.BELT_TICKS { return .Err(.Contents) }
+    if belt && c.slot.is_none() && c.progress != 0u16 { return .Err(.Contents) }
+    if c.kind == .Miner {
+        let .Some(under) = ore else { return .Err(.Deposit) }
+        if c.progress.to_u32() >= factory.content.MINER_TICKS { return .Err(.Contents) }
+        if c.slot is .Some(item) && item != under.item() { return .Err(.Contents) }
+    }
+    if machine {
+        if c.slot.is_some() { return .Err(.Contents) }
+        for i in 0..c.inv.len() {
+            if c.inv[i] > INVENTORY_LIMIT { return .Err(.Contents) }
+        }
+        if c.kind == .Assembler && c.recipe.is_none() { return .Err(.Recipe) }
+        if c.recipe is .Some(r) {
+            let spec = r.spec()
+            if spec.machine != c.kind { return .Err(.Recipe) }
+            if c.crafting {
+                // A craft under way still holds its inputs and has not run past its end.
+                if c.progress.to_u32() >= spec.ticks { return .Err(.Contents) }
+                for k in 0..spec.inputs.len() {
+                    if c.inv[spec.inputs[k].item.index()].to_u32() < spec.inputs[k].count { return .Err(.Contents) }
+                }
+            }
+        } else if c.crafting {
+            return .Err(.Recipe)
+        }
+        if !c.crafting && c.progress != 0u16 { return .Err(.Contents) }
+    }
+    .Ok(())
+}
+
+/// Rebuilds a world from `s`, or says why the snapshot cannot be one. Every value is checked,
+/// so a damaged or hand-edited save is refused here instead of trapping in a later tick.
+/// The bookkeeping of what entered the game is recomputed, so conservation holds by
+/// construction.
+pub fn World.restore(s: Snapshot) -> Result<World, BadSnapshot> {
+    let .Ok(w) = World.new(s.config) else { return .Err(.Map) }
+    if s.level.to_u64() > factory.content.LEVEL_COUNT { return .Err(.Counter) }
+    for i in 0..s.stock.len() {
+        if s.stock[i].to_u64() > COUNTER_LIMIT || s.delivered[i].to_u64() > COUNTER_LIMIT || s.used[i] > COUNTER_LIMIT {
+            return .Err(.Counter)
+        }
+    }
+    w.tick = s.tick
+    w.level = s.level
+    w.stock = s.stock
+    w.delivered = s.delivered
+    w.used = s.used
+    for i in 0..s.cells.len() {
+        let at = s.cells[i].at.to_u64()
+        if at >= w.cells.len() { return .Err(.Position) }
+        if i > 0 && s.cells[i - 1].at >= s.cells[i].at { return .Err(.Position) }
+        check_cell(s.cells[i].cell, ore_under(w, at))?
+        w.cells[at] = .Some(s.cells[i].cell)
+        w.active.push(s.cells[i].at)
+    }
+    // Feeds are derived from the layout, whatever the snapshot said.
+    for i in 0..w.active.len() { refresh_feed(mut w, w.active[i].to_u64()) }
+    let held = w.holdings()
+    for i in 0..held.len() { w.made[i] = w.used[i] + held[i] }
+    .Ok(w)
+}
