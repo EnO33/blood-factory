@@ -8,6 +8,7 @@ Workspace {
         "packages/persistence",
         "packages/sim",
         "packages/proto",
+        "packages/render",
         "packages/site",
         "packages/tools",
     ]

@@ -71,6 +71,7 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | Path | Contents |
 | --- | --- |
 | `packages/content` | game data: items, recipes, buildings, levels, balance |
+| `packages/render` | camera, code-painted sprite atlas, WebGL2 frames |
 | `packages/sim` | the simulation: pure, deterministic, integer-only |
 | `packages/bench` | tick benchmarks, native and as a WASM module |
 | `packages/persistence` | save format: versioned JSON text, validated on load |

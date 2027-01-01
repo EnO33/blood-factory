@@ -35,7 +35,7 @@ graph TD
 | `content` | merged | none | Typed constant tables. No behaviour beyond lookups. |
 | `sim` | merged | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
 | `persistence` | merged (format version 1) | none | Serialises a world to versioned JSON text and back (ADR 5). |
-| `render` | planned | none | Turns world state and a camera into `web.GpuBuffer` frames. |
+| `render` | merged | none | Camera, a sprite atlas painted in code, and frames as `web.GpuBuffer` commands. |
 | `ui` | planned | none | HUD views and the gesture recogniser that turns pointer events into intents. |
 | `app` | planned | none | The game island: frame loop, effects (clock, storage, randomness), autosave. |
 | `proto` | merged | none | Rendering prototype kept as a stress test (ADR 2). |
@@ -58,6 +58,23 @@ See [ADR 4](adr/0004-simulation-model.md). In short:
 - **Commands.** Player actions are values applied to the world; each returns its inverse.
   `History` groups them per gesture for undo and journals them with their tick; `replay`
   applies a journal to a starting world and reproduces the session exactly.
+
+## Rendering
+
+A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter replays.
+`render` only builds those bytes, so it has no capabilities and its tests run natively.
+
+- **Two draws per frame.** The ground is one full-screen triangle whose fragment shader
+  finds the tile under each pixel and draws the map area and the grid. Everything else is one
+  instanced draw of textured quads: deposits, then buildings, then the items on them, then
+  overlays, written back to front.
+- **One atlas, painted in code.** `paint_atlas` fills a 256 x 128 texture of 24 sprites from
+  coverage functions (discs, rounded rectangles, chevrons, gears). No image files exist.
+- **Only what is on screen.** `collect` walks the tiles of the camera's visible rectangle,
+  so the cost of a frame depends on the view, not on the map.
+- **Smooth between ticks.** The app passes how far the current tick has advanced; an item
+  on a conveyor is drawn that much further along, entering by the side it came from.
+- **Instance format.** Six floats per sprite: x, y, size, angle, atlas cell, opacity.
 
 ## How the simulation is tested
 

@@ -1,0 +1,90 @@
+/// The camera: which part of the map is on screen.
+namespace factory.render
+
+/// Fewest CSS pixels a tile may take on screen.
+pub const MIN_ZOOM: f32 = 8.0
+
+/// Most CSS pixels a tile may take on screen.
+pub const MAX_ZOOM: f32 = 96.0
+
+/// A view of the map. Positions are in tiles (a tile is one unit, `y` grows downwards);
+/// sizes are in CSS pixels.
+@derive(Copy, Eq, Show)
+pub struct Camera {
+    /// The tile coordinates shown at the centre of the screen.
+    pub x: f32
+    pub y: f32
+    /// CSS pixels per tile.
+    pub zoom: f32
+    /// Size of the viewport in CSS pixels.
+    pub width: f32
+    pub height: f32
+}
+
+/// A camera looking at the centre of a `map_width` x `map_height` map.
+pub fn Camera.centered(map_width: u32, map_height: u32) -> Camera {
+    Camera { x: map_width.to_f32() * 0.5, y: map_height.to_f32() * 0.5, zoom: 32.0, width: 0.0, height: 0.0 }
+}
+
+/// The same view in a viewport of another size.
+pub fn Camera.resized(c: Camera, width: f32, height: f32) -> Camera { Camera { width, height, ..c } }
+
+/// The tile coordinates under screen point (`sx`, `sy`).
+pub fn Camera.tile_at(c: Camera, sx: f32, sy: f32) -> (f32, f32) {
+    (c.x + (sx - c.width * 0.5) / c.zoom, c.y + (sy - c.height * 0.5) / c.zoom)
+}
+
+/// The screen point of tile coordinates (`tx`, `ty`).
+pub fn Camera.screen_of(c: Camera, tx: f32, ty: f32) -> (f32, f32) {
+    ((tx - c.x) * c.zoom + c.width * 0.5, (ty - c.y) * c.zoom + c.height * 0.5)
+}
+
+/// The tile under screen point (`sx`, `sy`), or `.None` when that point is off the map.
+pub fn Camera.pos_at(c: Camera, sx: f32, sy: f32, map_width: u32, map_height: u32) -> Option<factory.sim.Pos> {
+    let (tx, ty) = c.tile_at(sx, sy)
+    if tx < 0.0 || ty < 0.0 || tx >= map_width.to_f32() || ty >= map_height.to_f32() { return .None }
+    .Some(factory.sim.Pos { x: tx.to_u16(), y: ty.to_u16() })
+}
+
+/// The view moved so that the map follows a finger that travelled (`dx`, `dy`) pixels.
+pub fn Camera.panned(c: Camera, dx: f32, dy: f32) -> Camera {
+    Camera { x: c.x - dx / c.zoom, y: c.y - dy / c.zoom, ..c }
+}
+
+/// The view zoomed by `factor` around screen point (`sx`, `sy`): the tile under that point
+/// stays under it. The zoom is kept within `MIN_ZOOM` and `MAX_ZOOM`.
+pub fn Camera.zoomed(c: Camera, factor: f32, sx: f32, sy: f32) -> Camera {
+    let (tx, ty) = c.tile_at(sx, sy)
+    let zoom = std.f32.clamp(c.zoom * factor, MIN_ZOOM, MAX_ZOOM)
+    Camera { x: tx - (sx - c.width * 0.5) / zoom, y: ty - (sy - c.height * 0.5) / zoom, zoom, ..c }
+}
+
+/// The view with its centre brought back onto the map, so the map can never be lost.
+pub fn Camera.clamped(c: Camera, map_width: u32, map_height: u32) -> Camera {
+    Camera {
+        x: std.f32.clamp(c.x, 0.0, map_width.to_f32()),
+        y: std.f32.clamp(c.y, 0.0, map_height.to_f32()),
+        zoom: std.f32.clamp(c.zoom, MIN_ZOOM, MAX_ZOOM),
+        ..c
+    }
+}
+
+/// A rectangle of tiles: `x0..x1` by `y0..y1`.
+@derive(Copy, Eq, Show)
+pub struct TileRect {
+    pub x0: u32
+    pub y0: u32
+    pub x1: u32
+    pub y1: u32
+}
+
+/// The tiles of a `map_width` x `map_height` map that are at least partly on screen.
+pub fn Camera.visible(c: Camera, map_width: u32, map_height: u32) -> TileRect {
+    let (left, top) = c.tile_at(0.0, 0.0)
+    let (right, bottom) = c.tile_at(c.width, c.height)
+    let x0 = std.f32.clamp(std.f32.floor(left), 0.0, map_width.to_f32()).to_u32()
+    let y0 = std.f32.clamp(std.f32.floor(top), 0.0, map_height.to_f32()).to_u32()
+    let x1 = std.f32.clamp(std.f32.ceil(right), 0.0, map_width.to_f32()).to_u32()
+    let y1 = std.f32.clamp(std.f32.ceil(bottom), 0.0, map_height.to_f32()).to_u32()
+    TileRect { x0, y0, x1, y1 }
+}
