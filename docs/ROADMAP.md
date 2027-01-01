@@ -100,6 +100,9 @@ discover it.
 
 - [x] Express conveyor (10 tiles per second, costs steel), upgrade by dragging
 
+- [x] Figures of the game in the menu; measurements taken again after the game doubled
+      (tick 0.29 ms at 10 000 objects, page 396 KB, 158 KB compressed)
+
 ## Not done
 
 Things a reader might assume were done and were not:

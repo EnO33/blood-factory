@@ -300,3 +300,5 @@ html, body {
 
 .panel__state { color: #7fd48a; font-size: 12px; }
 .panel__state--stopped { color: var(--accent); }
+
+.stats { display: flex; flex-wrap: wrap; gap: 4px; }

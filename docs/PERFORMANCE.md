@@ -8,8 +8,8 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 | Budget | Target | Status |
 | --- | --- | --- |
 | Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed. **The game itself has not been measured on a phone**; see "Frame rate of the game" below |
-| Simulation tick | under 8 ms at 10 000 objects | **met**: 0.23 ms in WebAssembly on JavaScriptCore, 0.09 ms native (see below). Enforced in CI |
-| Site weight | measured, not capped | the game page downloads 339 KB, 136 KB compressed; see below |
+| Simulation tick | under 8 ms at 10 000 objects | **met**: 0.29 ms in WebAssembly on JavaScriptCore, 0.11 ms native (see below). Enforced in CI |
+| Site weight | measured, not capped | the game page downloads 396 KB, 158 KB compressed; see below |
 
 ## Simulation tick
 
@@ -35,6 +35,20 @@ fresh instance. Run both with `blood run factory.tools.main -- bench`.
 | 1 020 | 32 x 45 | 9.1 µs | 23.8 µs | 13.1 µs | |
 | 10 030 | 112 x 129 | 88.8 µs | 233.5 µs | 127.6 µs | 8 000 µs |
 | 50 014 | 240 x 294 | 453 µs | 1 173 µs | 643 µs | |
+
+**After the second half of the game was added** (fifteen items instead of eight, nine
+kinds of building, status marks), measured the same way on the same VM later the same day:
+
+| Objects | Native `-O3` | WASM `--opt z` (shipped flags) | Share of the budget |
+| ---: | ---: | ---: | ---: |
+| 1 020 | 11.3 µs | 30.0 µs | |
+| 10 030 | 113.9 µs | 293.0 µs | 3.7% |
+| 50 014 | not re-run | 1 502 µs | |
+
+The tick is a quarter slower. Every building carries an inventory with one byte per item,
+and a tick copies each building out of the grid and back, so seven more items are seven
+more bytes copied per building per tick. The budget is still met 27 times over. The
+figures in the rest of this section are the first measurements.
 
 Reading the table:
 
@@ -86,17 +100,20 @@ and `gzip -9` of them. GitHub Pages serves them compressed.
 
 | Asset | Raw | Gzip |
 | --- | ---: | ---: |
-| `game.wasm` (the whole game) | 243.5 KB | 102.7 KB |
+| `game.wasm` (the whole game) | 286.5 KB | 118.7 KB |
 | blood-web boot runtime | 32.4 KB | 11.8 KB |
 | blood-web host chunk (storage, clipboard, clock) | 38.6 KB | 13.5 KB |
 | blood-web net chunk | 6.8 KB | 2.7 KB |
 | WebGL2 adapter | 9.2 KB | 3.0 KB |
-| CSS | 7.1 KB | 1.8 KB |
-| HTML | 1.0 KB | 0.5 KB |
-| **Total** | **338.6 KB** | **136.0 KB** |
+| Web Audio adapter | 12.0 KB | 4.3 KB |
+| CSS | 7.9 KB | 2.1 KB |
+| HTML | 1.5 KB | 0.7 KB |
+| Web manifest and 32-pixel icon | 1.2 KB | 1.1 KB |
+| **Total** | **396.1 KB** | **157.9 KB** |
 
 (1 KB is 1 000 bytes here, as in the rest of this file.) The module grew with the game:
-137 KB when it only drew the map, 163 KB with the build bar, 244 KB complete. The largest single step was the save format (JSON encoding and
+137 KB when it only drew the map, 163 KB with the build bar, 244 KB with five levels,
+286 KB with ten levels, French, sound, nine buildings and fifteen items. The largest single step was the save format (JSON encoding and
 decoding with validation). No image, font or sound file is downloaded; sprites are painted
 at start-up.
 
