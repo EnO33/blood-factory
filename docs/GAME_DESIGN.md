@@ -150,6 +150,13 @@ reward to the stock. After level 5 the game continues in free play.
 | 4 | Circuits | 15 circuits | 80 iron plates, 20 copper plates |
 | 5 | Full production | 50 gears, 30 circuits | none |
 
+### Tutorial
+
+A player with no save is shown four cards: what the deposits are and where the goal is; how
+to place a miner and trace a conveyor; how to feed a furnace from two sides and store its
+plates; how to move the map, undo and save. The same cards are in the menu under "How to
+play". Each level also shows a one-sentence hint under its title.
+
 ### The levels can be finished
 
 `packages/sim/levels_tests.blood` holds a complete solution: 38 commands a player could

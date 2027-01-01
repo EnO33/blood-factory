@@ -28,6 +28,36 @@ pub enum Press {
     Import
     /// Start a new game. Asked twice: the first press only arms the button.
     NewGame
+    /// Show or hide the debug overlay.
+    Debug
+    /// Show the tutorial from its first card.
+    Help
+    /// Go to the next tutorial card, or close the tutorial after the last.
+    TutorialNext
+}
+
+/// The tutorial: four short cards shown to a new player, and again from the menu.
+pub const TUTORIAL: [str; 4] = [
+    "The dotted tiles are ore deposits: blue-grey iron, orange copper, black coal. Your goal is at the top of the screen.",
+    "Pick Miner and tap a deposit. Pick Conveyor and drag to trace a line from the miner. Turn sets the way new buildings face.",
+    "A furnace needs ore and coal. Bring each to a different side of it, and send the plates from its front to a Storage.",
+    "Two fingers move the map, a pinch zooms. Undo takes back your last edit. The game saves itself; the menu keeps a copy as text.",
+]
+
+/// What the debug overlay shows.
+@derive(Copy, Eq, Show)
+pub struct Debug {
+    pub fps: u32
+    /// Average time the island spent per frame, in microseconds, when measured.
+    pub frame_us: Option<u32>
+    /// Estimated cost of one tick, in microseconds, when it could be estimated.
+    pub tick_us: Option<u32>
+    pub tick: u64
+    pub buildings: u64
+    /// Sprites drawn in the last frame.
+    pub sprites: u32
+    pub map_width: u32
+    pub map_height: u32
 }
 
 /// The menu: saving by hand and starting over.
@@ -67,6 +97,10 @@ pub struct Hud {
     /// A short message for the player, or empty.
     pub notice: str
     pub menu: Menu
+    /// The debug overlay's numbers, when it is on.
+    pub debug: Option<Debug>
+    /// The tutorial card on screen, if any: an index into `TUTORIAL`.
+    pub tutorial: Option<u64>
 }
 
 /// The part of the HUD that is neither the world nor the editor: the state of the session.
@@ -76,6 +110,8 @@ pub struct Session {
     pub speed: u32
     pub notice: str
     pub menu: Menu
+    pub debug: Option<Debug>
+    pub tutorial: Option<u64>
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -103,6 +139,8 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         tool: e.tool, dir: e.dir, level, goals, stock, rates, selected,
         can_undo: session.can_undo, paused: session.paused, speed: session.speed, notice: session.notice.clone(),
         menu: session.menu.clone(),
+        debug: session.debug,
+        tutorial: session.tutorial,
     }
 }
 
@@ -209,7 +247,44 @@ priv fn draw_menu(m: Menu, mut v: web.View<Press>) {
         v.button("import-go", "Load this save", .Import, class: "btn", disabled: m.import.is_empty())
         v.cls_text("div", "menu__title", "New game")
         v.button("new", if m.armed { "Tap again to erase this factory" } else { "Start a new game" }, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })
+        v.cls_text("div", "menu__title", "More")
+        v.button("help", "How to play", .Help, class: "btn")
+        v.button("debug", "Debug overlay", .Debug, class: "btn")
         v.button("close", "Back to the game", .Menu, class: "btn is-on")
+    }
+}
+
+/// Microseconds as milliseconds with two decimals: `1250` is `1.25`.
+pub fn millis_text(us: u32) -> str {
+    let cents = us / 10u32 % 100u32
+    "${us / 1000u32}.${if cents < 10u32 { "0" } else { "" }}${cents}"
+}
+
+/// The debug overlay: frame rate, time per frame and per tick, and object counts.
+priv fn draw_debug(d: Debug, mut v: web.View<Press>) {
+    v.cls("div", "debug") { v =>
+        v.cls_text("div", "debug__line", "${d.fps} FPS")
+        v.cls_text("div", "debug__line", match d.frame_us {
+            .Some(us) => "frame ${millis_text(us)} ms",
+            .None => "frame: measuring",
+        })
+        v.cls_text("div", "debug__line", match d.tick_us {
+            .Some(us) => "tick ~${millis_text(us)} ms",
+            .None => "tick: no estimate",
+        })
+        v.cls_text("div", "debug__line", "${d.buildings} buildings")
+        v.cls_text("div", "debug__line", "${d.sprites} sprites")
+        v.cls_text("div", "debug__line", "tick ${d.tick}, map ${d.map_width}x${d.map_height}")
+    }
+}
+
+/// One tutorial card with its button.
+priv fn draw_tutorial(step: u64, mut v: web.View<Press>) {
+    if step >= TUTORIAL.len() { return }
+    v.cls("div", "tutorial") { v =>
+        v.cls_text("div", "tutorial__count", "${step + 1} / ${TUTORIAL.len()}")
+        v.cls_text("div", "tutorial__text", TUTORIAL[step])
+        v.button("tutorial-next", if step + 1 < TUTORIAL.len() { "Next" } else { "Start building" }, .TutorialNext, class: "btn is-on")
     }
 }
 
@@ -219,8 +294,10 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
     v.cls("div", "top") { v =>
         draw_goal(h, mut v)
         draw_stock(h, mut v)
+        if h.debug is .Some(d) { draw_debug(d, mut v) }
     }
     if h.menu.open { draw_menu(h.menu, mut v) }
+    if h.tutorial is .Some(step) { draw_tutorial(step, mut v) }
     if !h.notice.is_empty() {
         v.cls_text("div", "notice", h.notice)
     }
