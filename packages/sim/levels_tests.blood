@@ -1,0 +1,148 @@
+/// Proof that the game can be finished: a factory a player could build, command by command,
+/// on a real generated map, paying real costs, that completes all five levels.
+namespace factory.sim
+
+/// The seed of the map the solution is drawn on. Coordinates below are tiles of that map.
+const SOLUTION_SEED: u64 = 2027
+
+/// What the player builds once `level` is reached.
+struct Phase {
+    level: u64
+    commands: Vec<Command>
+}
+
+fn put(kind: factory.content.Kind, x: u16, y: u16, dir: Dir) -> Command {
+    .Place { at: pos(x, y), kind, dir, recipe: .None }
+}
+
+fn assembler(x: u16, y: u16, dir: Dir, recipe: factory.content.Recipe) -> Command {
+    .Place { at: pos(x, y), kind: .Assembler, dir, recipe: .Some(recipe) }
+}
+
+/// The solution, phase by phase. A sketch of the finished plant (north is up):
+///
+///     32,24  S            gears
+///     32,25  ^
+///     32,26  A(gear)  33,26 A(wire) <- F2 <- M(copper)
+///     32,27  ^        33,27 v           ^
+///  M > > > F1 > P >   33,28 A(circuit)  ^ coal
+///          ^          33,29 v           ^
+///          ^ < <      33,30 S           ^
+///              ^ coal                   M(coal)
+///              M(coal)
+fn solution() -> Vec<Phase> {
+    [
+        // Level 1, iron plates: an iron miner and a coal miner feed a furnace; plates go to
+        // a storage. Ore enters the furnace from behind, coal from its side.
+        Phase { level: 0, commands: [
+            put(.Miner, 26u16, 28u16, .East),
+            put(.Conveyor, 27u16, 28u16, .East),
+            put(.Conveyor, 28u16, 28u16, .East),
+            put(.Conveyor, 29u16, 28u16, .East),
+            put(.Furnace, 30u16, 28u16, .East),
+            put(.Conveyor, 31u16, 28u16, .East),
+            put(.Conveyor, 32u16, 28u16, .East),
+            put(.Storage, 33u16, 28u16, .East),
+            put(.Miner, 32u16, 33u16, .North),
+            put(.Conveyor, 32u16, 32u16, .North),
+            put(.Conveyor, 32u16, 31u16, .North),
+            put(.Conveyor, 32u16, 30u16, .West),
+            put(.Conveyor, 31u16, 30u16, .West),
+            put(.Conveyor, 30u16, 30u16, .North),
+            put(.Conveyor, 30u16, 29u16, .North),
+        ] },
+        // Level 2, copper plates: a copper miner pushes straight into a second furnace, with
+        // its own coal line; plates join the same storage from the north.
+        Phase { level: 1, commands: [
+            put(.Miner, 35u16, 26u16, .West),
+            put(.Furnace, 34u16, 26u16, .West),
+            put(.Conveyor, 33u16, 26u16, .South),
+            put(.Conveyor, 33u16, 27u16, .South),
+            put(.Miner, 34u16, 33u16, .North),
+            put(.Conveyor, 34u16, 32u16, .North),
+            put(.Conveyor, 34u16, 31u16, .North),
+            put(.Conveyor, 34u16, 30u16, .North),
+            put(.Conveyor, 34u16, 29u16, .North),
+            put(.Conveyor, 34u16, 28u16, .North),
+            put(.Conveyor, 34u16, 27u16, .North),
+        ] },
+        // Level 3, gears and wire: a splitter sends half the iron plates north to a gear
+        // assembler with its own storage, and a wire assembler takes the place of the first
+        // conveyor after the copper furnace.
+        Phase { level: 2, commands: [
+            .Remove { at: pos(32u16, 28u16) },
+            put(.Splitter, 32u16, 28u16, .East),
+            put(.Conveyor, 32u16, 27u16, .North),
+            assembler(32u16, 26u16, .North, .Gear),
+            put(.Conveyor, 32u16, 25u16, .North),
+            put(.Storage, 32u16, 24u16, .North),
+            .Remove { at: pos(33u16, 26u16) },
+            assembler(33u16, 26u16, .South, .Wire),
+        ] },
+        // Level 4, circuits: a circuit assembler takes the place of the first storage, where
+        // the iron plates (from the west) and the wire (from the north) already meet.
+        Phase { level: 3, commands: [
+            .Remove { at: pos(33u16, 28u16) },
+            assembler(33u16, 28u16, .South, .Circuit),
+            put(.Conveyor, 33u16, 29u16, .South),
+            put(.Storage, 33u16, 30u16, .South),
+        ] },
+        // Level 5, full production: the plant already makes gears and circuits; it only
+        // has to keep running.
+        Phase { level: 4, commands: [] },
+    ]
+}
+
+/// Runs `w` until it reaches `level`, for at most `limit` ticks. Returns whether it got there.
+fn reach(mut w: World, level: u64, limit: u64) -> bool {
+    for _ in 0..limit {
+        if w.level() >= level { return true }
+        w.step()
+    }
+    w.level() >= level
+}
+
+test "the five levels can be finished by a player, and the solution replays exactly" {
+    let start = World.new(MapConfig { seed: SOLUTION_SEED })?
+    assert start.width() == factory.content.MAP_SIDE && start.height() == factory.content.MAP_SIDE
+    let w = start.clone()
+    let h = History.new()
+    let phases = solution()
+    assert phases.len() == factory.content.LEVEL_COUNT
+    for i in 0..phases.len() {
+        // Five minutes of game time per level is the most a level may take.
+        assert reach(mut w, phases[i].level, 6000)
+        let done = h.perform(mut w, phases[i].commands)
+        // Every command must be accepted: real deposits, real costs, real stock.
+        assert done.refused == .None
+        assert done.applied == phases[i].commands.len()
+    }
+    assert reach(mut w, factory.content.LEVEL_COUNT, 6000)
+    assert w.level() == factory.content.LEVEL_COUNT
+    assert w.is_conserved()
+
+    // The recorded commands, replayed on a fresh map of the same seed, finish the game on
+    // the same tick in the same state.
+    let finished = w.tick()
+    let again = replay(start.clone(), h.journal(), finished)
+    assert again.level() == factory.content.LEVEL_COUNT
+    assert again == w
+    // One tick earlier the last level was still open.
+    let before = replay(start.clone(), h.journal(), finished - 1)
+    assert before.level() == factory.content.LEVEL_COUNT - 1
+}
+
+test "the solution takes a sensible amount of game time" {
+    let w = World.new(MapConfig { seed: SOLUTION_SEED })?
+    let h = History.new()
+    let phases = solution()
+    for i in 0..phases.len() {
+        assert reach(mut w, phases[i].level, 6000)
+        let _ = h.perform(mut w, phases[i].commands)
+    }
+    assert reach(mut w, factory.content.LEVEL_COUNT, 6000)
+    // Between five and fifteen minutes at speed x1: long enough to be a game, short enough
+    // to finish in one sitting.
+    let minutes = w.tick() / (factory.content.TICKS_PER_SECOND.to_u64() * 60)
+    assert minutes >= 5 && minutes < 15
+}

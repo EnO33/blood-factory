@@ -36,6 +36,9 @@ documentation.
 
 - [x] `persistence`: save format version 1 (JSON), validated decoding, golden save — ADR 5
 
+- [x] The five levels are finishable: a test plays a full solution and replays its journal
+      (finishes on tick 6 600) — `GAME_DESIGN.md`
+
 ## Next
 
 - [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1
