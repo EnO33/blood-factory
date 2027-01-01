@@ -11,7 +11,7 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 - **Play:** https://eno33.github.io/blood-factory/ (English) or
   https://eno33.github.io/blood-factory/fr/ (français). The menu switches language at any
   time and remembers the choice.
-- **Status:** playable from start to finish: ten levels then free play, touch controls, automatic
+- **Status:** playable from start to finish: twenty levels then free play, touch controls, automatic
   save with export and import, tutorial and debug overlay. See
   [docs/ROADMAP.md](docs/ROADMAP.md) for what is left. The go/no-go rendering prototype
   stays at `/proto/`.

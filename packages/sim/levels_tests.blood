@@ -5,6 +5,9 @@ namespace factory.sim
 /// The seed of the map the solution is drawn on. Coordinates below are tiles of that map.
 const SOLUTION_SEED: u64 = 2027
 
+/// The levels the recorded solution plays: the ten of the first half of the game.
+const SOLVED_LEVELS: u64 = 10
+
 /// What the player builds once `level` is reached.
 struct Phase {
     level: u64
@@ -148,7 +151,7 @@ test "every level can be finished by a player, and the solution replays exactly"
     let w = start.clone()
     let h = History.new()
     let phases = solution()
-    assert phases.len() == factory.content.LEVEL_COUNT
+    assert phases.len() == SOLVED_LEVELS
     for i in 0..phases.len() {
         // Five minutes of game time per level is the most a level may take.
         assert reach(mut w, phases[i].level, 6000)
@@ -158,19 +161,19 @@ test "every level can be finished by a player, and the solution replays exactly"
         assert done.refused == .None
         assert done.applied == phases[i].commands.len()
     }
-    assert reach(mut w, factory.content.LEVEL_COUNT, 6000)
-    assert w.level() == factory.content.LEVEL_COUNT
+    assert reach(mut w, SOLVED_LEVELS, 6000)
+    assert w.level() == SOLVED_LEVELS
     assert w.is_conserved()
 
     // The recorded commands, replayed on a fresh map of the same seed, finish the game on
     // the same tick in the same state.
     let finished = w.tick()
     let again = replay(start.clone(), h.journal(), finished)
-    assert again.level() == factory.content.LEVEL_COUNT
+    assert again.level() == SOLVED_LEVELS
     assert again == w
     // One tick earlier the last level was still open.
     let before = replay(start.clone(), h.journal(), finished - 1)
-    assert before.level() == factory.content.LEVEL_COUNT - 1
+    assert before.level() == SOLVED_LEVELS - 1
 }
 
 test "the solution takes a sensible amount of game time" {
@@ -181,9 +184,63 @@ test "the solution takes a sensible amount of game time" {
         assert reach(mut w, phases[i].level, 6000)
         let _ = h.perform(mut w, phases[i].commands)
     }
-    assert reach(mut w, factory.content.LEVEL_COUNT, 6000)
+    assert reach(mut w, SOLVED_LEVELS, 6000)
     // Between ten minutes and half an hour at speed x1 (a quarter of that at x4): long
     // enough to be a game, short enough to finish in one sitting.
     let minutes = w.tick() / (factory.content.TICKS_PER_SECOND.to_u64() * 60)
     assert minutes >= 10 && minutes < 30
+}
+
+/// What a player adds for level `level` (0-based) of the second half: the step its hint
+/// describes, fed by miners for what is dug and by dispensers for what the factory
+/// already makes. Each entry is a drawing and the row it goes on, at the west of the map.
+fn space_step(level: u64) -> Vec<(u16, [str; 2])> {
+    match level {
+        10 => [(2u16, ["Med Ce Fe Ce Se .. ..", ".. .. Mnk .. .. .. .."])],
+        11 => [(5u16, ["Mes Ce Fe Ce Aen Ce Se", ".. .. Mnk .. Mnd .. .."])],
+        12 => [(8u16, ["Med Ce Fe Ce Aep Ce Se", ".. .. Mnk .. Dnc .. .."])],
+        13 => [
+            (11u16, ["Mec Ce Fe Ce Aey Ce Se", ".. .. Mnk .. Mnf .. .."]),
+            (14u16, ["Mek Ce Aee Ce Se .. ..", ".. .. Mnf .. .. .. .."]),
+        ],
+        14 => [(17u16, ["Med Ce Fe Ce Aea Ce Se", ".. .. Mnk .. Dny .. .."])],
+        15 => [
+            (20u16, ["Dem Ce Aex Ce Se .. ..", ".. .. Dns .. .. .. .."]),
+            (23u16, ["Def Ce Aeh Ce Se .. ..", ".. .. Dnn .. .. .. .."]),
+        ],
+        16 => [
+            (26u16, ["Dex Ce Aet Ce Se .. ..", ".. .. Dne .. .. .. .."]),
+            (29u16, ["Deh Ce Aek Ce Se .. ..", ".. .. Dnp .. .. .. .."]),
+        ],
+        17 => [(32u16, ["Dea Ce Aez Ce Se .. ..", ".. .. Dnp .. .. .. .."])],
+        18 => [(35u16, ["Dek Ce Aeq Ce Se .. ..", ".. .. Dnt .. .. .. .."])],
+        _ => [],
+    }
+}
+
+test "the second half can be finished by adding one step per level to a running factory" {
+    // The factory of the recorded solution, still running: its stock and its lines are
+    // what a player has when the eleventh level opens.
+    let w = World.new(MapConfig { seed: SOLUTION_SEED })?
+    let h = History.new()
+    let phases = solution()
+    for i in 0..phases.len() {
+        assert reach(mut w, phases[i].level, 6000)
+        let _ = h.perform(mut w, phases[i].commands)
+    }
+    assert reach(mut w, SOLVED_LEVELS, 6000)
+    // From here the steps are drawn with `build`, which puts ore under its miners and
+    // pays for what it places: this shows that the recipes, the goals and the stock of a
+    // real game fit together, not where the deposits of this seed are.
+    for level in SOLVED_LEVELS..factory.content.LEVEL_COUNT {
+        let steps = space_step(level)
+        for i in 0..steps.len() {
+            let (row, rows) = steps[i]
+            w.build(rows, pos(2u16, row))?
+        }
+        // Ten minutes of game time at most for a level.
+        assert reach(mut w, level + 1, 12000)
+        assert w.is_conserved()
+    }
+    assert w.level() == factory.content.LEVEL_COUNT
 }

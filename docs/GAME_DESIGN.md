@@ -198,7 +198,7 @@ furnace and one coal miner fuels two.
 ## Levels
 
 A goal counts items delivered to storage since the level started. Completing a level adds the
-reward to the stock. After level 10 the game continues in free play.
+reward to the stock. After level 20 the game continues in free play.
 
 | # | Title | Deliver | Reward |
 | --- | --- | --- | --- |
@@ -211,11 +211,26 @@ reward to the stock. After level 10 the game continues in free play.
 | 7 | Steel | 20 steel | 40 iron plates, 10 copper plates |
 | 8 | Motors | 15 motors | 40 iron plates, 10 copper plates |
 | 9 | Frames and modules | 10 frames, 10 modules | 40 iron plates, 10 copper plates |
-| 10 | Robots | 20 robots | none |
+| 10 | Robots | 20 robots | 60 iron plates, 20 copper plates |
+| 11 | Glass | 30 glass | 60 iron plates, 20 bricks |
+| 12 | Concrete | 30 concrete | 60 iron plates, 10 steel |
+| 13 | Processors | 15 processors | 60 iron plates, 30 copper plates |
+| 14 | Sulfur | 20 batteries, 30 fuel | 60 iron plates, 30 copper plates |
+| 15 | Sunlight | 15 solar panels | 80 iron plates, 20 glass |
+| 16 | Heavy industry | 10 engines, 10 hulls | 80 iron plates, 20 steel |
+| 17 | Stages | 5 boosters, 5 capsules | 80 iron plates, 40 copper plates |
+| 18 | Orbit | 5 satellites | 80 iron plates, 40 copper plates |
+| 19 | Lift-off | 3 rockets | 100 iron plates, 30 steel |
+| 20 | Space programme | 10 rockets, 10 satellites | none |
 
-The first five levels teach belts: everything flows from the mines to one plant. The last
+The first five levels teach belts: everything flows from the mines to one plant. The next
 five teach the stock: each new product gets its own small plant, fed by dispensers with
-what the earlier plants delivered.
+what the earlier plants delivered. Levels 11 to 20 are the space programme: two new
+deposits, then one new step per level up to the rocket, and a last level that asks every
+plant to keep up.
+
+A game saved in free play under the ten-level version opens on level 11: the level
+number it stored is now the first of the new ones.
 
 ### Tutorial
 
@@ -247,3 +262,11 @@ levels 6 to 10 are drawn as text in the test and turned into commands by `plan`:
 The test then replays the recorded commands on a fresh map of the same seed and checks that
 the game ends on the same tick in the same state, and that one tick earlier the last level
 was still open.
+
+Levels 11 to 20 have a weaker proof, and the difference matters. A second test takes the
+factory of that solution, still running, and adds one small plant per level (miners for
+what is dug, dispensers for what the stock holds), then checks that each level is
+reached within ten minutes of game time. Those plants are placed with `World.build`,
+which puts ore under its miners and pays for what it places. So the test shows that the
+recipes, the goals and the stock of a real game fit together; it does not show where
+sand and sulfur lie on seed 2027 or that the costs were affordable at that moment.

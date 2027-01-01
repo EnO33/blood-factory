@@ -1,4 +1,4 @@
-/// Levels: the five objectives, then free play.
+/// Levels: twenty objectives, then free play.
 namespace factory.content
 
 /// One objective. A goal is met when that many items were delivered to storage since the
@@ -12,10 +12,10 @@ pub struct LevelSpec {
 }
 
 /// Number of levels before free play.
-pub const LEVEL_COUNT: u64 = 10
+pub const LEVEL_COUNT: u64 = 20
 
 /// The levels in order. Completing the last one starts free play.
-pub const LEVELS: [LevelSpec; 10] = [
+pub const LEVELS: [LevelSpec; 20] = [
     LevelSpec {
         goals: [Stack { item: .IronPlate, count: 20u32 }, NO_STACK, NO_STACK],
         reward: [Stack { item: .IronPlate, count: 40u32 }, NO_STACK],
@@ -54,6 +54,46 @@ pub const LEVELS: [LevelSpec; 10] = [
     },
     LevelSpec {
         goals: [Stack { item: .Robot, count: 20u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 60u32 }, Stack { item: .CopperPlate, count: 20u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Glass, count: 30u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 60u32 }, Stack { item: .Brick, count: 20u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Concrete, count: 30u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 60u32 }, Stack { item: .Steel, count: 10u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Processor, count: 15u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 60u32 }, Stack { item: .CopperPlate, count: 30u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Battery, count: 20u32 }, Stack { item: .Fuel, count: 30u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 60u32 }, Stack { item: .CopperPlate, count: 30u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Solar, count: 15u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 80u32 }, Stack { item: .Glass, count: 20u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Engine, count: 10u32 }, Stack { item: .Hull, count: 10u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 80u32 }, Stack { item: .Steel, count: 20u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Booster, count: 5u32 }, Stack { item: .Capsule, count: 5u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 80u32 }, Stack { item: .CopperPlate, count: 40u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Satellite, count: 5u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 80u32 }, Stack { item: .CopperPlate, count: 40u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Rocket, count: 3u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 100u32 }, Stack { item: .Steel, count: 30u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Rocket, count: 10u32 }, Stack { item: .Satellite, count: 10u32 }, NO_STACK],
         reward: [NO_STACK, NO_STACK],
     },
 ]
@@ -71,6 +111,16 @@ pub fn level_title(index: u64, lang: Lang) -> str {
         7 => lang.pick("Motors", "Moteurs"),
         8 => lang.pick("Frames and modules", "Ch\u{00e2}ssis et modules"),
         9 => lang.pick("Robots", "Robots"),
+        10 => lang.pick("Glass", "Verre"),
+        11 => lang.pick("Concrete", "B\u{00e9}ton"),
+        12 => lang.pick("Processors", "Processeurs"),
+        13 => lang.pick("Sulfur", "Soufre"),
+        14 => lang.pick("Sunlight", "Lumi\u{00e8}re"),
+        15 => lang.pick("Heavy industry", "Industrie lourde"),
+        16 => lang.pick("Stages", "\u{00c9}tages"),
+        17 => lang.pick("Orbit", "Orbite"),
+        18 => lang.pick("Lift-off", "D\u{00e9}collage"),
+        19 => lang.pick("Space programme", "Programme spatial"),
         _ => lang.pick("Free play", "Jeu libre"),
     }
 }
@@ -94,6 +144,46 @@ pub fn level_hint(index: u64, lang: Lang) -> str {
             "Les ch\u{00e2}ssis demandent de l'acier et des briques ; les modules, des circuits et des moteurs. Des sorties peuvent tout amener.",
         ),
         9 => lang.pick("A robot is a frame and a module. Keep every plant running.", "Un robot, c'est un ch\u{00e2}ssis et un module. Gardez toutes vos usines en marche."),
+        10 => lang.pick(
+            "Sand is the pale deposit to the south-west. A furnace fires it with coal into glass.",
+            "Le sable est le gisement clair au sud-ouest. Un four le cuit au charbon pour en faire du verre.",
+        ),
+        11 => lang.pick(
+            "An assembler set to concrete takes bricks and sand.",
+            "Un atelier r\u{00e9}gl\u{00e9} sur B\u{00e9}ton prend des briques et du sable.",
+        ),
+        12 => lang.pick(
+            "A processor is two circuits under a pane of glass.",
+            "Un processeur, c'est deux circuits sous une plaque de verre.",
+        ),
+        13 => lang.pick(
+            "Sulfur is the yellow deposit to the south-east. With copper plates it makes batteries, with coal it makes fuel.",
+            "Le soufre est le gisement jaune au sud-est. Avec des plaques de cuivre il donne des batteries, avec du charbon du carburant.",
+        ),
+        14 => lang.pick(
+            "A solar panel is two panes of glass on a battery.",
+            "Un panneau solaire, c'est deux plaques de verre sur une batterie.",
+        ),
+        15 => lang.pick(
+            "Engines take motors and steel; hulls take frames and concrete. Dispensers bring what you already make.",
+            "Les r\u{00e9}acteurs demandent des moteurs et de l'acier ; les coques, des ch\u{00e2}ssis et du b\u{00e9}ton. Des sorties am\u{00e8}nent ce que vous fabriquez d\u{00e9}j\u{00e0}.",
+        ),
+        16 => lang.pick(
+            "A booster is an engine and fuel; a capsule is a hull and a processor.",
+            "Un propulseur, c'est un r\u{00e9}acteur et du carburant ; une capsule, une coque et un processeur.",
+        ),
+        17 => lang.pick(
+            "A satellite is a solar panel and a processor.",
+            "Un satellite, c'est un panneau solaire et un processeur.",
+        ),
+        18 => lang.pick(
+            "Put a capsule on a booster.",
+            "Posez une capsule sur un propulseur.",
+        ),
+        19 => lang.pick(
+            "Ten launches, ten satellites. Every plant you built has to keep up.",
+            "Dix lancements, dix satellites. Toutes vos usines doivent suivre.",
+        ),
         _ => lang.pick("All objectives met. Build whatever you like.", "Tous les objectifs sont atteints. Construisez ce que vous voulez."),
     }
 }
