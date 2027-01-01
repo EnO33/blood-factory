@@ -1,0 +1,29 @@
+/// The outside world as Blood services.
+///
+/// The island is a freestanding module with no imports: it cannot read a clock or draw a
+/// random number. blood-web hands it the time of each frame and one random seed at start.
+/// Wrapping those values in services keeps the code that needs them honest about it
+/// (`needs { Clock }`) and lets tests provide their own.
+namespace factory.app
+
+/// The time of the frame being handled.
+pub service Clock {
+    /// Milliseconds since the page loaded, as the browser's frame clock reports them.
+    fn now_ms() -> f64;
+}
+
+/// The time blood-web reported for this frame.
+pub layer Clock.Frame(now: f64): Clock {
+    fn now_ms() -> f64 { now }
+}
+
+/// The source of the seeds new games are generated from.
+pub service Random {
+    /// A fresh seed for a new map.
+    fn seed() -> u64;
+}
+
+/// One seed, as handed over by the host at start-up or chosen by a test.
+pub layer Random.Fixed(value: u64): Random {
+    fn seed() -> u64 { value }
+}

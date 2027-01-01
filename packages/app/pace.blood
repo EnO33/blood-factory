@@ -1,0 +1,40 @@
+/// Pacing: how many simulation ticks a frame is worth.
+namespace factory.app
+
+/// Length of one tick at speed x1, in milliseconds.
+pub const TICK_MS: f32 = 50.0
+
+/// Most ticks run in a single frame. A frame that owes more (a tab that was in the
+/// background) drops the excess instead of freezing to catch up.
+pub const MAX_TICKS_PER_FRAME: u32 = 8u32
+
+/// Game speeds the player can choose.
+pub const SPEEDS: [u32; 3] = [1u32, 2u32, 4u32]
+
+/// Converts real time into whole ticks, keeping the remainder for the next frame.
+/// The simulation itself never sees real time (ADR 4).
+@derive(Copy, Eq, Show)
+pub struct Pace {
+    /// Ticks per `TICK_MS` of real time: 1, 2 or 4.
+    pub speed: u32 = 1u32
+    pub paused: bool = false
+    /// Real time not yet turned into ticks, in milliseconds of game time.
+    priv owed_ms: f32 = 0.0
+}
+
+/// Accounts for a frame that lasted `dt_ms` and returns the ticks to run now.
+pub fn Pace.advance(mut p: Pace, dt_ms: f32) -> u32 {
+    if p.paused { return 0u32 }
+    // A negative or absurd frame time (a suspended tab) counts as one long frame.
+    p.owed_ms += std.f32.clamp(dt_ms, 0.0, 250.0) * p.speed.to_f32()
+    let due = std.f32.floor(p.owed_ms / TICK_MS).to_u32()
+    let ticks = std.num.min(due, MAX_TICKS_PER_FRAME)
+    p.owed_ms = if due > MAX_TICKS_PER_FRAME { 0.0 } else { p.owed_ms - ticks.to_f32() * TICK_MS }
+    ticks
+}
+
+/// How far the current tick has advanced, from 0 to 1: what the renderer uses to draw
+/// items between two ticks.
+pub fn Pace.alpha(p: Pace) -> f32 {
+    if p.paused { 0.0 } else { std.f32.clamp(p.owed_ms / TICK_MS, 0.0, 1.0) }
+}

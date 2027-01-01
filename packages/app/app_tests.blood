@@ -1,0 +1,85 @@
+namespace factory.app
+
+test "a frame at 60 FPS is worth one tick every three frames at x1" {
+    let p = Pace {}
+    let ticks: u32 = 0u32
+    for _ in 0..60u32 { ticks += p.advance(16.667) }
+    // One second of real time is twenty ticks.
+    assert ticks == 20u32
+}
+
+test "speed multiplies ticks and pause stops them" {
+    for i in 0..SPEEDS.len() {
+        let p = Pace { speed: SPEEDS[i] }
+        let ticks: u32 = 0u32
+        for _ in 0..120u32 { ticks += p.advance(8.3335) }
+        assert ticks == 20u32 * SPEEDS[i]
+    }
+    let paused = Pace { paused: true }
+    for _ in 0..60u32 { assert paused.advance(16.667) == 0u32 }
+    assert paused.alpha() == 0.0
+}
+
+test "a long frame is capped and its backlog dropped" {
+    let p = Pace { speed: 4u32 }
+    // A tab that slept for ten seconds owes 800 ticks: it gets eight and starts afresh.
+    assert p.advance(10000.0) == MAX_TICKS_PER_FRAME
+    assert p.alpha() == 0.0
+    assert p.advance(16.0) == 1u32
+    // Nonsense frame times never run the clock backwards.
+    let fresh = Pace {}
+    assert fresh.advance(-500.0) == 0u32
+}
+
+test "alpha is the fraction of the next tick already elapsed" {
+    let p = Pace {}
+    assert p.advance(20.0) == 0u32
+    assert p.alpha() > 0.39 && p.alpha() < 0.41
+    assert p.advance(40.0) == 1u32
+    assert p.alpha() > 0.19 && p.alpha() < 0.21
+}
+
+test "a new game uses the seed the Random service gives" {
+    let a = provide { Random.Fixed(7) } { new_game() }
+    let b = provide { Random.Fixed(7) } { new_game() }
+    let c = provide { Random.Fixed(8) } { new_game() }
+    assert a.world == b.world && a.world != c.world
+    assert a.world.seed() == 7 && a.world.width() == factory.content.MAP_SIDE
+}
+
+test "the clock service reports the time of the frame it was provided for" {
+    let now = provide { Clock.Frame(1234.5) } { Clock.now_ms() }
+    assert now == 1234.5
+}
+
+fn frame_event(dt_ms: f32) -> web.FrameEvent {
+    web.FrameEvent { now_ms: 0.0, dt_ms, dpr: 3.0, vw: 390.0, vh: 844.0 }
+}
+
+test "a frame runs the simulation and sends one WebGL command buffer" {
+    let s = provide { Random.Fixed(1) } { new_game() }
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Frame(frame_event(100.0)), mut cmds)
+    assert s.world.tick() == 2
+    assert cmds.host_count() == 1 && cmds.is_skip_draw()
+    assert s.camera.width == 390.0 && s.camera.height == 844.0
+    assert s.renderer.instance_count() > 0u32
+}
+
+test "nothing is drawn while the WebGL context is lost, and the game goes on" {
+    let s = provide { Random.Fixed(1) } { new_game() }
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Context(web.GpuContextEvent { selector: "#stage", lost: true }), mut cmds)
+    on(mut s, .Frame(frame_event(50.0)), mut cmds)
+    assert s.world.tick() == 1 && cmds.host_count() == 0
+    on(mut s, .Context(web.GpuContextEvent { selector: "#stage", lost: false }), mut cmds)
+    on(mut s, .Frame(frame_event(50.0)), mut cmds)
+    assert cmds.host_count() == 1
+}
+
+test "mounting starts a game from the host's seed" {
+    let s = first_state()
+    let cmds = web.Cmds.new<Msg>()
+    on_mount(mut s, web.Env { seed: (5, 9) }, mut cmds)
+    assert s.world.seed() == 12
+}

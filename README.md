@@ -8,8 +8,9 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 [docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md).
 
 - **Play:** https://eno33.github.io/blood-factory/
-- **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today the site ships the go/no-go
-  rendering prototype at `/proto/`.
+- **Status:** see [docs/ROADMAP.md](docs/ROADMAP.md). Today the site shows the map of a new
+  game; building is not wired to touch input yet. The go/no-go rendering prototype stays at
+  `/proto/`.
 
 No application JavaScript is written by hand: the game is a freestanding WebAssembly module
 and the only JS in the page is blood-web's own runtime.
@@ -52,7 +53,7 @@ their own:
 blood check --all-errors   # types and ownership
 blood lint
 blood test                 # unit tests
-bun tools/proto-test.ts dist /blood-factory   # headless Chromium, iPhone-sized viewport
+bun tools/browser-test.ts dist /blood-factory   # headless Chromium, iPhone-sized viewport
 ```
 
 The browser test emulates an iPhone viewport, touch and user agent in Chromium. It is not
@@ -73,6 +74,7 @@ Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 | `packages/content` | game data: items, recipes, buildings, levels, balance |
 | `packages/render` | camera, code-painted sprite atlas, WebGL2 frames |
 | `packages/sim` | the simulation: pure, deterministic, integer-only |
+| `packages/app` | the game island: frame loop, effects, drawing |
 | `packages/bench` | tick benchmarks, native and as a WASM module |
 | `packages/persistence` | save format: versioned JSON text, validated on load |
 | `packages/proto` | go/no-go prototype island (1k-50k WebGL2 sprites, touch, FPS, storage) |

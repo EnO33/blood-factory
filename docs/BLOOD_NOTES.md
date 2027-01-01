@@ -29,6 +29,10 @@ Blood is pre-alpha, so every entry names the version it was observed on.
   models here drive the real simulation, visit 508 and 1 140 states, and run in 0.7 s
   together. A violated invariant comes with a shortest trace: a deliberately broken splitter
   was reported "after 18 steps".
+- **Services work where they are needed.** blood-web stores `on` as a plain function value,
+  which cannot declare `needs`. A `provide { Clock.Frame(now) } { .. }` inside it is accepted,
+  and a stateful layer built on `std.sync.Mutex` compiles for freestanding `wasm32` with no
+  imports.
 - **Capabilities.** Every package here declares `caps: []` except the site builder, so the
   compiler guarantees the game code cannot touch files, network or clock.
 
@@ -105,6 +109,19 @@ declares it; from a sibling file of the same package and namespace the call fail
 `dot_call: no method .grant`. A private free function `priv fn grant(mut w: World, ...)` is
 visible across the package. So a helper shared by two files of one package cannot be a
 method; `packages/sim` uses free functions for those.
+
+### `??` does not take a `Result`
+
+`a ?? b` works on an `Option` and on a call that `fails`, but not on a `Result<T, E>` value:
+
+```blood
+let world = factory.sim.World.new(config) ?? fallback()
+// type_mismatch: `??` needs an `Option`-shaped enum
+```
+
+The project's API returns `Result` for user-facing errors, so every such call site needs a
+`match` or `let .Ok(x) = .. else { .. }`. Not a bug, but the two error styles (`fails` and
+`Result`) do not share their operators.
 
 ### Property tests run 8 cases unless asked for more
 

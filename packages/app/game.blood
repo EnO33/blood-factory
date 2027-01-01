@@ -1,0 +1,90 @@
+/// The game island.
+namespace factory.app
+
+/// CSS selector of the canvas the world is drawn on.
+priv const STAGE: str = "#stage"
+
+/// Everything the island keeps between events.
+pub struct State {
+    pub world: factory.sim.World
+    pub camera: factory.render.Camera
+    pub renderer: factory.render.Renderer
+    pub pace: Pace
+    /// The WebGL context is lost: nothing can be drawn until it is restored.
+    pub context_lost: bool
+}
+
+/// What can happen to the island.
+pub enum Msg {
+    /// A new animation frame.
+    Frame(web.FrameEvent)
+    /// The WebGL context was lost or restored.
+    Context(web.GpuContextEvent)
+}
+
+/// A new game on a standard map generated from a fresh seed.
+pub fn new_game() -> State needs { Random } {
+    let world = factory.sim.World.standard(Random.seed())
+    State {
+        camera: factory.render.Camera.centered(world.width(), world.height()),
+        world,
+        renderer: factory.render.Renderer.new(),
+        pace: Pace {},
+        context_lost: false,
+    }
+}
+
+/// The state before the host has said anything: replaced on mount by a seeded game.
+pub fn first_state() -> State {
+    provide { Random.Fixed(0) } { new_game() }
+}
+
+pub fn on_mount(mut s: State, env: web.Env, mut _cmds: web.Cmds<Msg>) {
+    let (high, low) = env.seed
+    provide { Random.Fixed(high ^ low) } {
+        s = new_game()
+    }
+}
+
+pub fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.animation_frame { e => .Frame(e) }
+    sub.gpu_context { move e => .Context(move e) }
+}
+
+/// One frame: run the ticks it is worth, then draw.
+priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) {
+    s.camera = s.camera.resized(e.vw, e.vh).clamped(s.world.width(), s.world.height())
+    s.world.run(s.pace.advance(e.dt_ms).to_u64())
+    if s.context_lost || e.vw <= 0.0 || e.vh <= 0.0 { return }
+    let g = web.GpuBuffer.new()
+    s.renderer.frame(s.world, s.camera, e.dpr, s.pace.alpha(), factory.render.Overlay {}, mut g)
+    cmds.gpu(STAGE, g.to_vec())
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match msg {
+        .Frame(e) => {
+            frame(mut s, e, mut cmds)
+            cmds.skip_draw()
+        }
+        .Context(e) => {
+            s.context_lost = e.lost
+            s.renderer.reset()
+        }
+    }
+}
+
+pub fn draw(_s: State, mut v: web.View<Msg>) {
+    v.el("canvas", id: "stage", class: "stage", label: "Factory map") { _v => }
+}
+
+pub fn app() -> web.App<State, Msg, ()> {
+    web.App.from("game", init, draw, on).on_mount(on_mount).listen(listen)
+}
+
+priv fn init(move _props: ()) -> State { first_state() }
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_prod(app(), op, h, arg, input, mut out)
+}

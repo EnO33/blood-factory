@@ -41,14 +41,16 @@ documentation.
 
 - [x] `render`: camera, code-painted atlas, frame builder with culling and interpolation
 
+- [x] `app` (1/n): the game island draws the map and runs ticks; it is the site's home page
+
 ## Next
 
+- [ ] `ui`: gestures (tap, drag, pinch, two-finger pan) and the build bar
+- [ ] `app`: HUD (stocks, rates, objective), pause and speed, undo
+- [ ] `app`: autosave, export and import
+- [ ] `app`: tutorial, debug overlay
 - [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1
       save is the contract it will be tested against)
-- [ ] `render`: world rendering over `web.GpuBuffer`
-- [ ] `ui`: HUD, build bar, input gestures
-- [ ] `app`: game island, autosave, tutorial
-- [ ] Levels 1-5 with a replayed-solution test
 - [ ] Performance budgets measured and recorded
 - [ ] Documentation complete
 - [ ] Tooling: try porting the headless browser driver from Bun to Blood (ADR 3)

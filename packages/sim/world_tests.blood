@@ -42,6 +42,9 @@ test "map size is configurable and validated" {
 test "the default map is 64 by 64" {
     let w = new_world(MapConfig {}.width, MapConfig {}.height, 0)?
     assert w.width() == 64u32 && w.height() == 64u32
+    // The standard map is that same map, without the possibility of failure.
+    assert World.standard(0) == w
+    assert World.standard(1) != w
 }
 
 fn count_ore(w: World, ore: factory.content.Ore, x0: u32, y0: u32, x1: u32, y1: u32) -> u64 {
