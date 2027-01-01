@@ -51,6 +51,15 @@ pub fn Editor.pick(mut e: Editor, tool: Tool) {
     e.grip = .None
 }
 
+/// Takes in hand another of the selected building: the same kind, facing the same way.
+/// Does nothing when nothing is selected.
+pub fn Editor.more(mut e: Editor, w: factory.sim.World) {
+    let .Some(at) = e.selected else { return }
+    let .Some(c) = w.cell_at(at) else { return }
+    e.pick(.Build(c.kind))
+    e.dir = c.dir
+}
+
 /// The direction of one step from `a` to the neighbouring tile `b`.
 priv fn step_dir(a: factory.sim.Pos, b: factory.sim.Pos) -> factory.sim.Dir {
     if b.x > a.x { .East } else if b.x < a.x { .West } else if b.y > a.y { .South } else { .North }

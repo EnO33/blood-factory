@@ -48,6 +48,10 @@ pub enum Press {
     Continue
     /// Leave the title screen and play.
     Play
+    /// Take in hand another of the selected building.
+    More
+    /// Start a new game on the map of the day: the same for everyone, a new one each day.
+    DailyGame
 }
 
 /// What greets a player whose factory ran while they were away.
@@ -482,6 +486,7 @@ priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, level: u
         v.cls("div", "hand__head") { v =>
             icon(mut v, factory.render.building_sprite(c.kind, false))
             v.cls_text("span", "panel__title", "${c.kind.name(lang)} ${dir_arrow(c.dir)}")
+            v.button("more", lang.pick("Build more", "En poser"), .More, class: "btn btn--small")
             v.button("remove", lang.pick("Remove", "Retirer"), .Remove, class: "btn btn--danger btn--small")
         }
         v.cls_text("div", "panel__text", c.kind.summary(lang))
@@ -608,6 +613,9 @@ priv fn draw_menu(m: Menu, stats: Stats, settings: Settings, mut v: web.View<Pre
             lang.pick("Start a new game", "Commencer une nouvelle partie")
         }
         v.button("new", restart, .NewGame, class: if m.armed { "btn btn--danger" } else { "btn" })
+        // The map of the day replaces the game too: it is offered once the player has
+        // said they mean it.
+        if m.armed { v.button("daily", lang.pick("Map of the day", "Carte du jour"), .DailyGame, class: "btn btn--danger") }
         draw_stats(stats, lang, mut v)
         v.cls_text("div", "menu__title", lang.pick("More", "Plus"))
         let sound_label = if sound { lang.pick("Sound: on", "Son : activ\u{00e9}") } else { lang.pick("Sound: off", "Son : coup\u{00e9}") }

@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- "Build more" on a selected building takes another of it in hand, facing the same way.
+  A map of the day: the same for every player, a new one each day.
 - Ranks: everything made is worth experience; eleven ranks from Apprentice to Legend,
   with a bar under the objective.
 - Time away: a saved factory is owed the time the page was closed, up to half an hour,
