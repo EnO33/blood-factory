@@ -1,0 +1,148 @@
+/// Gestures: turning raw pointer events into what the player meant.
+///
+///   one finger, lifted without moving    -> tap
+///   one finger, moved                    -> drag (start, moves, end)
+///   two fingers                          -> pan (their midpoint) and pinch (their spread)
+namespace factory.ui
+
+/// A point on screen, in CSS pixels.
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: f32
+    pub y: f32
+}
+
+/// How far a finger may wander and still count as a tap, in CSS pixels.
+pub const TAP_SLOP: f32 = 10.0
+
+/// What the player did.
+@derive(Copy, Eq, Show)
+pub enum Gesture {
+    /// One finger went down and up in place.
+    Tap { at: Point }
+    /// One finger started moving; `at` is where it went down.
+    DragStart { at: Point }
+    /// The dragging finger is now on `at`.
+    DragMove { at: Point }
+    /// The dragging finger lifted.
+    DragEnd
+    /// The drag was abandoned: a second finger landed or the browser took the pointer away.
+    DragCancel
+    /// Two fingers moved together by this much.
+    Pan { dx: f32, dy: f32 }
+    /// Two fingers moved apart (`factor > 1`) or together around `at`.
+    Pinch { factor: f32, at: Point }
+}
+
+@derive(Copy, Eq, Show)
+priv struct Finger {
+    id: i32
+    /// Where it went down.
+    start: Point
+    /// Where it is now.
+    at: Point
+}
+
+/// The gesture recogniser. Feed it every pointer event of the canvas; it answers with the
+/// gestures they complete. It tracks at most two fingers and ignores any further ones.
+pub struct Gestures {
+    priv fingers: Vec<Finger>
+    priv dragging: bool
+    /// A second finger took part since the screen was last free: the fingers that remain
+    /// must all lift before a tap or a drag can start again.
+    priv multi: bool
+}
+
+pub fn Gestures.new() -> Gestures { Gestures { fingers: [], dragging: false, multi: false } }
+
+priv fn Gestures.find(g: Gestures, id: i32) -> Option<u64> {
+    for i in 0..g.fingers.len() {
+        if g.fingers[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn spread(a: Point, b: Point) -> f32 { std.f32.hypot(a.x - b.x, a.y - b.y) }
+
+priv fn middle(a: Point, b: Point) -> Point { Point { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 } }
+
+/// A finger touched the screen.
+pub fn Gestures.down(mut g: Gestures, id: i32, at: Point) -> Vec<Gesture> {
+    let out: Vec<Gesture> = []
+    if g.find(id) is .Some(i) {
+        // The browser lost track of this finger's release: start it afresh.
+        g.fingers[i] = Finger { id, start: at, at }
+        return out
+    }
+    if g.fingers.len() >= 2 { return out }
+    if g.fingers.len() == 1 {
+        if g.dragging { out.push(.DragCancel) }
+        g.dragging = false
+        g.multi = true
+    }
+    g.fingers.push(Finger { id, start: at, at })
+    out
+}
+
+/// A finger moved.
+pub fn Gestures.moved(mut g: Gestures, id: i32, at: Point) -> Vec<Gesture> {
+    let out: Vec<Gesture> = []
+    let .Some(i) = g.find(id) else { return out }
+    if g.fingers.len() == 2 {
+        let other = g.fingers[1 - i].at
+        let before = g.fingers[i].at
+        let from = middle(before, other)
+        let to = middle(at, other)
+        out.push(.Pan { dx: to.x - from.x, dy: to.y - from.y })
+        let old = spread(before, other)
+        let new = spread(at, other)
+        if old > 1.0 && new > 1.0 { out.push(.Pinch { factor: new / old, at: to }) }
+        g.fingers[i].at = at
+        return out
+    }
+    let start = g.fingers[i].start
+    g.fingers[i].at = at
+    if g.multi { return out }
+    if !g.dragging {
+        if spread(start, at) <= TAP_SLOP { return out }
+        g.dragging = true
+        out.push(.DragStart { at: start })
+    }
+    out.push(.DragMove { at })
+    out
+}
+
+priv fn Gestures.lift(mut g: Gestures, i: u64) {
+    let kept: Vec<Finger> = []
+    for k in 0..g.fingers.len() {
+        if k != i { kept.push(g.fingers[k]) }
+    }
+    g.fingers = move kept
+    if g.fingers.is_empty() {
+        g.dragging = false
+        g.multi = false
+    }
+}
+
+/// A finger left the screen.
+pub fn Gestures.up(mut g: Gestures, id: i32) -> Vec<Gesture> {
+    let out: Vec<Gesture> = []
+    let .Some(i) = g.find(id) else { return out }
+    if g.fingers.len() == 1 && !g.multi {
+        out.push(if g.dragging { Gesture.DragEnd } else { Gesture.Tap { at: g.fingers[i].at } })
+    }
+    g.lift(i)
+    out
+}
+
+/// The browser took a finger away (an incoming call, a system gesture).
+pub fn Gestures.cancel(mut g: Gestures, id: i32) -> Vec<Gesture> {
+    let out: Vec<Gesture> = []
+    let .Some(i) = g.find(id) else { return out }
+    if g.dragging { out.push(.DragCancel) }
+    g.lift(i)
+    out
+}
+
+/// Fingers currently on the screen.
+pub fn Gestures.fingers(g: Gestures) -> u64 { g.fingers.len() }

@@ -12,5 +12,6 @@ Workspace {
         "packages/render",
         "packages/site",
         "packages/tools",
+        "packages/ui",
     ]
 }

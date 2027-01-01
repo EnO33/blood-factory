@@ -1,0 +1,235 @@
+namespace factory.ui
+
+/// A map with no deposits, a camera showing one tile per 40 px with tile (0, 0) at the top
+/// left of a 400 x 800 screen, and empty editing state.
+struct Desk {
+    world: factory.sim.World
+    history: factory.sim.History
+    camera: factory.render.Camera
+    editor: Editor
+}
+
+fn desk() -> Desk fails { factory.sim.BadMap } {
+    let world = factory.sim.stress_world(1u32)?
+    for y in 0..3u16 {
+        for x in 0..16u16 { let _ = world.apply(.Remove { at: factory.sim.pos(x, y) }) }
+    }
+    Desk {
+        world,
+        history: factory.sim.History.new(),
+        camera: factory.render.Camera { x: 5.0, y: 10.0, zoom: 40.0, width: 400.0, height: 800.0 },
+        editor: Editor.new(),
+    }
+}
+
+/// The screen point at the centre of tile (`x`, `y`) on the desk's camera.
+fn on_tile(x: u16, y: u16) -> Point { Point { x: x.to_f32() * 40.0 + 20.0, y: y.to_f32() * 40.0 + 20.0 } }
+
+fn act(mut d: Desk, g: Gesture) -> Option<factory.sim.Rejected> {
+    d.editor.handle(g, mut d.world, mut d.history, mut d.camera)
+}
+
+fn kind_at(d: Desk, x: u16, y: u16) -> Option<factory.content.Kind> {
+    match d.world.cell_at(factory.sim.pos(x, y)) {
+        .Some(c) => .Some(c.kind),
+        .None => .None,
+    }
+}
+
+fn dir_at(d: Desk, x: u16, y: u16) -> Option<factory.sim.Dir> {
+    match d.world.cell_at(factory.sim.pos(x, y)) {
+        .Some(c) => .Some(c.dir),
+        .None => .None,
+    }
+}
+
+test "tapping with a building in hand places it, facing the current way" {
+    let d = desk()?
+    d.editor.pick(.Build(.Furnace))
+    assert act(mut d, .Tap { at: on_tile(3u16, 6u16) }) == .None
+    assert kind_at(d, 3u16, 6u16) == .Some(.Furnace) && dir_at(d, 3u16, 6u16) == .Some(.East)
+    // Tapping it again with the same tool turns it a quarter turn.
+    assert act(mut d, .Tap { at: on_tile(3u16, 6u16) }) == .None
+    assert dir_at(d, 3u16, 6u16) == .Some(.South) && d.editor.dir == .South
+    // Another kind on the same tile is refused, and the player is told why.
+    d.editor.pick(.Build(.Storage))
+    assert act(mut d, .Tap { at: on_tile(3u16, 6u16) }) == .Some(.Occupied)
+    d.editor.pick(.Build(.Miner))
+    assert act(mut d, .Tap { at: on_tile(8u16, 8u16) }) == .Some(.NeedsDeposit)
+}
+
+test "a tap off the map does nothing" {
+    let d = desk()?
+    d.camera = factory.render.Camera { x: 0.0, y: 0.0, zoom: 40.0, width: 400.0, height: 800.0 }
+    d.editor.pick(.Build(.Storage))
+    assert act(mut d, .Tap { at: Point { x: 10.0, y: 10.0 } }) == .None
+    assert d.world.building_count() == 0
+}
+
+test "dragging with the conveyor traces a line that follows the finger" {
+    let d = desk()?
+    d.editor.pick(.Build(.Conveyor))
+    let _ = act(mut d, .DragStart { at: on_tile(2u16, 5u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(3u16, 5u16) })
+    // A fast finger skips tiles: the line is filled in.
+    let _ = act(mut d, .DragMove { at: on_tile(6u16, 5u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(6u16, 8u16) })
+    // Nothing is built until the finger lifts; the overlay shows what will be.
+    assert d.world.building_count() == 0
+    assert d.editor.overlay(d.world).ghosts.len() == 8
+    assert act(mut d, .DragEnd) == .None
+    assert d.world.building_count() == 8
+    for x in 2..6u16 { assert dir_at(d, x, 5u16) == .Some(.East) }
+    // The corner turns down, and the last conveyor keeps the direction of travel.
+    assert dir_at(d, 6u16, 5u16) == .Some(.South)
+    assert dir_at(d, 6u16, 7u16) == .Some(.South) && dir_at(d, 6u16, 8u16) == .Some(.South)
+    assert d.editor.dir == .South
+    // The whole line is one action: one undo removes it.
+    assert d.history.undo(mut d.world).applied == 8
+    assert d.world.building_count() == 0
+}
+
+test "going back along the line while tracing shortens it" {
+    let d = desk()?
+    d.editor.pick(.Build(.Conveyor))
+    let _ = act(mut d, .DragStart { at: on_tile(2u16, 5u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(5u16, 5u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(3u16, 5u16) })
+    let _ = act(mut d, .DragEnd)
+    assert d.world.building_count() == 2
+    assert kind_at(d, 3u16, 5u16) == .Some(.Conveyor) && kind_at(d, 4u16, 5u16) == .None
+}
+
+test "tracing over a conveyor turns it and leaves other buildings alone" {
+    let d = desk()?
+    d.editor.pick(.Build(.Furnace))
+    let _ = act(mut d, .Tap { at: on_tile(4u16, 5u16) })
+    d.editor.pick(.Build(.Conveyor))
+    d.editor.dir = .North
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 5u16) })
+    let _ = act(mut d, .DragStart { at: on_tile(2u16, 5u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(5u16, 5u16) })
+    assert act(mut d, .DragEnd) == .None
+    assert dir_at(d, 3u16, 5u16) == .Some(.East)
+    assert kind_at(d, 4u16, 5u16) == .Some(.Furnace)
+    assert kind_at(d, 2u16, 5u16) == .Some(.Conveyor) && kind_at(d, 5u16, 5u16) == .Some(.Conveyor)
+}
+
+test "the eraser removes by tap and by drag, as one undoable action" {
+    let d = desk()?
+    d.editor.pick(.Build(.Conveyor))
+    let _ = act(mut d, .DragStart { at: on_tile(1u16, 4u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(6u16, 4u16) })
+    let _ = act(mut d, .DragEnd)
+    d.editor.pick(.Erase)
+    assert act(mut d, .Tap { at: on_tile(1u16, 4u16) }) == .None
+    assert act(mut d, .Tap { at: on_tile(1u16, 4u16) }) == .Some(.Vacant)
+    let _ = act(mut d, .DragStart { at: on_tile(2u16, 4u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(5u16, 4u16) })
+    assert d.editor.overlay(d.world).ghosts.len() == 4
+    assert act(mut d, .DragEnd) == .None
+    assert d.world.building_count() == 1
+    assert d.history.undo(mut d.world).applied == 4
+    assert d.world.building_count() == 5
+}
+
+test "a cancelled drag changes nothing" {
+    let d = desk()?
+    d.editor.pick(.Build(.Conveyor))
+    let _ = act(mut d, .DragStart { at: on_tile(2u16, 5u16) })
+    let _ = act(mut d, .DragMove { at: on_tile(6u16, 5u16) })
+    let _ = act(mut d, .DragCancel)
+    assert d.world.building_count() == 0 && d.editor.overlay(d.world).ghosts.is_empty()
+    assert act(mut d, .DragEnd) == .None
+    assert d.world.building_count() == 0
+}
+
+test "with the inspect tool a drag moves the camera and a tap selects" {
+    let d = desk()?
+    d.editor.pick(.Build(.Storage))
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 6u16) })
+    d.editor.pick(.Inspect)
+    let before = d.camera
+    let _ = act(mut d, .DragStart { at: Point { x: 200.0, y: 400.0 } })
+    let _ = act(mut d, .DragMove { at: Point { x: 240.0, y: 320.0 } })
+    let _ = act(mut d, .DragEnd)
+    // The map follows the finger: 40 px right is one tile left for the camera.
+    assert d.camera.x == before.x - 1.0 && d.camera.y == before.y + 2.0
+    assert d.world.building_count() == 1
+    d.camera = before
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 6u16) })
+    assert d.editor.selected == .Some(factory.sim.pos(3u16, 6u16))
+    assert d.editor.overlay(d.world).selected == d.editor.selected
+    let _ = act(mut d, .Tap { at: on_tile(4u16, 6u16) })
+    assert d.editor.selected == .None
+}
+
+test "pinch zooms, two-finger pan moves, and the camera stays on the map" {
+    let d = desk()?
+    let _ = act(mut d, .Pinch { factor: 2.0, at: Point { x: 200.0, y: 400.0 } })
+    assert d.camera.zoom == 80.0
+    let _ = act(mut d, .Pan { dx: 80.0, dy: 0.0 })
+    assert d.camera.x == 4.0
+    let _ = act(mut d, .Pan { dx: 100000.0, dy: 100000.0 })
+    assert d.camera.x == 0.0 && d.camera.y == 0.0
+}
+
+test "rotate turns the selection, or the next building when nothing is selected" {
+    let d = desk()?
+    assert d.editor.rotate(mut d.world, mut d.history) == .None
+    assert d.editor.dir == .South
+    d.editor.pick(.Build(.Furnace))
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 6u16) })
+    d.editor.pick(.Inspect)
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 6u16) })
+    assert d.editor.rotate(mut d.world, mut d.history) == .None
+    assert dir_at(d, 3u16, 6u16) == .Some(.West)
+    // Removing the selection clears it.
+    assert d.editor.remove_selected(mut d.world, mut d.history) == .None
+    assert d.editor.selected == .None && d.world.building_count() == 0
+    assert d.editor.remove_selected(mut d.world, mut d.history) == .None
+}
+
+test "undoing the placement of the selected building clears the selection" {
+    let d = desk()?
+    d.editor.pick(.Build(.Furnace))
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 6u16) })
+    d.editor.pick(.Inspect)
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 6u16) })
+    assert d.editor.selected.is_some()
+    assert d.editor.undo(mut d.world, mut d.history) == .None
+    assert d.editor.selected == .None && d.world.building_count() == 0
+}
+
+test "the recipe of the selected assembler can be chosen" {
+    let d = desk()?
+    assert d.world.build(["Aeg"], factory.sim.pos(3u16, 6u16)).is_ok()
+    let _ = act(mut d, .Tap { at: on_tile(3u16, 6u16) })
+    assert d.editor.set_recipe(.Circuit, mut d.world, mut d.history) == .None
+    assert (d.world.cell_at(factory.sim.pos(3u16, 6u16)) ?? factory.sim.Cell { kind: .Storage, dir: .North }).recipe == .Some(.Circuit)
+    assert d.editor.set_recipe(.Circuit, mut d.world, mut d.history) == .Some(.NoChange)
+    assert d.editor.set_recipe(.IronPlate, mut d.world, mut d.history) == .Some(.NotAnAssemblerRecipe)
+}
+
+test "any sequence of gestures and tools is handled, and the world stays consistent" (seed: u64, mut random: std.Tape) {
+    let d = desk()?
+    let tools: [Tool; 5] = [.Inspect, .Erase, .Build(.Conveyor), .Build(.Furnace), .Build(.Splitter)]
+    for _ in 0..150u64 {
+        let at = Point { x: random.pick(500).to_f32() - 50.0, y: random.pick(900).to_f32() - 50.0 }
+        match random.pick(10) {
+            0 => d.editor.pick(tools[random.pick(tools.len())]),
+            1 => { let _ = act(mut d, .Tap { at }) },
+            2 => { let _ = act(mut d, .DragStart { at }) },
+            3 | 4 | 5 => { let _ = act(mut d, .DragMove { at }) },
+            6 => { let _ = act(mut d, .DragEnd) },
+            7 => { let _ = act(mut d, .Pinch { factor: 0.5 + random.pick(20).to_f32() * 0.1, at }) },
+            8 => { let _ = d.editor.rotate(mut d.world, mut d.history) },
+            _ => { let _ = d.editor.undo(mut d.world, mut d.history) },
+        }
+        assert d.world.is_conserved()
+        assert d.camera.zoom >= factory.render.MIN_ZOOM && d.camera.zoom <= factory.render.MAX_ZOOM
+        assert d.camera.x >= 0.0 && d.camera.x <= d.world.width().to_f32()
+        if d.editor.selected is .Some(at) { assert d.world.cell_at(at).is_some() }
+    }
+    let _ = seed
+}
