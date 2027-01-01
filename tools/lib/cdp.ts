@@ -39,6 +39,7 @@ export class Browser {
   private profile = "";
   readonly logs: string[] = [];
   readonly errors: string[] = [];
+  private startupLog = "";
 
   static async launch(device: Device = IPHONE): Promise<Browser> {
     const b = new Browser();
@@ -69,7 +70,9 @@ export class Browser {
       ],
       { stderr: "pipe", stdout: "ignore" },
     );
+    const t0 = performance.now();
     const url = await b.readEndpoint();
+    const t1 = performance.now();
     b.ws = new WebSocket(url);
     await new Promise<void>((resolve, reject) => {
       b.ws.onopen = () => resolve();
@@ -89,6 +92,12 @@ export class Browser {
     });
     await b.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     await b.send("Emulation.setUserAgentOverride", { userAgent: device.userAgent });
+    // A slow launch is almost always the browser process itself; say which part it was.
+    const t2 = performance.now();
+    if (t2 - t0 > 2000) {
+      console.log(`SLOW LAUNCH endpoint after ${((t1 - t0) / 1000).toFixed(1)}s, page ready after ${((t2 - t1) / 1000).toFixed(1)}s more`);
+      console.log(b.startupLog.trim().split("\n").map((l) => "  chromium: " + l).join("\n"));
+    }
     return b;
   }
 
@@ -104,6 +113,7 @@ export class Browser {
       const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
       if (m) {
         reader.releaseLock();
+        this.startupLog = buf;
         return m[1];
       }
     }
