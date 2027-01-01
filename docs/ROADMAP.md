@@ -149,9 +149,11 @@ discover it.
 
 - [x] Graphics setting: high or low, stored
 
+- [x] Dynamic lights, step 3 of 4: furnaces and assemblers light land and machines
+
 ## Not done
 
-- **Dynamic lights and post-processing** (ADR 10, steps 3 and 4).
+- **Post-processing** (ADR 10, step 4).
 
 Things a reader might assume were done and were not:
 

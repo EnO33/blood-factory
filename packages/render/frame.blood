@@ -60,6 +60,7 @@ out float v_opacity;
 out float v_slide;
 out float v_bend;
 out vec2 v_turn;
+out vec2 v_world;
 void main() {
   vec2 c = a_corner - 0.5;
   float sn = sin(a_place.w);
@@ -73,6 +74,7 @@ void main() {
   v_slide = a_look.z;
   v_bend = a_look.w;
   v_turn = vec2(cs, sn);
+  v_world = a_place.xy + turned;
 }
 """
 
@@ -85,6 +87,11 @@ uniform vec2 u_atlas;
 // x: 1 when surfaces are lit by their normals, 0 when they are shown as painted.
 // y: how far inside its cell a sample must stay, in cells (half a texel of the atlas).
 uniform vec2 u_relief;
+// The lamps of the factory: where each is on the map (x, y), how far it reaches (z) and
+// how bright it is (w, 0 for none), and its colour.
+uniform vec4 u_lights[8];
+uniform vec4 u_tints[8];
+in vec2 v_world;
 in vec2 v_cell;
 in vec2 v_local;
 in float v_opacity;
@@ -138,6 +145,17 @@ void main() {
     // Metal throws the light back where it faces half way between light and eye.
     float glint = pow(max(dot(n, normalize(light + vec3(0.0, 0.0, 1.0))), 0.0), 28.0);
     paint.rgb += vec3(1.0, 0.96, 0.88) * glint * relief.a * 0.55 * paint.a * (1.0 - step(0.999, n.z));
+    // The lamps light what faces them: a machine next to a furnace is warm on that side.
+    vec3 lamps = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      vec4 lamp = u_lights[i];
+      if (lamp.w <= 0.0) { continue; }
+      vec3 to = vec3(lamp.xy - v_world, 0.45);
+      float near = max(1.0 - length(to.xy) / lamp.z, 0.0);
+      lamps += u_tints[i].rgb * (near * near * lamp.w * max(dot(n, normalize(to)), 0.0));
+    }
+    // (Light itself, drawn with no cover, is not lit.)
+    paint.rgb += paint.rgb * lamps * 1.9 * step(0.001, paint.a);
   }
   o_color = paint * v_opacity * cover;
 }
@@ -151,6 +169,8 @@ uniform vec3 u_camera;
 uniform vec2 u_map;
 uniform vec2 u_clock;
 uniform sampler2D u_ores;
+uniform vec4 u_lights[8];
+uniform vec4 u_tints[8];
 in vec2 v_uv;
 out vec4 o_color;
 float hash(vec2 p) {
@@ -278,6 +298,16 @@ void main() {
     }
     color = mix(color, rock, inside);
   }
+
+  // The lamps of the factory light the land round them, in their own colour.
+  vec3 lamps = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    vec4 lamp = u_lights[i];
+    if (lamp.w <= 0.0) { continue; }
+    float near = max(1.0 - distance(tile, lamp.xy) / lamp.z, 0.0);
+    lamps += u_tints[i].rgb * (near * near * lamp.w);
+  }
+  color += color * lamps * 2.0 + lamps * 0.02;
 
   // The shadows of clouds drift slowly across the ground.
   float cloud = noise(tile * 0.055 + vec2(u_clock.x * 0.021, u_clock.x * 0.008));
@@ -426,6 +456,94 @@ priv fn turned(dir: factory.sim.Dir, x: f32, y: f32) -> (f32, f32) {
 pub fn game_seconds(tick: u64, alpha: f32) -> f32 {
     // Wrapped every 4096 ticks, a whole number of every cycle below, to keep `f32` exact.
     ((tick % 4096).to_f32() + alpha) / factory.content.TICKS_PER_SECOND.to_f32()
+}
+
+/// The most lamps a frame lights the scene with. Each costs every pixel of the screen a
+/// distance, so they are few; the ones nearest the middle of the view are kept.
+pub const MAX_LAMPS: u64 = 8
+
+/// A lamp: something at work that lights what is round it.
+@derive(Copy, Eq, Show)
+pub struct Lamp {
+    /// Where, in tiles.
+    pub x: f32
+    pub y: f32
+    /// How far it reaches, in tiles, and how bright it is at its heart.
+    pub reach: f32
+    pub power: f32
+    /// Its colour.
+    pub tint: (f32, f32, f32)
+}
+
+/// The lamps of the factory `w` as seen through `camera`: a working furnace is a warm,
+/// flickering one, a working assembler a cooler and smaller one. At most `MAX_LAMPS`,
+/// the nearest to the middle of the view first.
+pub fn lamps(w: factory.sim.World, camera: Camera, alpha: f32) -> Vec<Lamp> {
+    let view = camera.visible(w.width(), w.height())
+    let seconds = game_seconds(w.tick(), alpha)
+    let found: Vec<Lamp> = []
+    // A lamp just off the screen still lights what is on it.
+    let x0 = if view.x0 > 3u32 { view.x0 - 3u32 } else { 0u32 }
+    let y0 = if view.y0 > 3u32 { view.y0 - 3u32 } else { 0u32 }
+    for y in y0..std.num.min(view.y1 + 3u32, w.height()) {
+        for x in x0..std.num.min(view.x1 + 3u32, w.width()) {
+            let .Some(c) = w.cell_at(factory.sim.Pos { x: x.to_u16(), y: y.to_u16() }) else { continue }
+            if !c.crafting { continue }
+            let phase = tile_phase(x, y)
+            let lamp = match c.kind {
+                .Furnace => Lamp {
+                    x: x.to_f32() + 0.5, y: y.to_f32() + 0.5, reach: 3.4,
+                    power: 0.8 + 0.14 * std.f32.sin(seconds * 9.0 + phase * 6.2831853) + 0.06 * std.f32.sin(seconds * 23.0),
+                    tint: (1.0, 0.5, 0.18),
+                },
+                .Assembler => Lamp {
+                    x: x.to_f32() + 0.5, y: y.to_f32() + 0.5, reach: 2.5,
+                    power: 0.42 + 0.06 * std.f32.sin(seconds * 3.0 + phase * 6.2831853),
+                    tint: (0.45, 0.72, 1.0),
+                },
+                _ => continue,
+            }
+            found.push(lamp)
+        }
+    }
+    if found.len() <= MAX_LAMPS { return found }
+    // Keep the nearest to the middle of the view: pick them one by one.
+    let kept: Vec<Lamp> = []
+    let taken: Vec<bool> = Vec.filled(found.len(), false)
+    for _ in 0..MAX_LAMPS {
+        let best = found.len()
+        let least = 0.0
+        for i in 0..found.len() {
+            if taken[i] { continue }
+            let away = std.f32.hypot(found[i].x - camera.x, found[i].y - camera.y)
+            if best == found.len() || away < least {
+                best = i
+                least = away
+            }
+        }
+        taken[best] = true
+        kept.push(found[best])
+    }
+    kept
+}
+
+/// Sends `lit` to the program in use as its two uniform arrays, padded with lamps that
+/// are out.
+priv fn send_lamps(mut g: web.GpuBuffer, lit: Vec<Lamp>) {
+    let places: Vec<f32> = Vec.filled(MAX_LAMPS * 4, 0.0f32)
+    let tints: Vec<f32> = Vec.filled(MAX_LAMPS * 4, 0.0f32)
+    for i in 0..std.num.min(lit.len(), MAX_LAMPS) {
+        places[i * 4] = lit[i].x
+        places[i * 4 + 1] = lit[i].y
+        places[i * 4 + 2] = lit[i].reach
+        places[i * 4 + 3] = lit[i].power
+        let (r, green, b) = lit[i].tint
+        tints[i * 4] = r
+        tints[i * 4 + 1] = green
+        tints[i * 4 + 2] = b
+    }
+    g.uniform_4fv("u_lights", places.view_of())
+    g.uniform_4fv("u_tints", tints.view_of())
 }
 
 /// The deposits of `w` as an image of one pixel per tile, row by row from the north: the
@@ -761,6 +879,9 @@ pub fn Renderer.frame(
     g.uniform_2f("u_map", w.width().to_f32(), w.height().to_f32())
     g.uniform_2f("u_clock", cloud_seconds(w.tick(), alpha), 0.0)
     g.bind_texture(0u32, TEXTURE_ORES, "u_ores")
+    // The lamps are part of the fine look: on the low setting there are none.
+    let lit: Vec<Lamp> = if r.fine { lamps(w, camera, alpha) } else { [] }
+    send_lamps(mut g, lit)
     g.draw_fullscreen()
 
     r.count = collect(w, camera, alpha, overlay, mut r.instances)
@@ -777,6 +898,7 @@ pub fn Renderer.frame(
     g.uniform_2f("u_relief", if r.fine { 1.0 } else { 0.0 }, 0.5 / cell_px + 0.004)
     g.bind_texture(0u32, TEXTURE_ATLAS + level, "u_texture")
     g.bind_texture(1u32, TEXTURE_NORMALS + level, "u_normals")
+    send_lamps(mut g, lit)
     g.bind_attrib(BUFFER_QUAD, 0u32, 2u32, 8u32, 0u32)
     g.bind_attrib_instanced(BUFFER_INSTANCES, 1u32, 4u32, INSTANCE_BYTES, 0u32, 1u32)
     g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 4u32, INSTANCE_BYTES, 16u32, 1u32)

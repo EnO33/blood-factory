@@ -185,6 +185,9 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
   (`paint_normals`, from the height maps in `relief.blood`). The sprite shader lights
   each pixel by its normal, turned with the sprite. Both atlases exist at three sizes;
   `atlas_level` picks one per frame from the zoom.
+- **Lamps.** `lamps` turns working furnaces and assemblers into at most eight point
+  lights per frame; both shaders receive them as uniform arrays and light the land and
+  the sprites' normals with them.
 - **Deposits** are drawn by the ground shader, not as sprites. `ore_pixels` turns the
   map's ores into an image of one pixel per tile; the renderer sends it once per map
   (it remembers the map's seed and size) and again after a lost context.
