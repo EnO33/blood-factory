@@ -364,3 +364,27 @@ test "nothing moves while the game does not" {
     let c = collect(w, above(w), 0.8, Overlay {}, mut second)
     assert a == c && !first.view_of().eq(second.view_of())
 }
+
+test "a new building starts small, overshoots a little and settles at its size" {
+    assert pop_scale(0.0) > 0.59 && pop_scale(0.0) < 0.61
+    assert pop_scale(1.0) > 0.999 && pop_scale(1.0) < 1.001 && pop_scale(5.0) == pop_scale(1.0)
+    // Somewhere on the way it is larger than it will end up.
+    let peak: f32 = 0.0
+    for i in 0..21u32 { peak = std.f32.max(peak, pop_scale(i.to_f32() / 20.0)) }
+    assert peak > 1.02 && peak < 1.1
+}
+
+test "a pop scales its building and raises four puffs of dust" {
+    let w = scene(["Ce Se"])?
+    let out = std.bytes.Bytes.new()
+    let plain = collect(w, above(w), 0.0, Overlay {}, mut out)
+    let quiet = looks(out, plain)
+    // The storage is the second building of the layout: tile (5, 8).
+    let popping = Overlay { pops: [Pop { at: factory.sim.pos(5u16, 8u16), age: 0.5 }] }
+    let n = collect(w, above(w), 0.0, popping, mut out)
+    assert n == plain + 4u32
+    assert count_of(looks(out, n), .Puff) == 4 && count_of(quiet, .Puff) == 0
+    // A pop on an empty tile (something was removed) is dust alone.
+    let gone = Overlay { pops: [Pop { at: factory.sim.pos(12u16, 12u16), age: 0.2 }] }
+    assert collect(w, above(w), 0.0, gone, mut out) == plain + 4u32
+}

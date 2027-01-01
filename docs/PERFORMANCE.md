@@ -9,7 +9,7 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 | --- | --- | --- |
 | Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed. **The game itself has not been measured on a phone**; see "Frame rate of the game" below |
 | Simulation tick | under 8 ms at 10 000 objects | **met**: 0.29 ms in WebAssembly on JavaScriptCore, 0.11 ms native (see below). Enforced in CI |
-| Site weight | measured, not capped | the game page downloads 456 KB, 208 KB compressed; see below |
+| Site weight | measured, not capped | the game page downloads 492 KB, 236 KB compressed; see below |
 
 ## Simulation tick
 
@@ -92,6 +92,24 @@ Not measured on a device by the author, who has none. What is known:
 The debug overlay (menu, "Debug overlay") shows FPS, island time per frame and the sprite
 count on the device itself. That is the number to read on a real iPhone.
 
+## Cost of the new look
+
+ADR 10 changed what a frame costs, and only part of that could be measured here.
+
+- **Measured: the headless browser test.** On the software renderer (no GPU) the game
+  page's suite went from 12 s to 23 s and the whole browser test from 17 s to 34 s, which
+  makes it 64% of `verify` (52 s locally). The ground shader does four or five noise
+  lookups for every pixel of a 1170 x 2532 canvas; a software renderer pays for each.
+- **Measured: sprites per frame.** One more per building (its shadow), one per working
+  miner and assembler (the turning part), three per working furnace (glow, two puffs).
+  A factory of a thousand buildings draws about 2 300 sprites instead of 1 100; the
+  prototype held 60 FPS at 50 000 on the owner's phone.
+- **Not measured: the ground shader on a phone's GPU.** It is new work on every pixel of
+  every frame. Nothing here can say what it costs on an iPhone; the debug overlay shows
+  the frame rate there. If it is too much, the noise can be dropped to one octave or the
+  canvas drawn at a lower resolution: both are one-line changes in the shader and the
+  renderer.
+
 ## Site weight
 
 Game page (`/`), 2027-01-01. The list of files is what the page actually downloaded in the
@@ -111,6 +129,10 @@ and `gzip -9` of them. GitHub Pages serves them compressed.
 | HTML | 1.6 KB | 0.7 KB |
 | Web manifest and 32-pixel icon | 1.2 KB | 1.1 KB |
 | **Total** | **456.2 KB** | **207.6 KB** |
+
+**After the new look (ADR 10)**, the same files measured again: 491.8 KB, 235.6 KB
+compressed. `game.wasm` is 302.2 KB (124.4 KB), the sprite sheet 69.3 KB (shaded sprites
+compress less than flat ones), the CSS 17.9 KB (4.4 KB).
 
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
