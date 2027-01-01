@@ -264,7 +264,11 @@ priv fn over(bottom: Paint, top: Paint, cover: f32) -> Paint {
 
 /// Width of the soft edge of every shape: one pixel of the cell (a cell spans -1 to 1, so
 /// this is `2 / CELL_PX`).
-priv const EDGE: f32 = 0.03125
+priv const EDGE: f32 = 0.015625
+
+/// The seed of each worn surface: one material per kind of surface, the same everywhere.
+priv const SEED_BELT: u64 = 1100
+priv const SEED_FURNACE: u64 = 2200
 
 /// Coverage of a shape at signed distance `d` from its outline (negative inside).
 priv fn cover(d: f32) -> f32 { std.f32.clamp(0.5 - d / EDGE, 0.0, 1.0) }
@@ -305,7 +309,11 @@ priv fn wheel(x: f32, y: f32, radius: f32, tooth: f32, teeth: f32) -> f32 {
 
 /// The body every machine shares: a rounded plate with a lighter top edge and a notch at the
 /// front, so its facing reads at a glance.
-priv fn machine(x: f32, y: f32, body: Paint, trim: Paint) -> Paint {
+priv fn machine(x: f32, y: f32, body: Paint, trim: Paint) -> Paint { machine_of(x, y, body, trim, 0) }
+
+/// `machine`, its casing worn as material `wear` says (0 for a casing fresh from the
+/// paint shop): see `worn`.
+priv fn machine_of(x: f32, y: f32, body: Paint, trim: Paint, wear: u64) -> Paint {
     // A dark casing, then the body lit from straight above: brightest in the middle.
     let p = over(CLEAR, rgb(0.03, 0.035, 0.045), slab(x, y, 0.0, 0.0, 0.88, 0.88, 0.22))
     p = over(p, lit(body, x, y, 1.0), slab(x, y, 0.0, 0.0, 0.82, 0.82, 0.19))
@@ -318,6 +326,7 @@ priv fn machine(x: f32, y: f32, body: Paint, trim: Paint) -> Paint {
     p = over(p, tone(body, 0.5), slab(x, y, 0.0, 0.06, 0.66, 0.6, 0.15))
     p = over(p, lit(tone(body, 1.16), x, y, 0.8), slab(x, y, 0.0, 0.06, 0.62, 0.56, 0.13))
     p = bevel(p, x, y, 0.0, 0.06, (0.62, 0.56), 0.13, tone(body, 1.16))
+    if wear != 0 { p = worn(p, wear, x, y) }
     // The front edge, in the trim colour, and a bolt in each corner.
     p = over(p, trim, slab(x, y, 0.0, -0.69, 0.56, 0.07, 0.03))
     let bolts: [(f32, f32); 4] = [(-0.66, -0.66), (0.66, -0.66), (-0.66, 0.66), (0.66, 0.66)]
@@ -399,14 +408,19 @@ priv fn belt(x: f32, y: f32) -> Paint {
 /// sagged between them.
 priv fn belt_in(x: f32, y: f32, rail: Paint, mark: Paint) -> Paint {
     let p = over(CLEAR, rgb(0.03, 0.035, 0.045), slab(x, y, 0.0, 0.0, 0.84, 1.0, 0.02))
-    p = over(p, rail, slab(x, y, -0.73, 0.0, 0.08, 1.0, 0.01))
-    p = over(p, rail, slab(x, y, 0.73, 0.0, 0.08, 1.0, 0.01))
+    // (A material is only worked out where it shows: painting the atlas is paid for when
+    // the page opens.)
+    let bed = slab(x, y, 0.0, 0.0, 0.66, 1.0, 0.01)
+    if bed > 0.0 { p = over(p, rubber(SEED_BELT, x, y), bed) }
+    p = rail_of(p, rail, SEED_BELT + 40, x, y, -0.73)
+    p = rail_of(p, rail, SEED_BELT + 80, x, y, 0.73)
     p = over(p, tone(rail, 1.7), slab(x, y, -0.75, 0.0, 0.018, 1.0, 0.005))
     p = over(p, tone(rail, 1.7), slab(x, y, 0.71, 0.0, 0.018, 1.0, 0.005))
-    p = over(p, tone(rgb(0.15, 0.165, 0.19), 1.1 - 0.5 * x * x), slab(x, y, 0.0, 0.0, 0.62, 1.0, 0.01))
     // Two chevrons half a cell apart: the picture repeats when it slides along the belt.
-    p = over(p, mark, chevron(x, y, 0.0, -0.7, 0.34, 0.075))
-    over(p, mark, chevron(x, y, 0.0, 0.3, 0.34, 0.075))
+    // They are painted on the rubber, and the paint has flaked.
+    let marks = std.f32.max(chevron(x, y, 0.0, -0.7, 0.34, 0.075), chevron(x, y, 0.0, 0.3, 0.34, 0.075))
+    if marks <= 0.0 { return p }
+    over(p, Paint { a: flaked(SEED_BELT + 120, x, y), ..mark }, marks)
 }
 
 /// Whether a sprite slides along itself when drawn (a running belt). Such a sprite is
@@ -464,11 +478,21 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             over(p, rgb(0.05, 0.1, 0.12), chevron(y, x, 0.0, 0.06, 0.16, 0.05))
         }
         .Furnace | .FurnaceLit => {
-            let p = machine(x, y, rgb(0.5, 0.27, 0.2), rgb(0.72, 0.42, 0.3))
-            p = over(p, rgb(0.1, 0.07, 0.06), slab(x, y, 0.0, 0.18, 0.5, 0.42, 0.2))
+            // Cast iron that has been hot and cold a thousand times: worn, rusted, and
+            // black with soot round a mouth lined with firebrick.
+            let p = machine_of(x, y, rgb(0.5, 0.27, 0.2), rgb(0.72, 0.42, 0.3), SEED_FURNACE)
+            let lid = slab(x, y, 0.0, 0.06, 0.62, 0.56, 0.13)
+            p = blend(p, rgb(0.05, 0.04, 0.04), soot_at(SEED_FURNACE + 50, x, y, 0.0, 0.18, 0.62) * 0.85 * lid)
+            p = over(p, rgb(0.05, 0.035, 0.03), slab(x, y, 0.0, 0.18, 0.52, 0.44, 0.2))
+            p = over(p, firebrick(SEED_FURNACE + 60, x, y), slab(x, y, 0.0, 0.18, 0.48, 0.4, 0.18))
+            p = over(p, rgb(0.07, 0.05, 0.045), slab(x, y, 0.0, 0.18, 0.39, 0.31, 0.15))
             if s == .FurnaceLit {
-                p = over(p, rgb(0.98, 0.5, 0.12), slab(x, y, 0.0, 0.22, 0.4, 0.32, 0.16))
-                p = over(p, rgb(1.0, 0.86, 0.4), slab(x, y, 0.0, 0.3, 0.24, 0.18, 0.1))
+                // The fire: embers that are not all as hot, brightest at its heart.
+                let ember = grain(SEED_FURNACE + 70, x, y, 7.0, 14)
+                p = over(p, rgb(0.98, 0.42 + 0.2 * ember, 0.08), slab(x, y, 0.0, 0.2, 0.37, 0.29, 0.14))
+                p = over(p, rgb(1.0, 0.8 + 0.12 * ember, 0.34), slab(x, y, 0.0, 0.26, 0.23, 0.17, 0.1))
+                // The brick nearest the fire glows.
+                p = blend(p, rgb(1.0, 0.5, 0.15), 0.35 * slab(x, y, 0.0, 0.18, 0.48, 0.4, 0.18) * (1.0 - slab(x, y, 0.0, 0.18, 0.39, 0.31, 0.15)))
             }
             p
         }

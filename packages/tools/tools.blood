@@ -133,6 +133,21 @@ pub fn browser_steps(blood: str, out: str, base: str) -> Vec<Step> {
     ]
 }
 
+/// Reference pictures of a working factory, near and far, from a built site: they land
+/// in `target/shot-near.jpg` and `target/shot-far.jpg`. Run with `VIEW_SCALE=3` for a
+/// phone's resolution.
+pub fn shot_steps(blood: str, out: str, base: str) -> Vec<Step> {
+    let program = "./target/browser-test"
+    [
+        Step { name: "build browser test", argv: [blood.clone(), "build", "factory.browser.main", "-o", program.clone()] },
+        Step {
+            name: "reference shots",
+            argv: [program.clone(), "shots", "http://127.0.0.1:{port}${base}", "target", "shot"],
+            server: [program.clone(), "serve", out.clone(), base.clone()],
+        },
+    ]
+}
+
 /// A step that ran: its name and wall time.
 pub struct Timing {
     pub name: str
@@ -265,9 +280,14 @@ priv fn run(args: Args) -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio
             for step in move browser_steps(blood, args.out, args.base) { steps.push(move step) }
             steps
         }
+        "shots" => {
+            let steps = build_steps(blood, args.out, args.base)
+            for step in move shot_steps(blood, args.out, args.base) { steps.push(move step) }
+            steps
+        }
         "bench" => bench_steps(blood, false),
         _ => {
-            std.sys.Stdio.eprintln("tools: unknown task '${args.task}' (expected build, verify, browser or bench)")
+            std.sys.Stdio.eprintln("tools: unknown task '${args.task}' (expected build, verify, browser, shots or bench)")
             return 2
         }
     }

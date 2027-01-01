@@ -391,7 +391,10 @@ pub fn Browser.pinch(mut b: Browser, centre: Point, start_gap: f64, end_gap: f64
 pub fn Browser.screenshot(mut b: Browser, path: str)
     needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
     fails { Stuck } {
-    let shot = b.send("Page.captureScreenshot", "{\"format\":\"png\"}")?
+    // A picture kept in the repository is a JPEG: land drawn from noise makes PNGs of
+    // several megabytes.
+    let format = if path.ends_with(".jpg") { "{\"format\":\"jpeg\",\"quality\":86}" } else { "{\"format\":\"png\"}" }
+    let shot = b.send("Page.captureScreenshot", format)?
     let png = std.enc.base64_decode_vec(text_field(shot, "data"), std.enc.Base64.Standard) catch {
         _ => fail stuck("unreadable screenshot")
     }

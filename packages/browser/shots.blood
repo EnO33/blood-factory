@@ -1,0 +1,64 @@
+/// Reference pictures of a working factory, close up and from afar, to compare the look
+/// before and after a change. Nothing is checked here: the pictures are for a person.
+namespace factory.browser
+
+/// A factory with every kind of building, everything running, on the map of seed 2027:
+/// an iron miner and a coal miner feed a furnace; a splitter sends the plates to a gear
+/// assembler, up an express belt and into a storage; below, a dispenser feeds a second
+/// assembler through a merger. The two miners stand on real deposits of that map (iron at
+/// 26, 28 and coal at 32, 33), so the factory survives being saved and loaded.
+priv const SHOWCASE: [str; 10] = [
+    ".. .. .. .. .. .. Xe Xe Xe Se .. .. .. .. .. ..",
+    ".. .. .. .. .. .. Xn .. .. .. .. .. .. .. .. ..",
+    "Mei Ce Ce Ce Fe Ce Pe Ce Aeg Ce Se .. .. .. .. ..",
+    ".. .. .. .. Cn .. Ss .. .. .. .. .. .. .. .. ..",
+    ".. .. .. .. Cn Cw Cw .. .. .. .. .. .. .. .. ..",
+    ".. .. .. .. .. .. Cn .. .. .. .. .. .. .. .. ..",
+    ".. .. .. .. .. .. Cn .. .. .. .. .. .. .. .. ..",
+    ".. .. .. .. .. .. Mnk .. .. .. .. .. .. .. .. ..",
+    ".. .. .. .. .. .. .. .. .. .. .. .. .. .. .. ..",
+    "Dei Ce Aeg Ce Ge Ce Se .. .. .. .. .. .. .. .. ..",
+]
+
+/// Where the showcase is built, and the tile a shot looks at: just below its furnace.
+priv const SHOWCASE_SEED: u64 = 2027
+priv const SHOWCASE_X: u16 = 26u16
+priv const SHOWCASE_Y: u16 = 26u16
+
+/// The showcase as save text, after half a minute of running, seen at `zoom` CSS pixels
+/// per tile.
+pub fn showcase_save(zoom: u32) -> str fails { factory.sim.BadMap, factory.sim.BadLayout } {
+    let w = factory.sim.World.new(factory.sim.MapConfig { seed: SHOWCASE_SEED })?
+    w.build(SHOWCASE, factory.sim.pos(SHOWCASE_X, SHOWCASE_Y))?
+    w.run(900)
+    let view = factory.persistence.View {
+        x: (SHOWCASE_X.to_u32() + 5u32) * 1000u32 + 500u32,
+        y: (SHOWCASE_Y.to_u32() + 4u32) * 1000u32,
+        zoom: zoom * 1000u32,
+        speed: 1u32,
+    }
+    factory.persistence.encode(w, .Some(view))
+}
+
+/// The shots: a name and the zoom it is taken at. Close is how a player builds; far is
+/// the whole plant with the land around it.
+priv const SHOTS: [(str, u32); 2] = [("near", 56u32), ("far", 20u32)]
+
+/// Takes the reference pictures of the site at `site` into `dir`, named `PREFIX-near.jpg`
+/// and `PREFIX-far.jpg`.
+pub fn take_shots(mut b: Browser, site: str, dir: str, prefix: str)
+    needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, tls.Tls }
+    fails { Stuck } {
+    for i in 0..SHOTS.len() {
+        let (name, zoom) = SHOTS[i]
+        let save = showcase_save(zoom) catch { _ => fail Stuck { why: "the showcase factory could not be built" } }
+        // The save is put where the game keeps its own, so the page opens on it.
+        b.goto("${site}/")?
+        let _ = b.eval("localStorage.setItem(\"blood-factory.save\", ${quoted(save)})")?
+        b.goto("${site}/")?
+        enter(mut b, "Continue")?
+        // Let the plant run a moment: fires lit, belts loaded, sparks flying.
+        std.time.sleep(std.time.millis(2500))
+        b.screenshot("${dir}/${prefix}-${name}.jpg")?
+    }
+}

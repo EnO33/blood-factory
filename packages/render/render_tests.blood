@@ -593,3 +593,84 @@ test "the ore texture is sent once per map, and again for another map" {
     let other_tiles = other.width().to_u64() * other.height().to_u64() * 4
     assert fresh.encoded_len() >= again.encoded_len() + other_tiles
 }
+
+test "a material is the same every time, stays in range and joins top to bottom" {
+    for i in 0..200u32 {
+        let x = (i % 20u32).to_f32() / 10.0 - 0.95
+        let y = (i / 20u32).to_f32() / 5.0 - 0.95
+        let g = grain(7, x, y, 6.0, 12)
+        assert g >= 0.0 && g <= 1.0 && g == grain(7, x, y, 6.0, 12)
+        // The bottom of the cell continues into the top: a sliding belt shows no seam.
+        assert std.f32.abs(grain(7, x, -1.0, 6.0, 12) - grain(7, x, 1.0, 6.0, 12)) < 0.0001
+    }
+    // Another seed is another surface.
+    let same = 0u32
+    for i in 0..50u32 {
+        let x = i.to_f32() / 25.0 - 1.0
+        if std.f32.abs(grain(7, x, 0.3, 6.0, 12) - grain(8, x, 0.3, 6.0, 12)) < 0.01 { same += 1u32 }
+    }
+    assert same < 10u32
+}
+
+/// How far apart two channel values are.
+fn apart(a: u8, b: u8) -> i64 { if a > b { (a - b).to_i64() } else { (b - a).to_i64() } }
+
+/// The red, green, blue and cover of the pixel (`px`, `py`) of `sprite`'s cell.
+fn atlas_pixel(atlas: Vec<u8>, sprite: Sprite, px: u32, py: u32) -> (u8, u8, u8, u8) {
+    let left = sprite.cell() % ATLAS_COLS * CELL_PX
+    let top = sprite.cell() / ATLAS_COLS * CELL_PX
+    let at = (((top + py) * ATLAS_COLS * CELL_PX + left + px) * 4u32).to_u64()
+    (atlas[at], atlas[at + 1], atlas[at + 2], atlas[at + 3])
+}
+
+test "the conveyor's bed is ribbed rubber that joins up, its rails are worn steel" {
+    let atlas = paint_atlas()
+    // Down the middle of the bed, away from the chevrons' tips: the ribs make the tone
+    // rise and fall many times.
+    let turns = 0u32
+    let rising = false
+    let last = 0u8
+    for py in 0..CELL_PX {
+        let (r, _, _, a) = atlas_pixel(atlas, .Conveyor, CELL_PX * 3u32 / 10u32, py)
+        assert a == 255u8
+        if py > 0u32 && (r > last) != rising && r != last {
+            turns += 1u32
+            rising = r > last
+        }
+        last = r
+    }
+    assert turns >= 16u32
+    // The picture's first and last rows are neighbours when the belt runs: they match.
+    for px in (CELL_PX / 8u32)..(CELL_PX * 7u32 / 8u32) {
+        let (r0, g0, b0, _) = atlas_pixel(atlas, .Conveyor, px, 0u32)
+        let (r1, g1, b1, _) = atlas_pixel(atlas, .Conveyor, px, CELL_PX - 1u32)
+        assert apart(r0, r1) <= 40 && apart(g0, g1) <= 40 && apart(b0, b1) <= 40
+    }
+    // A rail is not one flat colour any more.
+    let tones: std.Set<u8> = std.Set.new()
+    for py in 0..CELL_PX {
+        let (r, _, _, _) = atlas_pixel(atlas, .Conveyor, CELL_PX * 9u32 / 64u32, py)
+        tones.insert(r)
+    }
+    assert tones.len() >= 6
+}
+
+test "the furnace's casing is worn where a plain machine's is clean" {
+    let atlas = paint_atlas()
+    // Along the casing's left band, outside the lid: the assembler (not worn yet) is
+    // smooth, the furnace is streaked, rusted and dirty.
+    let furnace: std.Set<u8> = std.Set.new()
+    let assembler: std.Set<u8> = std.Set.new()
+    for py in (CELL_PX / 4u32)..(CELL_PX * 3u32 / 4u32) {
+        let (r, _, _, _) = atlas_pixel(atlas, .Furnace, CELL_PX * 9u32 / 64u32, py)
+        furnace.insert(r)
+        let (g, _, _, _) = atlas_pixel(atlas, .Assembler, CELL_PX * 9u32 / 64u32, py)
+        assembler.insert(g)
+    }
+    assert furnace.len() >= assembler.len() + 6
+    // The mouth is lined with brick: red-brown round a dark hole, bright when lit.
+    let (mr, mg, mb, _) = atlas_pixel(atlas, .Furnace, CELL_PX / 2u32, CELL_PX * 38u32 / 64u32)
+    assert mr < 40u8 && mg < 40u8 && mb < 40u8
+    let (fr, fg, _, _) = atlas_pixel(atlas, .FurnaceLit, CELL_PX / 2u32, CELL_PX * 40u32 / 64u32)
+    assert fr > 240u8 && fg > 150u8
+}

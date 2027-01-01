@@ -40,7 +40,28 @@ priv fn test_site(site: str) -> bool
     !r.failed
 }
 
-/// `serve DIST [BASE]` or `test SITE_URL`; exits 0 when every check passed.
+/// Takes the reference pictures of the site at `site`. Returns whether it could.
+priv fn shoot(site: str, dir: str, prefix: str) -> bool
+    needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, http.HostLookup, tls.Tls } {
+    let b = Browser.launch() catch {
+        Stuck { why } => {
+            std.sys.Stdio.eprintln("shots: ${why}")
+            return false
+        }
+    }
+    let done = true
+    take_shots(mut b, site, dir, prefix) catch {
+        Stuck { why } => {
+            std.sys.Stdio.eprintln("shots: ${why}")
+            done = false
+        }
+    }
+    b.close()
+    done
+}
+
+/// `serve DIST [BASE]`, `test SITE_URL` or `shots SITE_URL DIR PREFIX`; exits 0 when every
+/// check passed.
 pub fn main() -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } {
     let args = std.os.args()
     if args.len() >= 2 && args[0] == "serve" {
@@ -56,6 +77,10 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.
         let passed = provide { http.LiteralLookup, tls.Disabled } { test_site(args[1]) }
         return if passed { 0u8 } else { 1u8 }
     }
-    std.sys.Stdio.eprintln("usage: browser serve DIST [BASE] | browser test SITE_URL")
+    if args.len() == 4 && args[0] == "shots" {
+        let done = provide { http.LiteralLookup, tls.Disabled } { shoot(args[1], args[2], args[3]) }
+        return if done { 0u8 } else { 1u8 }
+    }
+    std.sys.Stdio.eprintln("usage: browser serve DIST [BASE] | browser test SITE_URL | browser shots SITE_URL DIR PREFIX")
     2u8
 }

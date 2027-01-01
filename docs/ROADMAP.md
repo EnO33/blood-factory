@@ -143,7 +143,15 @@ discover it.
 
 - [x] Land and deposits painted by the ground shader (grass, earth, relief, outcrops)
 
+- [x] Materials in the atlas, step 1 of 4: furnace and conveyors (see ADR 10 for the plan)
+
 ## Not done
+
+- **Materials for the other machines, relief from normals, dynamic lights and
+  post-processing** (ADR 10, steps 1 to 4). Step 1 waits for the owner's word on the
+  furnace and the conveyors.
+- **Mipmaps.** The adapter makes none; see ADR 10 for the planned way round.
+- **A low quality setting.**
 
 Things a reader might assume were done and were not:
 
