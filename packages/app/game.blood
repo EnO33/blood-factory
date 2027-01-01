@@ -33,6 +33,9 @@ pub struct State {
     pub feats: u64
     /// What is owed for the time the page was closed.
     pub away: Away
+    /// What one of each item is worth, and the rank this game had when last looked at.
+    pub worth: [u64; 38]
+    pub rank: u64
     /// The greeting after an absence, until the player continues.
     pub welcome: Option<factory.ui.Welcome>
     /// Whether the objective shows its hint.
@@ -122,6 +125,8 @@ pub fn new_game() -> State needs { Random } {
         low: false,
         feats: 0,
         away: Away {},
+        worth: factory.content.worths(),
+        rank: 0,
         welcome: .None,
         hint: true,
         title: .Fresh,
@@ -224,6 +229,7 @@ priv fn adopt(mut s: State, move world: factory.sim.World) {
     s.editor = factory.ui.Editor.new()
     // What this game had already passed is not news.
     s.feats = feats_of(s.world)
+    s.rank = standing_of(s).rank
 }
 
 /// How far around the centre of the map a new game's first view must reach: the starting
@@ -290,6 +296,7 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
     if s.away.catch_up(mut s.world) {
         s.welcome = .Some(s.away.report(s.world))
         s.feats = feats_of(s.world)
+        s.rank = standing_of(s).rank
     }
     s.away.frames += 1u32
     if s.away.settled && s.away.frames >= SEEN_FRAMES {
@@ -299,6 +306,13 @@ priv fn frame(mut s: State, e: web.FrameEvent, mut cmds: web.Cmds<Msg>) -> bool 
     let level = s.world.level()
     s.ticks = s.pace.advance(e.dt_ms)
     s.world.run(s.ticks.to_u64())
+    // A rank gained since the last frame is announced.
+    let rank = standing_of(s).rank
+    if rank > s.rank {
+        notify(mut s, "${s.lang.pick("New rank", "Nouveau rang")} : ${factory.content.rank_name(rank, s.lang)}")
+        s.cue = .Some(.Level)
+    }
+    s.rank = rank
     // A milestone passed since the last frame is announced, the first one if several.
     let passed = feats_of(s.world)
     let fresh = passed & (passed ^ s.feats)
@@ -626,6 +640,13 @@ priv fn note_seen(mut s: State, mut cmds: web.Cmds<Msg>) {
     if now > 0i64 { cmds.storage_set(SEEN_KEY, "${now}") }
 }
 
+/// Where the player of `s` stands: the rank that everything their factory made is worth.
+pub fn standing_of(s: State) -> factory.content.Standing {
+    let made: [u64; 38] = [0u64; 38]
+    for i in 0..factory.content.ITEM_COUNT { made[i] = s.world.made(factory.content.ITEMS[i]) }
+    factory.content.standing(factory.content.experience(made, s.worth))
+}
+
 /// The milestones the factory `w` has passed, as bits.
 pub fn feats_of(w: factory.sim.World) -> u64 {
     let made: [u64; 38] = [0u64; 38]
@@ -712,6 +733,7 @@ pub fn hud(s: State) -> factory.ui.Hud {
         completed: s.completed,
         title: s.title,
         welcome: s.welcome,
+        standing: standing_of(s),
         menu: s.menu.clone(),
         debug: if s.debug { .Some(debug_info(s)) } else { .None },
         tutorial: s.tutorial,

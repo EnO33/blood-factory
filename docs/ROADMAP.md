@@ -170,6 +170,8 @@ discover it.
 
 - [x] Progress while away, capped at half an hour
 
+- [x] Ranks
+
 ## Not done
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been

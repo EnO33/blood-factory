@@ -1,0 +1,82 @@
+/// Ranks: a standing that only ever rises.
+///
+/// Everything the factory makes is worth something: an ore is worth one, and a made thing
+/// is worth what went into it plus one for the making. The sum over everything that has
+/// entered the game is the player's experience, and experience is read against a ladder
+/// of ranks. Like the milestones it is worked out from the world as it is: nothing is
+/// saved, nothing can be lost, and it gives nothing but a name.
+namespace factory.content
+
+/// What one of each item is worth, in ores: 1 for what is mined; for what is made, the
+/// worth of a craft's inputs shared among its outputs, plus one.
+pub fn worths() -> [u64; 38] {
+    let worth: [u64; 38] = [0u64; 38]
+    for i in 0..ORES.len() { worth[ORES[i].item().index()] = 1 }
+    // Recipes only use what earlier recipes make: a few passes reach every item.
+    for _ in 0..12u32 {
+        for i in 0..RECIPE_COUNT {
+            let spec = RECIPES[i]
+            if worth[spec.output.item.index()] != 0 { continue }
+            let total = 0u64
+            let known = true
+            for k in 0..spec.inputs.len() {
+                let input = spec.inputs[k]
+                if input.count == 0u32 { continue }
+                if worth[input.item.index()] == 0 { known = false }
+                total += worth[input.item.index()] * input.count.to_u64()
+            }
+            if known { worth[spec.output.item.index()] = total / spec.output.count.to_u64() + 1 }
+        }
+    }
+    worth
+}
+
+/// The experience of a factory that has made `made` of each item.
+pub fn experience(made: [u64; 38], worth: [u64; 38]) -> u64 {
+    let sum = 0u64
+    for i in 0..ITEM_COUNT { sum += made[i] * worth[i] }
+    sum
+}
+
+/// Number of ranks.
+pub const RANK_COUNT: u64 = 11
+
+/// The experience each rank starts at.
+pub const RANKS: [u64; 11] = [0, 600, 2500, 8000, 25000, 70000, 180000, 450000, 1100000, 2800000, 7000000]
+
+/// The name of rank `rank`.
+pub fn rank_name(rank: u64, lang: Lang) -> str {
+    match rank {
+        0 => lang.pick("Apprentice", "Apprenti"),
+        1 => lang.pick("Worker", "Ouvrier"),
+        2 => lang.pick("Foreman", "Contrema\u{00ee}tre"),
+        3 => lang.pick("Technician", "Technicien"),
+        4 => lang.pick("Engineer", "Ing\u{00e9}nieur"),
+        5 => lang.pick("Manager", "Directeur"),
+        6 => lang.pick("Industrialist", "Industriel"),
+        7 => lang.pick("Magnate", "Magnat"),
+        8 => lang.pick("Baron", "Baron"),
+        9 => lang.pick("Visionary", "Visionnaire"),
+        _ => lang.pick("Legend", "L\u{00e9}gende"),
+    }
+}
+
+/// Where a player stands: their rank, and how far through it they are.
+@derive(Copy, Eq, Show)
+pub struct Standing {
+    pub rank: u64
+    /// Experience gained since this rank began, and what the next one asks for beyond it
+    /// (0 on the last rank).
+    pub have: u64
+    pub need: u64
+}
+
+/// The standing `xp` of experience gives.
+pub fn standing(xp: u64) -> Standing {
+    let rank = 0u64
+    for i in 0..RANK_COUNT {
+        if xp >= RANKS[i] { rank = i }
+    }
+    let need = if rank + 1 < RANK_COUNT { RANKS[rank + 1] - RANKS[rank] } else { 0 }
+    Standing { rank, have: if need == 0 { 0 } else { xp - RANKS[rank] }, need }
+}

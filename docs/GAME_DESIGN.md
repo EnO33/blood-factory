@@ -322,6 +322,17 @@ nothing to come back to. Levels finished and milestones passed meanwhile are not
 announced one by one; the card is the news. The time is ordinary simulation time, so
 nothing about it is special in the save or in a replay.
 
+### Ranks
+
+Everything the factory makes is worth something: an ore is worth 1, and a made thing is
+worth what went into one of it plus 1 for the making (an iron plate 2, a gear 5, a robot
+45, a rocket 92, a station 104). The sum over everything that has entered the game is
+the player's experience, read against a ladder of eleven ranks, from Apprentice to
+Legend, each asking for more than twice the one before (600, 2 500, 8 000 ... 7 000 000).
+The rank and a bar towards the next one sit under the objective; a new rank shows a
+notice and plays the level sound. Like the milestones it is worked out from the world
+as it is: nothing is saved, it cannot go down, and it gives nothing but a name.
+
 ### Milestones
 
 Beside the levels the game counts what the factory has done in all: fourteen milestones,

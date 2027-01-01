@@ -158,3 +158,37 @@ test "milestones count what was made and built, and never more than they ask" {
         if MILESTONES[i] is .Made { item, count } { assert count > 0 && producible(item, 12) }
     }
 }
+
+test "everything has a worth, more for what takes more to make, and ranks only rise" {
+    let worth = worths()
+    for i in 0..ITEM_COUNT { assert worth[i] > 0 }
+    // Two ores and half a coal make an iron plate, plus one for the making.
+    assert worth[Item.IronOre.index()] == 1 && worth[Item.IronPlate.index()] == 2
+    assert worth[Item.Gear.index()] == 5 && worth[Item.Wire.index()] == 2
+    // The end of each chain is worth far more than its start.
+    assert worth[Item.Robot.index()] > 40 && worth[Item.Rocket.index()] > worth[Item.Robot.index()]
+    assert worth[Item.Station.index()] > worth[Item.Rocket.index()]
+    // A made thing is worth more than each thing that went into it.
+    for i in 0..RECIPE_COUNT {
+        let spec = RECIPES[i]
+        for k in 0..spec.inputs.len() {
+            if spec.inputs[k].count > 0u32 && spec.output.count == 1u32 {
+                assert worth[spec.output.item.index()] > worth[spec.inputs[k].item.index()]
+            }
+        }
+    }
+    // The ladder: it starts at nothing, every rung is higher, every rank has a name.
+    assert RANKS.len() == RANK_COUNT && RANKS[0] == 0
+    for i in 1..RANK_COUNT { assert RANKS[i] > RANKS[i - 1] * 2 }
+    for i in 0..RANK_COUNT {
+        for l in 0..LANGS.len() { assert !rank_name(i, LANGS[l]).is_empty() }
+    }
+    assert standing(0) == Standing { rank: 0, have: 0, need: 600 }
+    assert standing(599).rank == 0 && standing(600) == Standing { rank: 1, have: 0, need: 1900 }
+    assert standing(5000) == Standing { rank: 2, have: 2500, need: 5500 }
+    // The last rank has nothing beyond it.
+    assert standing(999999999) == Standing { rank: 10, have: 0, need: 0 }
+    let made: [u64; 38] = [0u64; 38]
+    made[Item.Gear.index()] = 10
+    assert experience(made, worth) == 50
+}

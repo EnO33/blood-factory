@@ -181,6 +181,8 @@ pub struct Hud {
     pub title: Title
     /// The greeting after an absence, until the player continues.
     pub welcome: Option<Welcome>
+    /// The player's rank and how far through it they are.
+    pub standing: factory.content.Standing
 }
 
 /// The figures of the game so far, for the menu.
@@ -215,6 +217,7 @@ pub struct Session {
     pub completed: Option<u64>
     pub title: Title
     pub welcome: Option<Welcome>
+    pub standing: factory.content.Standing
 }
 
 /// Reads what the HUD shows from the world, the editor and the session.
@@ -258,6 +261,7 @@ pub fn Hud.read(w: factory.sim.World, e: Editor, session: Session) -> Hud {
         completed: session.completed,
         title: session.title,
         welcome: session.welcome,
+        standing: session.standing,
     }
 }
 
@@ -440,6 +444,19 @@ pub fn tick_class(base: str, count: u32) -> str {
         "${base} tick-a"
     } else {
         "${base} tick-b"
+    }
+}
+
+/// The player's rank: its name, and a bar that fills towards the next one.
+priv fn draw_rank(st: factory.content.Standing, lang: factory.content.Lang, mut v: web.View<Press>) {
+    v.cls("div", "rank") { v =>
+        v.cls_text("span", "rank__star", "\u{2605}")
+        v.cls_text("span", "rank__name", factory.content.rank_name(st.rank, lang))
+        v.cls("span", "rank__bar") { v =>
+            let full = if st.need == 0 { 100 } else { st.have * 100 / st.need }
+            v.cls("span", "rank__fill") { v => v.attr("style", "width:${full}%") }
+        }
+        if st.need > 0 { v.cls_text("span", "rank__next", factory.content.rank_name(st.rank + 1, lang)) }
     }
 }
 
@@ -765,6 +782,7 @@ pub fn draw_hud(h: Hud, mut v: web.View<Press>) {
     }
     v.cls("div", "top") { v =>
         draw_goal(h, mut v)
+        draw_rank(h.standing, h.lang, mut v)
         draw_stock(h, mut v)
         if h.debug is .Some(d) { draw_debug(d, h.lang, mut v) }
     }
