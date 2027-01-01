@@ -28,7 +28,7 @@ test "every recipe runs in a furnace or an assembler, takes time and makes somet
         assert r.inputs[0].count > 0u32
         assert r.needs(r.output.item) == 0u32
     }
-    assert DEFAULT_ASSEMBLER_RECIPE.spec().machine == .Assembler
+    assert ASSEMBLER_START_RECIPE.spec().machine == .Assembler
 }
 
 /// True when `item` can be obtained starting from ore deposits alone.
@@ -85,6 +85,6 @@ test "every item, building and level has display text" {
 }
 
 test "the map size limits fit the position type" {
-    assert DEFAULT_MAP_SIDE <= MAX_MAP_SIDE
+    assert MAP_SIDE <= MAX_MAP_SIDE
     assert MAX_MAP_SIDE.to_u64() <= std.u16.MAX.to_u64()
 }

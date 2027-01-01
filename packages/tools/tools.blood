@@ -26,7 +26,13 @@ pub struct Args {
 pub struct Step {
     pub name: str
     pub argv: Vec<str>
+    /// When not empty, the step fails unless its output contains this text. `blood lint`
+    /// exits 0 on advice-only findings, so its success is read from what it prints.
+    pub must_print: str = ""
 }
+
+/// What `blood lint` prints when nothing at all was found.
+pub const LINT_CLEAN: str = "ok: 0 lint findings"
 
 /// A WASM island: its Blood entry point and its file name under `target/`.
 pub struct Island {
@@ -63,7 +69,7 @@ pub fn build_steps(blood: str, out: str, base: str) -> Vec<Step> {
 pub fn verify_steps(blood: str, out: str, base: str) -> Vec<Step> {
     let steps: Vec<Step> = [
         Step { name: "check", argv: [blood.clone(), "check", "--all-errors"] },
-        Step { name: "lint", argv: [blood.clone(), "lint"] },
+        Step { name: "lint", argv: [blood.clone(), "lint"], must_print: LINT_CLEAN },
         Step { name: "test", argv: [blood.clone(), "test", "--engine", "native"] },
     ]
     for step in move build_steps(blood, out, base) { steps.push(move step) }
@@ -108,11 +114,24 @@ priv fn run_step(step: Step) -> Timing needs { std.sys.Process, std.sys.Stdio, s
     std.sys.Stdio.eprintln("$$ ${std.text.join(step.argv, " ")}")
     let cmd = std.sys.command(step.argv[0])
     for i in 1..step.argv.len() { std.sys.arg(mut cmd, step.argv[i]) }
-    cmd.stdout = .Inherit
-    cmd.stderr = .Inherit
+    let checked = !step.must_print.is_empty()
+    if checked {
+        cmd.stderr = .MergeStdout
+    } else {
+        cmd.stdout = .Inherit
+        cmd.stderr = .Inherit
+    }
     let timer = std.time.Timer.start()
-    let _ = std.sys.Process.run(cmd) catch {
-        std.sys.IoError { .. } | std.sys.Nonzero { .. } => fail StepFailed { name: step.name.clone() }
+    let output = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { .. } => fail StepFailed { name: step.name.clone() },
+        std.sys.Nonzero { output } => {
+            std.sys.Stdio.eprintln(output.stdout)
+            fail StepFailed { name: step.name.clone() }
+        }
+    }
+    if checked {
+        std.sys.Stdio.eprintln(output.stdout.trim())
+        if !output.stdout.contains(step.must_print) { fail StepFailed { name: step.name.clone() } }
     }
     Timing { name: step.name.clone(), ms: timer.elapsed_ms() }
 }

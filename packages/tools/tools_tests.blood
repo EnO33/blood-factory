@@ -32,3 +32,9 @@ test "seconds keeps one decimal" {
     assert seconds(1250) == "1.2"
     assert seconds(61000) == "61.0"
 }
+
+test "lint must report zero findings, not merely exit zero" {
+    let steps = verify_steps("blood", "dist", "")
+    assert steps[1].name == "lint" && steps[1].must_print == LINT_CLEAN
+    assert steps[0].must_print.is_empty()
+}
