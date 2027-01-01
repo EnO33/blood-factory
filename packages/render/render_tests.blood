@@ -800,3 +800,36 @@ test "a frame lights with at most eight lamps, the nearest to the middle of the 
     r.frame(w, camera, 2.0, 0.0, Overlay {}, mut plain)
     assert fine.encoded_len() == plain.encoded_len()
 }
+
+test "the fine look draws off screen and is graded onto the screen; low draws straight" {
+    // The canvas, as the adapter rounds it: a phone's 390 by 844 at three to one.
+    assert canvas_pixels(Camera { x: 0.0, y: 0.0, zoom: 16.0, width: 390.0, height: 844.0 }, 3.0) == (1170u32, 2532u32)
+    assert canvas_pixels(Camera { x: 0.0, y: 0.0, zoom: 16.0, width: 390.4, height: 0.2 }, 1.5) == (586u32, 1u32)
+    let w = scene(["Mei Ce Fe Ce Se", ".. .. Mnk .. .."])?
+    let r = Renderer.new()
+    let first = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut first)
+    let second = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
+    let third = web.GpuBuffer.new()
+    r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut third)
+    // Once the targets exist a frame is always the same commands.
+    assert second.encoded_len() == third.encoded_len()
+    // A canvas of another size needs new targets, once.
+    let wider = Camera { width: 500.0, ..above(w) }
+    let resized = web.GpuBuffer.new()
+    r.frame(w, wider, 2.0, 0.0, Overlay {}, mut resized)
+    let settled = web.GpuBuffer.new()
+    r.frame(w, wider, 2.0, 0.0, Overlay {}, mut settled)
+    assert resized.encoded_len() > settled.encoded_len()
+    // The low setting skips the glare, the blur and the grade: fewer commands.
+    r.fine = false
+    let low = web.GpuBuffer.new()
+    r.frame(w, wider, 2.0, 0.0, Overlay {}, mut low)
+    assert low.encoded_len() < settled.encoded_len()
+    // Coming back to fine on a canvas of the same size makes nothing again.
+    r.fine = true
+    let back = web.GpuBuffer.new()
+    r.frame(w, wider, 2.0, 0.0, Overlay {}, mut back)
+    assert back.encoded_len() == settled.encoded_len()
+}

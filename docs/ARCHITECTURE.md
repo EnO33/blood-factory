@@ -188,6 +188,10 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
 - **Lamps.** `lamps` turns working furnaces and assemblers into at most eight point
   lights per frame; both shaders receive them as uniform arrays and light the land and
   the sprites' normals with them.
+- **Post-processing** (fine setting only). Scene into a texture; light sources alone
+  into a quarter-size texture, blurred in two passes; then one pass onto the screen
+  that adds the glare, applies a film curve and grades. The targets are made again when
+  the canvas changes size.
 - **Deposits** are drawn by the ground shader, not as sprites. `ore_pixels` turns the
   map's ores into an image of one pixel per tile; the renderer sends it once per map
   (it remembers the map's seed and size) and again after a lost context.

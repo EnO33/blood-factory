@@ -171,6 +171,14 @@ normalisation and one power per pixel of a sprite; its cost on a phone is not me
 eight lamps (a comparison each when they are out, a distance and a square when lit).
 Its cost on a phone is not measured; the low setting sends none.
 
+**Post-processing (ADR 10, step 4).** On the fine setting a frame is five draws more:
+the sprites again at a quarter of the size, two blur passes at that size, and one
+full-screen pass of a texture read, a curve and a grade; plus a texture the size of the
+canvas (11.9 MB at 1170 x 2532) and two a sixteenth of it. In the headless test, at one
+device pixel per CSS pixel on a software renderer, the game page's suite went from 9 s
+to 17 s with steps 2 to 4. On a phone none of it is measured. The low setting skips all
+of it and draws at half the resolution.
+
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 

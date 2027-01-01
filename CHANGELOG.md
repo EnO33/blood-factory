@@ -65,6 +65,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Post-processing: bloom round light sources, a film tone curve, and a grade that is
+  cold in the shadows and warm in the lights.
 - Dynamic lights: working furnaces and assemblers light the land and the machines beside
   them.
 - Relief: sprites are lit by normals made from height maps, with a glint on metal. The

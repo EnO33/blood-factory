@@ -8,6 +8,16 @@ namespace factory.render
 
 priv const PROGRAM_SPRITES: u32 = 1u32
 priv const PROGRAM_GROUND: u32 = 2u32
+priv const PROGRAM_BLUR: u32 = 3u32
+priv const PROGRAM_GRADE: u32 = 4u32
+/// Where the fine look draws before it reaches the screen: the scene at full size, and
+/// two quarter-size pictures of the light sources alone, blurred from one to the other.
+priv const TEXTURE_SCENE: u32 = 30u32
+priv const TEXTURE_GLARE: u32 = 31u32
+priv const TEXTURE_GLARE_ACROSS: u32 = 32u32
+priv const TARGET_SCENE: u32 = 1u32
+priv const TARGET_GLARE: u32 = 2u32
+priv const TARGET_GLARE_ACROSS: u32 = 3u32
 priv const BUFFER_QUAD: u32 = 1u32
 priv const BUFFER_INSTANCES: u32 = 2u32
 priv const TEXTURE_ORES: u32 = 2u32
@@ -86,7 +96,8 @@ uniform sampler2D u_normals;
 uniform vec2 u_atlas;
 // x: 1 when surfaces are lit by their normals, 0 when they are shown as painted.
 // y: how far inside its cell a sample must stay, in cells (half a texel of the atlas).
-uniform vec2 u_relief;
+// z: 1 to draw the light sources alone, on black: the picture the bloom is made from.
+uniform vec3 u_relief;
 // The lamps of the factory: where each is on the map (x, y), how far it reaches (z) and
 // how bright it is (w, 0 for none), and its colour.
 uniform vec4 u_lights[8];
@@ -129,6 +140,11 @@ void main() {
   local = clamp(local, u_relief.y, 1.0 - u_relief.y);
   vec2 uv = (v_cell + local) / u_atlas;
   vec4 paint = texture(u_texture, uv);
+  if (u_relief.z > 0.5) {
+    // Light is what was painted with colour and no cover.
+    o_color = vec4(paint.a < 0.004 ? paint.rgb : vec3(0.0), 0.0) * v_opacity * cover;
+    return;
+  }
   if (u_relief.x > 0.5) {
     // The surface's normal, from its own cell to the map: through the bend, then the
     // way the sprite is turned.
@@ -158,6 +174,50 @@ void main() {
     paint.rgb += paint.rgb * lamps * 1.9 * step(0.001, paint.a);
   }
   o_color = paint * v_opacity * cover;
+}
+"""
+
+/// One pass of a blur: nine samples along `u_step`, weighted as a bell.
+priv const BLUR_FRAGMENT: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D u_source;
+uniform vec2 u_step;
+in vec2 v_uv;
+out vec4 o_color;
+void main() {
+  vec3 sum = texture(u_source, v_uv).rgb * 0.2270;
+  sum += (texture(u_source, v_uv + u_step * 1.3846).rgb + texture(u_source, v_uv - u_step * 1.3846).rgb) * 0.3162;
+  sum += (texture(u_source, v_uv + u_step * 3.2308).rgb + texture(u_source, v_uv - u_step * 3.2308).rgb) * 0.0703;
+  o_color = vec4(sum, 1.0);
+}
+"""
+
+/// The last pass: the scene plus the glare of its lights, through a film curve, graded
+/// cold in the shadows and warm in the lights.
+priv const GRADE_FRAGMENT: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D u_scene;
+uniform sampler2D u_glare;
+in vec2 v_uv;
+out vec4 o_color;
+void main() {
+  vec3 c = texture(u_scene, v_uv).rgb;
+  // Bloom: only what is a source of light was drawn into the glare, so nothing else glows.
+  c += texture(u_glare, v_uv).rgb * 0.85;
+  // Tone mapping: a film curve. Lights roll off to white instead of clipping, and the
+  // darks keep their contrast.
+  c *= 0.78;
+  c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+  // Grading: the night is blue in its shadows, and what is lit is warm.
+  float light = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 cold = c * vec3(0.90, 0.97, 1.10);
+  vec3 warm = c * vec3(1.06, 1.00, 0.92);
+  c = mix(cold, warm, smoothstep(0.10, 0.62, light));
+  // A little more colour than the curve left.
+  c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.08);
+  o_color = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 """
 
@@ -382,13 +442,15 @@ pub struct Renderer {
     /// The map whose ores are on the GPU: its seed and its size. A seed and a size make
     /// one map, so these three say whether the texture is still the right one.
     priv ores_of: Option<factory.sim.MapConfig>
+    /// The size, in device pixels, the off-screen targets were made for.
+    priv targets: (u32, u32)
     priv instances: std.bytes.Bytes
     priv count: u32
 }
 
 /// A renderer with nothing uploaded yet; the first frame creates its GPU resources.
 pub fn Renderer.new() -> Renderer {
-    Renderer { fine: true, ready: false, ores_of: .None, instances: std.bytes.Bytes.new(), count: 0u32 }
+    Renderer { fine: true, ready: false, ores_of: .None, targets: (0u32, 0u32), instances: std.bytes.Bytes.new(), count: 0u32 }
 }
 
 /// Forgets what the GPU holds: the next frame uploads everything again. Call it when the
@@ -833,6 +895,8 @@ pub fn mark_sprite(status: factory.sim.Status) -> Option<Sprite> {
 priv fn setup(mut g: web.GpuBuffer) {
     g.create_program(PROGRAM_SPRITES, SPRITE_VERTEX, SPRITE_FRAGMENT)
     g.create_frag_program(PROGRAM_GROUND, GROUND_FRAGMENT)
+    g.create_frag_program(PROGRAM_BLUR, BLUR_FRAGMENT)
+    g.create_frag_program(PROGRAM_GRADE, GRADE_FRAGMENT)
     let quad = std.bytes.Bytes.with_capacity(48)
     let corners: [f32; 12] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0]
     for i in 0..corners.len() { push_f32(mut quad, corners[i]) }
@@ -864,6 +928,7 @@ pub fn Renderer.frame(
         setup(mut g)
         r.ready = true
         r.ores_of = .None
+        r.targets = (0u32, 0u32)
     }
     if r.ores_of != .Some(w.config()) {
         // The ground shader draws the deposits: it reads which tile carries what from a
@@ -872,6 +937,18 @@ pub fn Renderer.frame(
         r.ores_of = .Some(w.config())
     }
     g.resize(camera.width, camera.height, dpr)
+    let size = canvas_pixels(camera, dpr)
+    if r.fine {
+        // The fine look is drawn off screen first, then graded onto the screen.
+        if r.targets != size {
+            make_targets(mut g, size)
+            r.targets = size
+        }
+        g.bind_fbo(TARGET_SCENE)
+    } else {
+        g.bind_fbo(0u32)
+    }
+    g.viewport(0u32, 0u32, size.0, size.1)
     g.set_blend(web.GPU_BLEND_NONE)
     g.use_program(PROGRAM_GROUND)
     g.uniform_2f("u_view", camera.width, camera.height)
@@ -885,23 +962,75 @@ pub fn Renderer.frame(
     g.draw_fullscreen()
 
     r.count = collect(w, camera, alpha, overlay, mut r.instances)
-    if r.count == 0u32 { return }
-    g.create_buffer(BUFFER_INSTANCES, r.instances.view_of(), true)
-    g.use_program(PROGRAM_SPRITES)
-    g.uniform_2f("u_view", camera.width, camera.height)
-    g.uniform_3f("u_camera", camera.x, camera.y, camera.zoom)
-    g.uniform_2f("u_atlas", ATLAS_COLS.to_f32(), ATLAS_ROWS.to_f32())
-    // The size of atlas that suits how large a tile is on the screen, and half a texel
-    // of it as a share of a cell.
-    let level = atlas_level(camera.zoom * dpr)
-    let cell_px = (CELL_PX >> level).to_f32()
-    g.uniform_2f("u_relief", if r.fine { 1.0 } else { 0.0 }, 0.5 / cell_px + 0.004)
-    g.bind_texture(0u32, TEXTURE_ATLAS + level, "u_texture")
-    g.bind_texture(1u32, TEXTURE_NORMALS + level, "u_normals")
-    send_lamps(mut g, lit)
-    g.bind_attrib(BUFFER_QUAD, 0u32, 2u32, 8u32, 0u32)
-    g.bind_attrib_instanced(BUFFER_INSTANCES, 1u32, 4u32, INSTANCE_BYTES, 0u32, 1u32)
-    g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 4u32, INSTANCE_BYTES, 16u32, 1u32)
-    g.set_blend(web.GPU_BLEND_PREMUL)
-    g.draw_arrays_instanced(web.GPU_TRIANGLES, 0u32, 6u32, r.count)
+    if r.count > 0u32 {
+        g.create_buffer(BUFFER_INSTANCES, r.instances.view_of(), true)
+        g.use_program(PROGRAM_SPRITES)
+        g.uniform_2f("u_view", camera.width, camera.height)
+        g.uniform_3f("u_camera", camera.x, camera.y, camera.zoom)
+        g.uniform_2f("u_atlas", ATLAS_COLS.to_f32(), ATLAS_ROWS.to_f32())
+        // The size of atlas that suits how large a tile is on the screen, and half a texel
+        // of it as a share of a cell.
+        let level = atlas_level(camera.zoom * dpr)
+        let margin = 0.5 / (CELL_PX >> level).to_f32() + 0.004
+        g.uniform_3f("u_relief", if r.fine { 1.0 } else { 0.0 }, margin, 0.0)
+        g.bind_texture(0u32, TEXTURE_ATLAS + level, "u_texture")
+        g.bind_texture(1u32, TEXTURE_NORMALS + level, "u_normals")
+        send_lamps(mut g, lit)
+        g.bind_attrib(BUFFER_QUAD, 0u32, 2u32, 8u32, 0u32)
+        g.bind_attrib_instanced(BUFFER_INSTANCES, 1u32, 4u32, INSTANCE_BYTES, 0u32, 1u32)
+        g.bind_attrib_instanced(BUFFER_INSTANCES, 2u32, 4u32, INSTANCE_BYTES, 16u32, 1u32)
+        g.set_blend(web.GPU_BLEND_PREMUL)
+        g.draw_arrays_instanced(web.GPU_TRIANGLES, 0u32, 6u32, r.count)
+    }
+    if !r.fine { return }
+
+    // The glare: the same sprites once more, at a quarter of the size, keeping only the
+    // sources of light; then blurred across and down.
+    let small = (std.num.max(size.0 / GLARE_SHRINK, 1u32), std.num.max(size.1 / GLARE_SHRINK, 1u32))
+    g.bind_fbo(TARGET_GLARE)
+    g.viewport(0u32, 0u32, small.0, small.1)
+    g.clear_color(0.0, 0.0, 0.0, 0.0)
+    if r.count > 0u32 {
+        g.uniform_3f("u_relief", 0.0, 0.02, 1.0)
+        g.draw_arrays_instanced(web.GPU_TRIANGLES, 0u32, 6u32, r.count)
+    }
+    g.set_blend(web.GPU_BLEND_NONE)
+    g.use_program(PROGRAM_BLUR)
+    g.bind_fbo(TARGET_GLARE_ACROSS)
+    g.bind_texture(0u32, TEXTURE_GLARE, "u_source")
+    g.uniform_2f("u_step", 1.0 / small.0.to_f32(), 0.0)
+    g.draw_fullscreen()
+    g.bind_fbo(TARGET_GLARE)
+    g.bind_texture(0u32, TEXTURE_GLARE_ACROSS, "u_source")
+    g.uniform_2f("u_step", 0.0, 1.0 / small.1.to_f32())
+    g.draw_fullscreen()
+
+    // Onto the screen: scene plus glare, through the film curve and the grade.
+    g.bind_fbo(0u32)
+    g.viewport(0u32, 0u32, size.0, size.1)
+    g.use_program(PROGRAM_GRADE)
+    g.bind_texture(0u32, TEXTURE_SCENE, "u_scene")
+    g.bind_texture(1u32, TEXTURE_GLARE, "u_glare")
+    g.draw_fullscreen()
+}
+
+/// The glare is drawn and blurred at this fraction of the screen's size: it is soft, and
+/// a sixteenth of the pixels is enough to hold it.
+priv const GLARE_SHRINK: u32 = 4u32
+
+/// The size of the canvas in device pixels, as the WebGL adapter rounds it.
+pub fn canvas_pixels(camera: Camera, dpr: f32) -> (u32, u32) {
+    (std.num.max(std.f32.round(camera.width * dpr).to_u32(), 1u32), std.num.max(std.f32.round(camera.height * dpr).to_u32(), 1u32))
+}
+
+/// Makes the off-screen targets of the fine look for a canvas of `size` device pixels.
+priv fn make_targets(mut g: web.GpuBuffer, size: (u32, u32)) {
+    let nothing: Vec<u8> = []
+    let small = (std.num.max(size.0 / GLARE_SHRINK, 1u32), std.num.max(size.1 / GLARE_SHRINK, 1u32))
+    g.create_texture_rgba(TEXTURE_SCENE, size.0, size.1, nothing.view_of(), linear: true)
+    g.create_texture_rgba(TEXTURE_GLARE, small.0, small.1, nothing.view_of(), linear: true)
+    g.create_texture_rgba(TEXTURE_GLARE_ACROSS, small.0, small.1, nothing.view_of(), linear: true)
+    g.create_fbo(TARGET_SCENE, TEXTURE_SCENE)
+    g.create_fbo(TARGET_GLARE, TEXTURE_GLARE)
+    g.create_fbo(TARGET_GLARE_ACROSS, TEXTURE_GLARE_ACROSS)
 }
