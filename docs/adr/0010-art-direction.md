@@ -188,6 +188,18 @@ allows, and this section says what each one really is here.
   own colour on metal. It is not a measured BRDF and nothing is energy-conserving: the
   painted colour still carries the shading that was painted into it, and a flat matte
   surface is returned exactly as painted.
+- **Planar reflections.** *Done as what a flat mirror seen from straight above can
+  show.* A planar reflection mirrors the scene in a plane; looking straight down at
+  still water, the mirror image is of what is straight above it, which in this game is
+  the sky, not the machines beside it. So water gathers in the lowest hollows of damp
+  ground (the ground shader, fine setting) and mirrors the night sky with its drifting
+  clouds and its stars, bent by a breath of wind, and throws the lamps back whole. No
+  machine is ever seen upside down in a puddle, and none should be.
+- **Volumetric light.** *Done as lit haze, not as marched volume.* The last pass knows
+  the lamps and where each pixel is on the map: round every lamp it adds light in the
+  air, over everything, thicker where a slow noise of dust drifts, and in shafts that
+  turn about the lamp. Nothing is occluded: a machine does not cast a shadow into the
+  haze.
 - **Rim lighting.** *Done.* A cold light from behind, opposite the fixed one, catches
   the edges that turn away from the viewer, strongest on what is smooth.
 
