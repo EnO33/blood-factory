@@ -1,0 +1,47 @@
+/// Progress: what a player may build and make, level by level.
+///
+/// A new game offers four buildings. Everything else is earned: each building and each
+/// recipe names the level (0-based) from which it is offered, which is the level whose
+/// objective first needs it. The simulation knows nothing of this: it is the interface
+/// that offers or withholds, so a recorded game replays whatever the rules of the day.
+namespace factory.content
+
+/// The level from which `k` can be built.
+pub fn Kind.unlocked_at(k: Kind) -> u64 {
+    match k {
+        .Miner | .Conveyor | .Furnace | .Storage => 0,
+        .Merger => 1,
+        .Splitter | .Assembler => 2,
+        .Dispenser | .Express => 7,
+    }
+}
+
+/// The level from which `r` can be chosen.
+pub fn Recipe.unlocked_at(r: Recipe) -> u64 {
+    match r {
+        .IronPlate => 0,
+        .CopperPlate => 1,
+        .Wire | .Gear => 2,
+        .Circuit => 3,
+        .Brick => 5,
+        .Steel => 6,
+        .Motor => 7,
+        .Frame | .Module => 8,
+        .Robot => 9,
+        .Glass => 10,
+        .Concrete => 11,
+        .Processor => 12,
+        .Battery | .Fuel => 13,
+        .Solar => 14,
+        .Engine | .Hull => 15,
+        .Booster | .Capsule => 16,
+        .Satellite => 17,
+        .Rocket => 18,
+    }
+}
+
+/// Whether a player on `level` may build `k`.
+pub fn Kind.unlocked(k: Kind, level: u64) -> bool { level >= k.unlocked_at() }
+
+/// Whether a player on `level` may choose `r`.
+pub fn Recipe.unlocked(r: Recipe, level: u64) -> bool { level >= r.unlocked_at() }

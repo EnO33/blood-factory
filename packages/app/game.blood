@@ -363,7 +363,11 @@ priv fn restart(mut s: State) {
 
 priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
     match p {
-        .Pick(tool) => s.editor.pick(tool),
+        .Pick(tool) => {
+            // Only what the player has earned can be taken in hand.
+            let locked = if tool is .Build(kind) { !kind.unlocked(s.world.level()) } else { false }
+            if !locked { s.editor.pick(tool) }
+        }
         .Rotate => {
             let refused = s.editor.rotate(mut s.world, mut s.history)
             tell(mut s, refused)
@@ -376,8 +380,10 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
         .Pause => s.pace.paused = !s.pace.paused,
         .Speed => s.pace.speed = next_speed(s.pace.speed),
         .Recipe(recipe) => {
-            let refused = s.editor.set_recipe(recipe, mut s.world, mut s.history)
-            tell(mut s, refused)
+            if recipe.unlocked(s.world.level()) {
+                let refused = s.editor.set_recipe(recipe, mut s.world, mut s.history)
+                tell(mut s, refused)
+            }
         }
         .Remove => {
             let refused = s.editor.remove_selected(mut s.world, mut s.history)
