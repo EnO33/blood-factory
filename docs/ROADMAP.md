@@ -176,6 +176,8 @@ discover it.
 
 - [x] Roughness and metalness per pixel, sky on metal, rim light
 
+- [x] Puddles that mirror the sky; lit haze round the lamps
+
 ## Not done
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been

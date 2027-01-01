@@ -80,6 +80,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Standing water in the hollows mirrors the sky and the lamps; the air round a lamp is
+  lit, in slow shafts.
 - Surfaces are lit by what they are made of (roughness and metalness per pixel): metal
   shows the sky, smooth things glint, and a cold rim light catches edges.
 - A more natural land: relief from four sizes of detail down to grit, grass in the

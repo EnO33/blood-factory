@@ -198,6 +198,12 @@ lookups for slopes; the scatter is searched only where a stone or a lump may lie
 headless test the game page's suite takes 20 s (19 s before). Painting the atlas takes
 157 ms natively with the leafier crowns. On a phone none of it is measured.
 
+**Surfaces, water and haze.** The sprite shader now does a reflection, a second power
+and a rim term per pixel and a power per lamp; the ground adds three noises where water
+stands; the last pass adds two noises per pixel and one per lamp. In the headless test
+the game page's suite takes 23 s. The owner measured 60 FPS on the highest setting
+before these were added; they have not been measured on a phone since.
+
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 
