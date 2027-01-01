@@ -18,31 +18,30 @@ them needs drawn art.
 The game is a **diorama seen from straight above at night**: a small lit table of earth
 and moss with a factory built on it.
 
-- **Ground.** Land painted in the fragment shader: meadow and bare earth in broad
-  patches decided by noise, then, up close and on the fine setting, what is strewn on
-  them, from one scatter of points (a point in every cell of a grid, six and a half
-  cells to a tile). In the meadow each point is a tuft: a mound of its own green, dark
-  at its foot where the next one shades it, a flower on a few. In the earth the lines
-  half way between points are cracks where the ground is dry, and some points carry a
-  half-sunk stone. At the border the meadow ends in whole tufts. The ground has a
-  normal (the slope of its lumps, bent by the tuft or the stone on it) and is lit like
-  the sprites: by the fixed light, and by the lamps on the side that faces them. Seen
-  from far, or on the low setting, only the broad strokes are drawn. Joints between
-  tiles show faintly when zoomed in. The land darkens towards the edge of the map and
-  falls into the dark; the corners of the screen fall off like a lens. No repetition,
-  anchored to the world.
+- **Ground.** Land painted in the fragment shader, from a height and not from shapes.
+  Broad swells of noise decide where meadow and bare earth lie. The relief is the sum of
+  four sizes of unevenness, from mounds a third of a tile across down to grit, and the
+  noise gives its slope with its value, so the ground has a normal at every pixel at the
+  price of four lookups. Grass holds where the ground is low, so the border between
+  meadow and earth follows every hollow. Grass is blades of two sizes lying two ways,
+  olive and straw; earth is dark where it is low and pale and gravelly where it is
+  high; here and there a stone lies in it, no two alike. Hollows gather shade. All of
+  it is lit like the sprites: by the fixed light, and by the lamps on the side that
+  faces them. An earlier version drew tufts and cracks from a scatter of points; the
+  owner found it cartoonish, and it was: every tuft was a drawn shape. Seen from far,
+  or on the low setting, the two finest sizes are left out. Joints between tiles show
+  faintly when zoomed in. The land darkens towards the edge of the map and falls into
+  the dark; the corners of the screen fall off like a lens.
 - **Deposits are part of the land.** They are not sprites. The renderer sends the
-  shader a texture of one pixel per tile saying which ore lies there; the shader blends
-  the four tiles around each pixel, loosens the outline with noise, and inside it paints
-  a bed of rock strewn with lumps of ore: a scatter of cells, one lump in each, every
-  lump with its own size and outline, broken into flat faces and lit like the land,
-  with a highlight on metal, coal and crystal. Sand has ripples instead of lumps, and
-  copper weathers green. The map is bent a little by noise before the tiles are looked
-  up, so two ores that touch meet along a curve and not in steps. A field of ore reads
-  as one outcrop whose edge follows the tiles that carry ore to within a quarter of a
-  tile; the ghost of a miner still says
-  exactly where it can go. The first look drew a token per tile, then a tile of rock
-  per tile: both showed the grid more than the ground.
+  shader a texture of one pixel per tile saying which ore lies there; the shader bends
+  the map a little, blends the four tiles around each pixel, and lets the rock break the
+  surface where the ground is high, so an outcrop's edge follows the relief. Inside it
+  is bare rock: ridged where it has split, dark in its clefts, rough with the same grit
+  as the earth, with the ore showing as broken veins that glint, and lumps of ore lying
+  on it from pebbles to boulders, each an uneven shape in loose flat faces. Sand has
+  ripples instead. A field of ore reads as one outcrop whose edge follows the tiles
+  that carry ore to within a quarter of a tile; the ghost of a miner still says exactly
+  where it can go.
 - **Light from the viewer.** Every sprite is shaded as if lit from straight above:
   brightest in the middle, darker at its rim (`lit`). A sprite is turned to face four
   ways, and light from the viewer is the only light that stays right when it turns.
@@ -63,7 +62,9 @@ and moss with a factory built on it.
 - **A place that lives.** Shadows of clouds drift slowly over the ground (one more noise
   lookup in the ground shader, moved by game time), and about one bare tile in nine
   carries a tree, a bush or a boulder. A tree's crown is a ring of boughs wider than its
-  tile, a bush a few sprigs, a boulder grey rock in flat faces with moss on top; each
+  tile, a bush a few sprigs: leaves in clumps of three sizes, olive, nearly black in the
+  gaps between sprays, with a ragged edge and no outline. A boulder is weathered grey
+  rock, rough at three sizes, with moss on top. Each
   has a height map, so it is lit like the machines and by the lamps, and each casts a
   round shade to the lower right, longer for a tree. What grows sways a few degrees in
   the wind, with game time. That scenery is decided by the map's seed and the tile

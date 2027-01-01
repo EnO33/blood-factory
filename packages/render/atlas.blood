@@ -293,25 +293,35 @@ pub const SPRIGS: [(f32, f32, f32); 5] = [(-0.25, -0.1, 0.36), (0.22, -0.2, 0.32
 /// The rocks of a boulder: one large and two that broke off it.
 pub const ROCKS: [(f32, f32, f32); 3] = [(-0.14, -0.02, 0.5), (0.42, 0.3, 0.24), (0.36, -0.36, 0.17)]
 
-/// Foliage: a mass of leaves for each place in `parts`, dark underneath, lit on top,
-/// flecked with single leaves that catch the light.
+/// Foliage seen from above: the boughs at `parts` carry leaves in clumps of three sizes,
+/// lit from the top left, with deep shade in the gaps between them and a ragged edge.
+/// Olive, not leaf green, and no outline: a crown is a mass of small things.
 priv fn foliage(x: f32, y: f32, parts: [(f32, f32, f32)], dark: Paint, bright: Paint) -> Paint {
-    let p = CLEAR
+    let clumps = grain(SEED_LEAVES, x, y, 6.0, 12)
+    let sprays = grain(SEED_LEAVES + 1, x, y, 15.0, 30)
+    let leaves = grain(SEED_LEAVES + 2, x, y, 34.0, 68)
+    // The bough this point belongs to: the one whose ragged rim it is deepest inside.
+    let depth = -1.0
+    let lean = 0.0
     for i in 0..parts.len() {
         let (cx, cy, r) = parts[i]
-        p = over(p, tone(dark, 0.5), disc(x, y, cx + 0.02, cy + 0.04, r * 1.04))
+        let rim = r * (0.82 + 0.22 * sprays + 0.12 * leaves)
+        let inside = 1.0 - std.f32.hypot(x - cx, y - cy) / rim
+        if inside > depth {
+            depth = inside
+            lean = ((x - cx) + (y - cy)) / r
+        }
     }
-    for i in 0..parts.len() {
-        let (cx, cy, r) = parts[i]
-        let away = std.f32.hypot(x - cx, y - cy) / r
-        if away > 1.1 { continue }
-        // Each mass is a dome: brighter towards its top left, and ragged at its rim.
-        let fleck = grain(SEED_LEAVES + i, x, y, 9.0, 18)
-        let slope = ((x - cx) + (y - cy)) / r
-        let leaf = blend(dark, bright, std.f32.clamp(0.55 - 0.5 * slope - 0.25 * away + 0.5 * (fleck - 0.5), 0.0, 1.0))
-        p = over(p, leaf, disc(x, y, cx, cy, r * (0.86 + 0.16 * fleck)))
-    }
-    p
+    if depth <= 0.0 { return CLEAR }
+    // Light: the dome of the bough, then clumps, sprays and single leaves on it.
+    let light = 0.5 - 0.36 * lean + 0.3 * (clumps - 0.5) + 0.5 * (sprays - 0.5) + 0.45 * (leaves - 0.5)
+    let leaf = blend(dark, bright, light)
+    // The topmost leaves catch the light and are yellower.
+    let lit_leaf = blend(leaf, Paint { r: bright.r * 1.5, g: bright.g * 1.22, b: bright.b * 1.1, a: 1.0 }, (light - 0.78) * 3.0)
+    // Between sprays one looks down into the crown: nearly black.
+    let gap = std.f32.clamp((0.34 - sprays * (0.5 + leaves)) * 5.0, 0.0, 1.0)
+    let shaded = blend(lit_leaf, tone(dark, 0.3), gap * 0.85)
+    Paint { a: std.f32.clamp(depth * 9.0 + (leaves - 0.5) * 1.6, 0.0, 1.0), ..shaded }
 }
 
 /// Coverage of a shape at signed distance `d` from its outline (negative inside).
@@ -735,8 +745,8 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
             p = over(p, rgb(0.2, 0.24, 0.32), disc(x, y, 0.02, -0.06, 0.13))
             over(p, rgb(0.45, 0.8, 0.98), disc(x, y, 0.02, -0.06, 0.08))
         }
-        .Shrub => foliage(x, y, SPRIGS, rgb(0.07, 0.2, 0.1), rgb(0.36, 0.6, 0.3)),
-        .Tree => foliage(x, y, BOUGHS, rgb(0.05, 0.16, 0.08), rgb(0.3, 0.52, 0.22)),
+        .Shrub => foliage(x, y, SPRIGS, rgb(0.05, 0.1, 0.04), rgb(0.27, 0.34, 0.13)),
+        .Tree => foliage(x, y, BOUGHS, rgb(0.03, 0.075, 0.035), rgb(0.2, 0.29, 0.11)),
         .Stones => {
             // A boulder and what broke off it: grey rock in flat faces, mossy on top.
             let p = CLEAR
@@ -748,7 +758,10 @@ priv fn shade(s: Sprite, x: f32, y: f32) -> Paint {
                 let (cx, cy, r) = ROCKS[i]
                 let fx = std.f32.floor((x - cx) / r * 2.6 + 0.5) / 2.6
                 let fy = std.f32.floor((y - cy) / r * 2.6 + 0.5) / 2.6
-                let rock = tone(rgb(0.44, 0.45, 0.47), 0.95 - 0.4 * (fx + fy) + 0.12 * (grain(SEED_BOULDER, x, y, 7.0, 14) - 0.5))
+                // Rough all over, in flat faces only loosely: weathered, not cut.
+                let rough = 0.3 * (grain(SEED_BOULDER, x, y, 7.0, 14) - 0.5) + 0.3 * (grain(SEED_BOULDER + 1, x, y, 19.0, 38) - 0.5) + 0.2 * (grain(SEED_BOULDER + 2, x, y, 41.0, 82) - 0.5)
+                let smooth_slope = ((x - cx) + (y - cy)) / r
+                let rock = tone(rgb(0.33, 0.32, 0.31), 0.95 - 0.26 * (fx + fy) - 0.2 * smooth_slope + rough)
                 let moss = std.f32.clamp((grain(SEED_BOULDER + 5, x, y, 4.0, 8) - 0.55) * 5.0, 0.0, 1.0) * std.f32.clamp(0.0 - fx - fy + 0.4, 0.0, 1.0)
                 p = over(p, blend(rock, rgb(0.24, 0.36, 0.16), moss * 0.8), disc(x, y, cx, cy, r))
             }
