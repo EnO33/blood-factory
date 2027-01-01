@@ -1,0 +1,191 @@
+namespace factory.sim
+
+fn fresh(seed: u64) -> World fails { BadMap } {
+    World.new(MapConfig { width: 32u32, height: 32u32, seed })?
+}
+
+/// The first tile in index order with (`want == true`) or without an ore deposit.
+fn find_tile(w: World, want: bool) -> Pos {
+    for y in 0..w.height() {
+        for x in 0..w.width() {
+            let p = pos(x.to_u16(), y.to_u16())
+            if w.ore_at(p).is_some() == want && w.cell_at(p).is_none() { return p }
+        }
+    }
+    pos(0u16, 0u16)
+}
+
+fn place(kind: factory.content.Kind, at: Pos, dir: Dir) -> Command {
+    .Place { at, kind, dir, recipe: .None }
+}
+
+test "placing pays the cost and removing refunds it" {
+    let w = fresh(1)?
+    let before = w.stock(.IronPlate)
+    let at = find_tile(w, false)
+    let undo = w.apply(place(.Furnace, at, .East))?
+    assert undo == Command.Remove { at }
+    assert w.stock(.IronPlate) == before - factory.content.Kind.Furnace.cost()[0].count
+    assert w.cell_at(at) == .Some(Cell { kind: .Furnace, dir: .East })
+    assert w.building_count() == 1
+    let redo = w.apply(undo)?
+    assert redo == place(.Furnace, at, .East)
+    assert w.stock(.IronPlate) == before && w.cell_at(at) == .None && w.building_count() == 0
+}
+
+test "every rejection leaves the world unchanged" {
+    let w = fresh(2)?
+    let bare = find_tile(w, false)
+    let _ = w.apply(place(.Conveyor, bare, .North))?
+    let snapshot = w.clone()
+    let off = pos(32u16, 0u16)
+    assert w.apply(place(.Conveyor, off, .North)) == .Err(.OffMap)
+    assert w.apply(.Remove { at: off }) == .Err(.OffMap)
+    assert w.apply(.Turn { at: off, dir: .East }) == .Err(.OffMap)
+    assert w.apply(.SetRecipe { at: off, recipe: .Gear }) == .Err(.OffMap)
+    assert w.apply(place(.Furnace, bare, .North)) == .Err(.Occupied)
+    let free = find_tile(w, false)
+    assert w.apply(.Remove { at: free }) == .Err(.Vacant)
+    assert w.apply(.Turn { at: free, dir: .East }) == .Err(.Vacant)
+    assert w.apply(.SetRecipe { at: free, recipe: .Gear }) == .Err(.Vacant)
+    assert w.apply(place(.Miner, free, .North)) == .Err(.NeedsDeposit)
+    assert w.apply(.Turn { at: bare, dir: .North }) == .Err(.NoChange)
+    assert w.apply(.SetRecipe { at: bare, recipe: .Gear }) == .Err(.NotAnAssembler)
+    assert w.apply(.Place { at: free, kind: .Furnace, dir: .North, recipe: .Some(.Gear) }) == .Err(.NotAnAssembler)
+    assert w.apply(.Place { at: free, kind: .Assembler, dir: .North, recipe: .Some(.IronPlate) }) == .Err(.NotAnAssemblerRecipe)
+    assert w == snapshot
+}
+
+test "a building that costs more than the stock is refused" {
+    let w = fresh(3)?
+    // The starting stock has no copper plates, which an assembler needs.
+    assert w.apply(place(.Assembler, find_tile(w, false), .North)) == .Err(.CannotAfford)
+    // Spend the iron plates on furnaces until the next one is unaffordable.
+    let placed: u32 = 0
+    for y in 0..32u16 {
+        let at = pos(0u16, y)
+        if w.ore_at(at).is_none() && w.apply(place(.Furnace, at, .North)).is_ok() { placed += 1 }
+    }
+    assert placed == factory.content.STARTING_STOCK[0].count / factory.content.Kind.Furnace.cost()[0].count
+    assert w.is_conserved()
+}
+
+test "a miner needs a deposit" {
+    let w = fresh(4)?
+    let ore = find_tile(w, true)
+    assert w.apply(place(.Miner, ore, .South)).is_ok()
+    assert w.cell_at(ore) == .Some(Cell { kind: .Miner, dir: .South })
+}
+
+test "turning and choosing a recipe return their inverses" {
+    let w = fresh(5)?
+    w.stock[factory.content.Item.CopperPlate.index()] = 5u32
+    w.made[factory.content.Item.CopperPlate.index()] = 5
+    let at = find_tile(w, false)
+    let _ = w.apply(place(.Assembler, at, .North))?
+    assert w.cell_at(at) == .Some(Cell { kind: .Assembler, dir: .North, recipe: .Some(factory.content.ASSEMBLER_START_RECIPE) })
+    assert w.apply(.Turn { at, dir: .West }) == .Ok(.Turn { at, dir: .North })
+    assert w.apply(.SetRecipe { at, recipe: .Circuit }) == .Ok(.SetRecipe { at, recipe: factory.content.ASSEMBLER_START_RECIPE })
+    assert w.apply(.SetRecipe { at, recipe: .Circuit }) == .Err(.NoChange)
+    assert w.apply(.SetRecipe { at, recipe: .CopperPlate }) == .Err(.NotAnAssemblerRecipe)
+    // Removing an assembler remembers its recipe, so undo restores it.
+    assert w.apply(.Remove { at }) == .Ok(.Place { at, kind: .Assembler, dir: .West, recipe: .Some(.Circuit) })
+    assert w.is_conserved()
+}
+
+test "removing a building returns what it held to the stock" {
+    let w = fresh(6)?
+    let at = find_tile(w, false)
+    let _ = w.apply(place(.Furnace, at, .North))?
+    let index = w.index_of(at) ?? 0
+    let c = w.cells[index] ?? Cell { kind: .Furnace, dir: .North }
+    let inv: [u8; 8] = [0u8; 8]
+    inv[factory.content.Item.IronOre.index()] = 3u8
+    inv[factory.content.Item.Coal.index()] = 1u8
+    w.cells[index] = .Some(Cell { inv, crafting: true, progress: 7u16, ..c })
+    w.made[factory.content.Item.IronOre.index()] += 3
+    w.made[factory.content.Item.Coal.index()] += 1
+    assert w.is_conserved()
+    let _ = w.apply(.Remove { at })?
+    assert w.stock(.IronOre) == 3u32 && w.stock(.Coal) == 1u32
+    assert w.is_conserved()
+}
+
+test "a conveyor takes from one side only: back, then left, then right" {
+    let w = fresh(7)?
+    // Row y = 0 is free of deposits on this seed only if we check; use a bare row.
+    let y: u16 = 0u16
+    for x in 0..6u16 { assert w.ore_at(pos(x, y)).is_none() && w.ore_at(pos(x, y + 1u16)).is_none() && w.ore_at(pos(x, y + 2u16)).is_none() }
+    let mid = pos(2u16, 1u16)
+    let _ = w.apply(place(.Conveyor, mid, .East))?
+    assert (w.cell_at(mid) ?? Cell { kind: .Storage, dir: .North }).feed == .None
+    // A conveyor below, pointing up into its right-hand side.
+    let _ = w.apply(place(.Conveyor, pos(2u16, 2u16), .North))?
+    assert (w.cell_at(mid) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Right)
+    // A conveyor above, pointing down into its left-hand side: left beats right.
+    let _ = w.apply(place(.Conveyor, pos(2u16, 0u16), .South))?
+    assert (w.cell_at(mid) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Left)
+    // A conveyor behind: back beats both.
+    let _ = w.apply(place(.Conveyor, pos(1u16, 1u16), .East))?
+    assert (w.cell_at(mid) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Back)
+    // Turn the one behind away: the feed falls back to the left.
+    let _ = w.apply(.Turn { at: pos(1u16, 1u16), dir: .North })?
+    assert (w.cell_at(mid) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Left)
+    // Remove the left feeder: right again. A storage never feeds anything.
+    let _ = w.apply(.Remove { at: pos(2u16, 0u16) })?
+    assert (w.cell_at(mid) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Right)
+    let _ = w.apply(place(.Storage, pos(2u16, 0u16), .South))?
+    assert (w.cell_at(mid) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Right)
+}
+
+test "a splitter feeds the conveyors on three of its sides" {
+    let w = fresh(8)?
+    let _ = w.apply(place(.Splitter, pos(2u16, 1u16), .East))?
+    let _ = w.apply(place(.Conveyor, pos(3u16, 1u16), .East))?
+    let _ = w.apply(place(.Conveyor, pos(2u16, 0u16), .North))?
+    let _ = w.apply(place(.Conveyor, pos(2u16, 2u16), .South))?
+    let _ = w.apply(place(.Conveyor, pos(1u16, 1u16), .West))?
+    assert (w.cell_at(pos(3u16, 1u16)) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Back)
+    assert (w.cell_at(pos(2u16, 0u16)) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Back)
+    assert (w.cell_at(pos(2u16, 2u16)) ?? Cell { kind: .Storage, dir: .North }).feed == .Some(.Back)
+    // Behind the splitter is its input side: it pushes nothing there.
+    assert (w.cell_at(pos(1u16, 1u16)) ?? Cell { kind: .Storage, dir: .North }).feed == .None
+}
+
+/// Draws an arbitrary command, including ones that make no sense.
+fn any_command(mut random: std.Tape) -> Command {
+    let at = pos(random.pick(34).to_u16(), random.pick(34).to_u16())
+    let dir = DIRS[random.pick(4)]
+    match random.pick(4) {
+        0 => .Place {
+            at, dir,
+            kind: factory.content.KINDS[random.pick(factory.content.KIND_COUNT)],
+            recipe: if random.bool() { .Some(factory.content.RECIPE_LIST[random.pick(factory.content.RECIPE_COUNT)]) } else { .None },
+        },
+        1 => .Remove { at },
+        2 => .Turn { at, dir },
+        _ => .SetRecipe { at, recipe: factory.content.RECIPE_LIST[random.pick(factory.content.RECIPE_COUNT)] },
+    }
+}
+
+test "arbitrary commands never trap, keep buildings sorted and conserve items" (seed: u64, mut random: std.Tape) {
+    let w = fresh(seed)?
+    w.stock[factory.content.Item.CopperPlate.index()] = 40u32
+    w.made[factory.content.Item.CopperPlate.index()] = 40
+    for _ in 0..200u64 {
+        let cmd = any_command(mut random)
+        let before = w.clone()
+        match w.apply(cmd) {
+            .Ok(undo) => {
+                // Undoing a command right away restores the world exactly.
+                let probe = w.clone()
+                assert probe.apply(undo).is_ok()
+                assert probe == before
+            }
+            .Err(_) => assert w == before,
+        }
+        assert w.is_conserved()
+        for i in 1..w.active.len() { assert w.active[i - 1] < w.active[i] }
+        assert w.active.len() == w.building_count()
+    }
+}

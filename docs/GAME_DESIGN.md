@@ -58,6 +58,28 @@ mistake never costs anything but time.
 A new game starts with 100 iron plates: two miners, a furnace, a storage and twenty conveyors
 cost 60.
 
+## Commands
+
+Everything the player does is one of four commands. A command either succeeds and yields the
+command that undoes it, or is rejected with a reason and changes nothing.
+
+| Command | Effect | Undone by | Rejected when |
+| --- | --- | --- | --- |
+| Place | puts a building on an empty tile and pays its cost | Remove | off the map; tile occupied; miner without a deposit; cost not in stock; recipe given to a non-assembler; furnace recipe given to an assembler |
+| Remove | takes the building away; its cost and contents go to the stock | Place (same kind, facing and recipe) | off the map; tile empty |
+| Turn | faces the building another way | Turn back | off the map; tile empty; already facing that way |
+| Set recipe | changes what an assembler makes; its contents go to the stock | Set the previous recipe | off the map; tile empty; not an assembler; not an assembler recipe; already that recipe |
+
+A conveyor takes items from **one** side: the first of back, left, right that has a building
+pushing into it. To join two lines, use a merger.
+
+## Conservation
+
+For every item, what entered the game (starting stock, rewards, mining, crafting) minus what
+left it (crafted into something else, or locked in a building as its cost) equals what exists
+now (the stock plus everything buildings hold). No command or tick may break this; tests
+check it after every step of random play.
+
 ## Balance constants
 
 | Constant | Value | Meaning |
