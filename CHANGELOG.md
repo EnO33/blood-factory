@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- New look, second part: conveyors run, drills and cogs turn, furnaces glow, flicker and
+  smoke. Everything stops when the game is paused.
 - New look, first part: the ground is soil and moss painted by a shader, buildings cast
   shadows, machines have casings, lids and bolts, belts have steel rails, items are shaded.
 - The tutorial cards are illustrated, an assembler's recipe is shown in pictures, the

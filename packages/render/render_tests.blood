@@ -74,11 +74,25 @@ test "the atlas is premultiplied, every sprite is painted and cell borders are c
     let px = paint_atlas()
     let width = ATLAS_COLS * CELL_PX
     assert px.len() == (width * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
-    for i in 0..(px.len() / 4) {
-        let alpha = px[i * 4 + 3]
-        assert px[i * 4] <= alpha && px[i * 4 + 1] <= alpha && px[i * 4 + 2] <= alpha
+    for i in 0..SPRITES.len() {
+        // Light is the exception: colour with no cover, so that it adds.
+        let light = SPRITES[i].is_light()
+        let left = SPRITES[i].cell() % ATLAS_COLS * CELL_PX
+        let top = SPRITES[i].cell() / ATLAS_COLS * CELL_PX
+        for y in 0..CELL_PX {
+            for x in 0..CELL_PX {
+                let at = (((top + y) * width + left + x) * 4u32).to_u64()
+                let alpha = px[at + 3]
+                if light {
+                    assert alpha == 0u8
+                } else {
+                    assert px[at] <= alpha && px[at + 1] <= alpha && px[at + 2] <= alpha
+                }
+            }
+        }
     }
     for i in 0..SPRITES.len() {
+        if SPRITES[i].is_light() { continue }
         let left = SPRITES[i].cell() % ATLAS_COLS * CELL_PX
         let top = SPRITES[i].cell() / ATLAS_COLS * CELL_PX
         let painted: u32 = 0u32
@@ -87,7 +101,10 @@ test "the atlas is premultiplied, every sprite is painted and cell borders are c
                 let alpha = px[(((top + y) * width + left + x) * 4u32 + 3u32).to_u64()]
                 if alpha > 0u8 { painted += 1u32 }
                 // The outermost pixels are clear so neighbours never bleed into each other.
-                if x == 0u32 || y == 0u32 || x == CELL_PX - 1u32 || y == CELL_PX - 1u32 { assert alpha == 0u8 }
+                // A sliding sprite reaches its top and bottom, to join up with itself.
+                let side = x == 0u32 || x == CELL_PX - 1u32
+                let end = y == 0u32 || y == CELL_PX - 1u32
+                if side || (end && !SPRITES[i].slides()) { assert alpha == 0u8 }
             }
         }
         assert painted > 60u32
@@ -113,9 +130,9 @@ test "a frame draws one sprite per visible deposit and carried item, and two per
     let w = scene(["Mei Ce Ce Ce Se"])?
     let out = std.bytes.Bytes.new()
     // Three leftover deposits of the cleared stress block, one under the new miner; then
-    // each of the five buildings and the shadow it casts.
+    // each of the five buildings and the shadow it casts; and the miner's turning drill.
     let empty = collect(w, above(w), 0.0, Overlay {}, mut out)
-    assert empty == 4u32 + 5u32 + 5u32
+    assert empty == 4u32 + 5u32 + 5u32 + 1u32
     assert out.len() == (empty * INSTANCE_BYTES).to_u64()
     // After 26 ticks the first ore is on the second conveyor.
     w.run(26)
@@ -174,7 +191,7 @@ test "the first frame uploads programs and atlas, later frames only draw" {
     let second = web.GpuBuffer.new()
     r.frame(w, above(w), 2.0, 0.0, Overlay {}, mut second)
     assert first.encoded_len() > second.encoded_len() + (ATLAS_COLS * CELL_PX * ATLAS_ROWS * CELL_PX * 4u32).to_u64()
-    assert r.instance_count() == 10u32
+    assert r.instance_count() == 11u32
     // After a lost context everything is uploaded again.
     r.reset()
     let third = web.GpuBuffer.new()
@@ -259,4 +276,91 @@ test "shadows are drawn after the deposits and before every building" {
     let middle = (((top + CELL_PX / 2u32) * ATLAS_COLS * CELL_PX + left + CELL_PX / 2u32) * 4u32).to_u64()
     let edge = (((top + CELL_PX / 2u32) * ATLAS_COLS * CELL_PX + left + 3u32) * 4u32).to_u64()
     assert px[middle] == 0u8 && px[middle + 3] > 100u8 && px[edge + 3] < 8u8
+}
+
+/// The instances `collect` wrote, as (atlas cell, opacity, slide) in drawing order.
+fn looks(out: std.bytes.Bytes, n: u32) -> Vec<(u32, f32, f32)> {
+    let bytes = out.view_of()
+    let found: Vec<(u32, f32, f32)> = []
+    for i in 0..n.to_u64() {
+        let at = i * INSTANCE_BYTES.to_u64() + 16
+        let words: [f32; 3] = [0.0; 3]
+        for k in 0..3u64 {
+            let b = at + k * 4
+            words[k] = std.f32.from_bits(bytes[b].to_u32() | (bytes[b + 1].to_u32() << 8) | (bytes[b + 2].to_u32() << 16) | (bytes[b + 3].to_u32() << 24))
+        }
+        found.push((words[0].to_u32(), words[1], words[2]))
+    }
+    found
+}
+
+fn count_of(found: Vec<(u32, f32, f32)>, sprite: Sprite) -> u64 {
+    let n = 0u64
+    for i in 0..found.len() {
+        if found[i].0 == sprite.cell() { n += 1 }
+    }
+    n
+}
+
+test "a belt slides one cell in the time an item crosses it, and never reports zero" {
+    assert belt_slide(.Conveyor, 0, 0.0) > 0.0 && belt_slide(.Conveyor, 0, 0.0) < 0.001
+    assert belt_slide(.Conveyor, 2, 0.5) == 0.5
+    assert belt_slide(.Conveyor, 4, 0.5) == 0.9 && belt_slide(.Conveyor, 5, 0.0) < 0.001
+    // An express conveyor crosses in two ticks.
+    assert belt_slide(.Express, 1, 0.0) == 0.5 && belt_slide(.Express, 7, 0.5) == 0.75
+    assert game_seconds(40, 0.0) == 2.0 && game_seconds(4096 + 40, 0.5) == 2.025
+}
+
+test "conveyors run, and only conveyors" {
+    let w = scene(["Mei Ce Pe Ce Se"])?
+    w.run(3)
+    let out = std.bytes.Bytes.new()
+    let n = collect(w, above(w), 0.25, Overlay {}, mut out)
+    let found = looks(out, n)
+    let sliding: u64 = 0
+    for i in 0..found.len() {
+        if found[i].2 > 0.0 {
+            sliding += 1
+            assert found[i].0 == Sprite.Conveyor.cell() && found[i].2 == 0.65
+        }
+    }
+    assert sliding == 2
+}
+
+test "a working furnace glows and smokes, a working miner and assembler turn a cog" {
+    let w = scene([
+        "Mei Ce Fe Aeg Se",
+        ".. .. Cn .. ..",
+        ".. .. Mnk .. ..",
+    ])?
+    let out = std.bytes.Bytes.new()
+    // At rest: two drills turning, no fire.
+    let idle = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
+    assert count_of(idle, .Cog) == 2 && count_of(idle, .Glow) == 0 && count_of(idle, .Puff) == 0
+    assert count_of(idle, .Furnace) == 1 && count_of(idle, .Assembler) == 1
+    // Once ore and coal have arrived the furnace burns; later the assembler makes gears.
+    w.run(120)
+    let burning = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
+    assert count_of(burning, .FurnaceLit) == 1 && count_of(burning, .Glow) == 1 && count_of(burning, .Puff) == 2
+    w.run(200)
+    let making = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
+    // (A miner whose ore is not taken stops its drill, so only the assembler's cog is certain.)
+    assert count_of(making, .AssemblerBusy) == 1 && count_of(making, .Assembler) == 0 && count_of(making, .Cog) >= 1
+    // The glow is light: it never hides what is under it, and it stays dim enough to add.
+    for i in 0..burning.len() {
+        if burning[i].0 == Sprite.Glow.cell() { assert burning[i].1 > 0.2 && burning[i].1 < 0.8 }
+    }
+}
+
+test "nothing moves while the game does not" {
+    let w = scene(["Mei Ce Fe Ce Se", ".. .. Cn .. ..", ".. .. Mnk .. .."])?
+    w.run(150)
+    let first = std.bytes.Bytes.new()
+    let second = std.bytes.Bytes.new()
+    let a = collect(w, above(w), 0.3, Overlay {}, mut first)
+    let b = collect(w, above(w), 0.3, Overlay {}, mut second)
+    assert a == b && first.view_of().eq(second.view_of())
+    // A little later in the same tick, things have moved.
+    let c = collect(w, above(w), 0.8, Overlay {}, mut second)
+    assert a == c && !first.view_of().eq(second.view_of())
 }

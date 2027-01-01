@@ -114,6 +114,9 @@ discover it.
 
 - [x] Art direction (ADR 10), part 1: procedural terrain, cast shadows, shaded sprites
 
+- [x] Art direction, part 2: running belts, turning cogs, fire glow and smoke, all from
+      game time
+
 ## Not done
 
 Things a reader might assume were done and were not:

@@ -163,7 +163,7 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
   finds the tile under each pixel and draws the map area and the grid. Everything else is one
   instanced draw of textured quads: deposits, then buildings, then the items on them, then
   overlays, written back to front.
-- **One atlas, painted in code.** `paint_atlas` fills a 512 x 512 texture of 42 sprites
+- **One atlas, painted in code.** `paint_atlas` fills a 512 x 512 texture of 46 sprites
   (64 pixels each) from coverage functions (discs, rounded rectangles, chevrons, gears). No
   image files exist. Painting takes about 9 ms natively, once at start-up and after a lost
   WebGL context (`blood bench packages/render`).
@@ -171,7 +171,11 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
   so the cost of a frame depends on the view, not on the map.
 - **Smooth between ticks.** The app passes how far the current tick has advanced; an item
   on a conveyor is drawn that much further along, entering by the side it came from.
-- **Instance format.** Six floats per sprite: x, y, size, angle, atlas cell, opacity.
+- **Instance format.** Seven floats per sprite: x, y, size, angle, atlas cell, opacity,
+  and how far the picture has slid along itself (a running belt).
+- **The look** is ADR 10: soil painted by the ground shader from noise, sprites shaded as
+  lit from the viewer, a separate shadow sprite under each building, and motion (belts,
+  cogs, fire, smoke) computed from game time in `collect`.
 
 ## How the simulation is tested
 
