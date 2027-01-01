@@ -8,7 +8,10 @@ namespace factory.persistence
 pub const FORMAT: str = "blood-factory-save"
 
 /// The version `encode` writes. `decode` reads every version from 1 up to this one.
-pub const VERSION: u32 = 1u32
+///
+/// - 1: the world.
+/// - 2: adds `view`, where the player was looking and how fast the game ran.
+pub const VERSION: u32 = 2u32
 
 /// The fields every version has. Read first, to choose how to read the rest.
 @derive(std.Json)
@@ -38,6 +41,62 @@ pub struct SaveV1 {
     pub delivered: Vec<u32>
     pub used: Vec<u64>
     pub cells: Vec<Vec<u32>>
+}
+
+/// Where the player was looking and how fast the game ran. Kept with the save so a reload
+/// comes back to the same place. Whole numbers only, like the rest of the format.
+@derive(Copy, Eq, Show, std.Json)
+pub struct View {
+    /// The tile at the centre of the screen, in thousandths of a tile.
+    pub x: u32
+    pub y: u32
+    /// Thousandths of a CSS pixel per tile.
+    pub zoom: u32
+    /// Game speed: 1, 2 or 4.
+    pub speed: u32
+}
+
+/// Version 2 of the save format: version 1 plus the optional `view`.
+@derive(std.Json)
+pub struct SaveV2 {
+    pub format: str
+    pub version: u32
+    pub width: u32
+    pub height: u32
+    pub seed: u64
+    pub tick: u64
+    pub level: u32
+    pub stock: Vec<u32>
+    pub delivered: Vec<u32>
+    pub used: Vec<u64>
+    pub cells: Vec<Vec<u32>>
+    pub view: Option<View>
+}
+
+/// A version 1 save as a version 2 save. Version 1 knew nothing of the view, so the
+/// migrated save has none and the game opens centred on the map.
+pub fn migrate_v1(move old: SaveV1) -> SaveV2 {
+    SaveV2 {
+        format: old.format,
+        version: 2u32,
+        width: old.width,
+        height: old.height,
+        seed: old.seed,
+        tick: old.tick,
+        level: old.level,
+        stock: old.stock,
+        delivered: old.delivered,
+        used: old.used,
+        cells: old.cells,
+        view: .None,
+    }
+}
+
+/// A game read from save text.
+pub struct Saved {
+    pub world: factory.sim.World
+    /// `.None` for saves that carry no view (version 1, or written without one).
+    pub view: Option<View>
 }
 
 /// Why a text could not be loaded.
@@ -127,12 +186,13 @@ priv fn decode_cell(row: Vec<u32>) -> Option<factory.sim.Placed> {
     })
 }
 
-priv fn to_v1(s: factory.sim.Snapshot) -> SaveV1 {
+priv fn to_v2(s: factory.sim.Snapshot, view: Option<View>) -> SaveV2 {
     let cells: Vec<Vec<u32>> = Vec.with_capacity(s.cells.len())
     for i in 0..s.cells.len() { cells.push(encode_cell(s.cells[i])) }
-    SaveV1 {
+    SaveV2 {
+        view,
         format: FORMAT,
-        version: 1u32,
+        version: VERSION,
         width: s.config.width,
         height: s.config.height,
         seed: s.config.seed,
@@ -145,7 +205,7 @@ priv fn to_v1(s: factory.sim.Snapshot) -> SaveV1 {
     }
 }
 
-priv fn from_v1(save: SaveV1) -> Option<factory.sim.Snapshot> {
+priv fn from_v2(save: SaveV2) -> Option<factory.sim.Snapshot> {
     let count = factory.content.ITEM_COUNT
     if save.stock.len() != count || save.delivered.len() != count || save.used.len() != count { return .None }
     let stock: [u32; 8] = [0u32; 8]
@@ -166,27 +226,35 @@ priv fn from_v1(save: SaveV1) -> Option<factory.sim.Snapshot> {
     })
 }
 
-/// Writes `w` as save text in the current format version.
-pub fn encode(w: factory.sim.World) -> str {
-    std.json.encode(to_v1(w.snapshot()))
+/// Writes `w` and the player's view as save text in the current format version.
+pub fn encode(w: factory.sim.World, view: Option<View>) -> str {
+    std.json.encode(to_v2(w.snapshot(), view))
 }
 
 priv fn unreadable(bad: std.json.Bad) -> LoadError { .Unreadable { detail: bad.format() } }
 
-/// Reads save text of any supported version into a world. Older versions are migrated up to
-/// the current one first. Never traps: every way the text can be wrong has a `LoadError`.
-pub fn decode(text: str) -> Result<factory.sim.World, LoadError> {
+/// Reads save text of any supported version. Older versions are migrated up to the current
+/// one first. Never traps: every way the text can be wrong has a `LoadError`.
+pub fn decode(text: str) -> Result<Saved, LoadError> {
     let header = std.json.decode<Header>(text) catch {
         bad => return .Err(unreadable(bad))
     }
     if header.format != FORMAT || header.version == 0u32 { return .Err(.NotASave) }
     if header.version > VERSION { return .Err(.TooNew { version: header.version }) }
-    let save = std.json.decode<SaveV1>(text) catch {
-        bad => return .Err(unreadable(bad))
+    let save: SaveV2 = if header.version == 1u32 {
+        let old = std.json.decode<SaveV1>(text) catch {
+            bad => return .Err(unreadable(bad))
+        }
+        migrate_v1(move old)
+    } else {
+        std.json.decode<SaveV2>(text) catch {
+            bad => return .Err(unreadable(bad))
+        }
     }
-    let .Some(snapshot) = from_v1(save) else { return .Err(.Malformed) }
+    let view = save.view
+    let .Some(snapshot) = from_v2(save) else { return .Err(.Malformed) }
     match factory.sim.World.restore(snapshot) {
-        .Ok(w) => .Ok(w),
+        .Ok(world) => .Ok(Saved { world, view }),
         .Err(why) => .Err(.Impossible { why }),
     }
 }

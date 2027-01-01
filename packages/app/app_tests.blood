@@ -304,7 +304,7 @@ test "a stored save replaces the new game and continues where it stopped" {
     let saved = factory.sim.World.standard(77)
     assert saved.apply(.Place { at: factory.sim.pos(3u16, 3u16), kind: .Storage, dir: .North, recipe: .None }).is_ok() || true
     saved.run(123)
-    let text = factory.persistence.encode(saved)
+    let text = factory.persistence.encode(saved, .None)
     let s = ready()
     let cmds = web.Cmds.new<Msg>()
     on(mut s, .Stored(.Some(text)), mut cmds)
@@ -345,7 +345,7 @@ test "the menu shows the game as save text and loads a pasted save" {
     on(mut s, .Hud(.Menu), mut cmds)
     assert hud(s).menu.open
     let text = hud(s).menu.export.clone()
-    assert text == factory.persistence.encode(s.world)
+    assert text == factory.persistence.encode(s.world, .Some(view(s)))
     on(mut s, .Hud(.Menu), mut cmds)
     assert !hud(s).menu.open && hud(s).menu.export.is_empty()
     // Change the game, then paste the earlier save back.
@@ -469,7 +469,7 @@ test "a player with no save gets the tutorial, card by card" {
 test "a returning player is not shown the tutorial" {
     let s = ready()
     let cmds = web.Cmds.new<Msg>()
-    on(mut s, .Stored(.Some(factory.persistence.encode(factory.sim.World.standard(5)))), mut cmds)
+    on(mut s, .Stored(.Some(factory.persistence.encode(factory.sim.World.standard(5), .None))), mut cmds)
     assert hud(s).tutorial == .None
 }
 
@@ -507,4 +507,38 @@ test "durations are shown in milliseconds with two decimals" {
     assert factory.ui.millis_text(1250u32) == "1.25"
     assert factory.ui.millis_text(230u32) == "0.23"
     assert factory.ui.millis_text(12055u32) == "12.05"
+}
+
+test "a reload comes back to the same view and speed" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.None), mut cmds)
+    s.camera = factory.render.Camera { x: 12.5, y: 40.25, zoom: 64.0, ..s.camera }
+    on(mut s, .Hud(.Speed), mut cmds)
+    on(mut s, .Hud(.Speed), mut cmds)
+    let text = factory.persistence.encode(s.world, .Some(view(s)))
+    // Another session loads that text.
+    let later = ready()
+    on(mut later, .Stored(.Some(text)), mut cmds)
+    assert later.camera.x == 12.5 && later.camera.y == 40.25 && later.camera.zoom == 64.0
+    assert later.camera.width == 400.0 && hud(later).speed == 4u32
+}
+
+test "a view from a hand-edited save is brought back within limits" {
+    let w = factory.sim.World.standard(1)
+    let wild = factory.persistence.View { x: 4000000000u32, y: 0u32, zoom: 1u32, speed: 9u32 }
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.Some(factory.persistence.encode(w, .Some(wild)))), mut cmds)
+    assert s.camera.x == 64.0 && s.camera.zoom == factory.render.MIN_ZOOM
+    assert hud(s).speed == 1u32
+}
+
+test "a version 1 save from an older build still loads, centred on the map" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    let old = "{\"format\":\"blood-factory-save\",\"version\":1,\"width\":64,\"height\":64,\"seed\":9,\"tick\":40,\"level\":0,\"stock\":[0,0,0,100,0,0,0,0],\"delivered\":[0,0,0,0,0,0,0,0],\"used\":[0,0,0,0,0,0,0,0],\"cells\":[]}"
+    on(mut s, .Stored(.Some(old)), mut cmds)
+    assert s.world.seed() == 9 && s.world.tick() == 40
+    assert s.camera.x == 32.0 && s.camera.y == 32.0 && hud(s).speed == 1u32
 }

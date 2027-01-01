@@ -27,9 +27,9 @@ pub struct Saving {
 
 /// Writes the game now, if it is ready to be saved and has changed. `edits` is the number
 /// of player edits so far (the length of the journal).
-pub fn Saving.save(mut s: Saving, w: factory.sim.World, edits: u64) needs { Clock, Storage } {
+pub fn Saving.save(mut s: Saving, w: factory.sim.World, edits: u64, view: factory.persistence.View) needs { Clock, Storage } {
     if !s.ready || (w.tick() == s.tick && edits == s.edits) { return }
-    Storage.write(SAVE_KEY, factory.persistence.encode(w))
+    Storage.write(SAVE_KEY, factory.persistence.encode(w, .Some(view)))
     s.at_ms = Clock.now_ms()
     s.tick = w.tick()
     s.edits = edits
@@ -37,8 +37,8 @@ pub fn Saving.save(mut s: Saving, w: factory.sim.World, edits: u64) needs { Cloc
 
 /// Writes the game if the player edited it since the last write, or if `AUTOSAVE_MS` have
 /// passed: an edit is never lost, and production is at most a few seconds behind.
-pub fn Saving.autosave(mut s: Saving, w: factory.sim.World, edits: u64) needs { Clock, Storage } {
-    if edits != s.edits || Clock.now_ms() - s.at_ms >= AUTOSAVE_MS { s.save(w, edits) }
+pub fn Saving.autosave(mut s: Saving, w: factory.sim.World, edits: u64, view: factory.persistence.View) needs { Clock, Storage } {
+    if edits != s.edits || Clock.now_ms() - s.at_ms >= AUTOSAVE_MS { s.save(w, edits, view) }
 }
 
 /// Says the world was replaced (a save was imported, a new game started): the next frame
@@ -52,7 +52,7 @@ pub enum Loaded {
     /// There was no save: a new game starts.
     Nothing
     /// The save was read.
-    Game(factory.sim.World)
+    Game(factory.persistence.Saved)
     /// There was a save but it could not be read.
     Unreadable(factory.persistence.LoadError)
 }
@@ -63,10 +63,10 @@ pub fn Saving.load(mut s: Saving, stored: Option<str>) -> Loaded needs { Storage
     s.ready = true
     let .Some(text) = stored else { return .Nothing }
     match factory.persistence.decode(text) {
-        .Ok(world) => {
-            s.tick = world.tick()
+        .Ok(saved) => {
+            s.tick = saved.world.tick()
             s.edits = 0
-            .Game(move world)
+            .Game(move saved)
         }
         .Err(why) => {
             Storage.write(BROKEN_KEY, text)
