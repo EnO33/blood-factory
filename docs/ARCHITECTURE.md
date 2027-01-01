@@ -171,8 +171,9 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
   so the cost of a frame depends on the view, not on the map.
 - **Smooth between ticks.** The app passes how far the current tick has advanced; an item
   on a conveyor is drawn that much further along, entering by the side it came from.
-- **Instance format.** Seven floats per sprite: x, y, size, angle, atlas cell, opacity,
-  and how far the picture has slid along itself (a running belt).
+- **Instance format.** Eight floats per sprite: x, y, size, angle, atlas cell, opacity,
+  how far the picture has slid along itself (a running belt), and whether it is bent
+  round a corner of its cell (a belt that turns).
 - **The look** is ADR 10: soil painted by the ground shader from noise, sprites shaded as
   lit from the viewer, a separate shadow sprite under each building, and motion (belts,
   cogs, fire, smoke) computed from game time in `collect`.
