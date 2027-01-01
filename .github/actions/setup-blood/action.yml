@@ -1,6 +1,7 @@
 name: Set up Blood
 description: >-
-  Installs the pinned Blood toolchain (SHA-256 verified), Clang, wasm-ld and Bun.
+  Installs the pinned Blood toolchain (SHA-256 verified), finds or installs Clang and wasm-ld,
+  installs Bun and restores Blood's compile cache.
   The version must match `toolchain` in workspace.blood; see docs/adr/0001-toolchain-pins.md.
 
 inputs:
@@ -10,20 +11,37 @@ inputs:
   sha256:
     description: SHA-256 of blood-<version>-linux-x86_64.tar.gz from the release's SHA256SUMS.txt.
     default: "9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083"
+  save-cache:
+    description: Save Blood's compile cache after the job (set only on the default branch).
+    default: "false"
 
 runs:
   using: composite
   steps:
-    - name: Install Clang and lld (wasm-ld)
+    # Runner images ship versioned LLVM binaries (clang-18, wasm-ld-18) without the unversioned
+    # names. Using them directly avoids an apt-get round trip of about 12 seconds.
+    - name: Find Clang and wasm-ld
       shell: bash
       run: |
         set -euo pipefail
-        if ! command -v clang >/dev/null 2>&1 || ! command -v wasm-ld >/dev/null 2>&1; then
+        find_tool() {
+          for name in "$1" "$1-20" "$1-19" "$1-18" "$1-17" "$1-16"; do
+            if command -v "$name" >/dev/null 2>&1; then command -v "$name"; return 0; fi
+          done
+          return 1
+        }
+        if ! cc=$(find_tool clang) || ! ld=$(find_tool wasm-ld); then
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends clang lld
+          cc=$(find_tool clang)
+          ld=$(find_tool wasm-ld)
         fi
-        clang --version
-        wasm-ld --version
+        "$cc" --version | head -n 1
+        "$ld" --version
+        {
+          printf 'BLOOD_CC=%s\n' "$cc"
+          printf 'BLOOD_WASM_LD=%s\n' "$ld"
+        } >> "$GITHUB_ENV"
 
     - name: Set up Bun
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -70,10 +88,36 @@ runs:
         "$tc_dir/blood" --version
         {
           printf 'BLOOD_BIN=%s\n' "$tc_dir/blood"
-          printf 'BLOOD_CC=%s\n' "$(command -v clang)"
           printf 'BLOOD_TOOLCHAIN=local\n'
           printf 'BLOOD_CACHE_DIR=%s\n' "$RUNNER_TEMP/blood-cache"
           printf 'BLOOD_DB=%s\n' "$RUNNER_TEMP/blood-store"
         } >> "$GITHUB_ENV"
         mkdir -p "$RUNNER_TEMP/blood-cache"
         echo "$tc_dir" >> "$GITHUB_PATH"
+
+    # Blood's caches are content-addressed, so a cache from another commit is still correct:
+    # unchanged packages are reused and changed ones recompile. Pull requests only restore;
+    # the default branch saves, so pull requests never pay for the upload.
+    - name: Restore Blood compile cache
+      if: inputs.save-cache != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/blood-cache
+          ${{ runner.temp }}/blood-store
+        key: blood-compile-${{ inputs.version }}-${{ hashFiles('package.lock') }}-${{ github.sha }}
+        restore-keys: |
+          blood-compile-${{ inputs.version }}-${{ hashFiles('package.lock') }}-
+          blood-compile-${{ inputs.version }}-
+
+    - name: Restore and save Blood compile cache
+      if: inputs.save-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/blood-cache
+          ${{ runner.temp }}/blood-store
+        key: blood-compile-${{ inputs.version }}-${{ hashFiles('package.lock') }}-${{ github.sha }}
+        restore-keys: |
+          blood-compile-${{ inputs.version }}-${{ hashFiles('package.lock') }}-
+          blood-compile-${{ inputs.version }}-

@@ -53,6 +53,16 @@ export class Browser {
         "--enable-unsafe-swiftshader",
         "--ignore-gpu-blocklist",
         "--hide-scrollbars",
+        // Skip first-run work and background network services: they delay start-up and the
+        // test only ever talks to localhost.
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        "--disable-default-apps",
+        "--metrics-recording-only",
         "--remote-debugging-port=0",
         `--user-data-dir=${b.profile}`,
         "about:blank",
