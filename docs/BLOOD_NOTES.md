@@ -14,6 +14,10 @@ Blood is pre-alpha, so every entry names the version it was observed on.
 - **Tests show values.** A failing `assert a == b` prints both sides (`1000 != 10000`), which
   found a real bug in the prototype's restore path within minutes.
 - **`blood map --sig 'std.f32.*'`** lists signatures offline; there is no need to guess an API.
+- **Property tests shrink well.** The first property test over random commands failed on its
+  first run and was reduced from 200 commands to one: placing and removing a building left
+  the bookkeeping counters changed. The report gives a replay token; after the fix the token
+  is reported as `drifted` rather than silently passing.
 - **Capabilities.** Every package here declares `caps: []` except the site builder, so the
   compiler guarantees the game code cannot touch files, network or clock.
 
@@ -82,6 +86,14 @@ So a row with text is either not `Copy` (and must be cloned out of the table on 
 or not allowed in a `const`. Workaround used in `packages/content`: numeric `Copy` rows in
 `const` tables, and display text in `match` functions (`Kind.name()`, `level_title(i)`). The
 numbers stay in one table; the text lives beside it rather than in it.
+
+### Private methods are file-private, private functions are package-private
+
+`priv fn World.grant(mut w: World, ...)` can be called as `w.grant(..)` only in the file that
+declares it; from a sibling file of the same package and namespace the call fails with
+`dot_call: no method .grant`. A private free function `priv fn grant(mut w: World, ...)` is
+visible across the package. So a helper shared by two files of one package cannot be a
+method; `packages/sim` uses free functions for those.
 
 ### `blood lint` exits 0 when it only has advice
 

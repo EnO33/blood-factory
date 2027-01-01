@@ -18,4 +18,6 @@ All notable changes to this project are recorded here. The format follows
   tables, documented in `docs/GAME_DESIGN.md`.
 - `packages/sim` (first part): grid geometry, seeded map generation for any map size from
   16 to 1024 tiles per side, and the world state. ADR 4 and `docs/ARCHITECTURE.md`.
+- `packages/sim`: the four player commands with typed rejections; every command returns its
+  inverse. Conveyors take from one side only.
 - `docs/PERFORMANCE.md`: measured install, build, test and CI times, and what was optimised.

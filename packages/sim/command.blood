@@ -1,0 +1,180 @@
+/// Commands: the only way the player changes the world.
+namespace factory.sim
+
+/// One player action. Commands are plain values, so they can be logged, replayed and undone.
+@derive(Copy, Eq, Show)
+pub enum Command {
+    /// Put a building on an empty tile. `recipe` matters only for an assembler; `.None`
+    /// means the starting recipe.
+    Place { at: Pos, kind: factory.content.Kind, dir: Dir, recipe: Option<factory.content.Recipe> }
+    /// Take the building off a tile. Its cost and everything it holds return to the stock.
+    Remove { at: Pos }
+    /// Face a building another way.
+    Turn { at: Pos, dir: Dir }
+    /// Choose what an assembler makes. What it holds returns to the stock.
+    SetRecipe { at: Pos, recipe: factory.content.Recipe }
+}
+
+/// Why a command did nothing. A rejected command leaves the world exactly as it was.
+@derive(Copy, Eq, Show)
+pub enum Rejected {
+    /// The position is not on the map.
+    OffMap
+    /// There is already a building on the tile.
+    Occupied
+    /// There is no building on the tile.
+    Vacant
+    /// A miner must stand on an ore deposit.
+    NeedsDeposit
+    /// The stock cannot pay for the building.
+    CannotAfford
+    /// Only assemblers have a recipe to choose.
+    NotAnAssembler
+    /// The recipe does not run in an assembler.
+    NotAnAssemblerRecipe
+    /// The building already faces that way or already makes that.
+    NoChange
+}
+
+priv fn can_afford(w: World, cost: [factory.content.Stack; 2]) -> bool {
+    for i in 0..cost.len() {
+        if w.stock[cost[i].item.index()] < cost[i].count { return false }
+    }
+    true
+}
+
+/// Whether building `c` pushes items into the tile that lies in direction `to` from it.
+priv fn outputs_toward(c: Cell, to: Dir) -> bool {
+    match c.kind {
+        .Storage => false,
+        .Splitter => c.dir.side_of(to) != .Back,
+        _ => c.dir == to,
+    }
+}
+
+/// The one side conveyor `at` takes from: the first of back, left, right that has a building
+/// pushing items into it.
+priv fn World.feed_of(w: World, at: u64, dir: Dir) -> Option<Side> {
+    let order: [Side; 3] = [.Back, .Left, .Right]
+    for i in 0..order.len() {
+        let toward = dir.toward(order[i])
+        if w.neighbor(at, toward) is .Some(n) {
+            if w.cells[n] is .Some(other) {
+                if outputs_toward(other, toward.toward(.Back)) { return .Some(order[i]) }
+            }
+        }
+    }
+    .None
+}
+
+/// Recomputes the feed side of the conveyor on `at`, if there is one.
+priv fn World.refresh_feed(mut w: World, at: u64) {
+    if w.cells[at] is .Some(c) {
+        if c.kind == .Conveyor {
+            w.cells[at] = .Some(Cell { feed: w.feed_of(at, c.dir), ..c })
+        }
+    }
+}
+
+/// Recomputes feeds after the building on `at` appeared, turned or went away.
+priv fn World.refresh_around(mut w: World, at: u64) {
+    w.refresh_feed(at)
+    for i in 0..DIRS.len() {
+        if w.neighbor(at, DIRS[i]) is .Some(n) { w.refresh_feed(n) }
+    }
+}
+
+/// Moves everything building `c` holds into the stock and returns it emptied.
+priv fn World.unload(mut w: World, c: Cell) -> Cell {
+    if c.slot is .Some(item) { w.stock[item.index()] += 1u32 }
+    for i in 0..c.inv.len() { w.stock[i] += c.inv[i].to_u32() }
+    Cell { slot: .None, inv: [0u8; 8], progress: 0u16, crafting: false, ..c }
+}
+
+priv fn World.place(
+    mut w: World, at: Pos, kind: factory.content.Kind, dir: Dir, recipe: Option<factory.content.Recipe>,
+) -> Result<Command, Rejected> {
+    let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
+    if w.cells[index].is_some() { return .Err(.Occupied) }
+    if kind == .Miner && w.ores[index] == 0u8 { return .Err(.NeedsDeposit) }
+    let chosen: Option<factory.content.Recipe> = if kind == .Assembler {
+        let r = recipe ?? factory.content.ASSEMBLER_START_RECIPE
+        if r.spec().machine != .Assembler { return .Err(.NotAnAssemblerRecipe) }
+        .Some(r)
+    } else {
+        if recipe.is_some() { return .Err(.NotAnAssembler) }
+        .None
+    }
+    let cost = kind.cost()
+    if !can_afford(w, cost) { return .Err(.CannotAfford) }
+    for i in 0..cost.len() {
+        w.stock[cost[i].item.index()] -= cost[i].count
+        w.used[cost[i].item.index()] += cost[i].count.to_u64()
+    }
+    w.cells[index] = .Some(Cell { kind, dir, recipe: chosen })
+    // Keep `active` sorted so ticks visit buildings in the same order on every run.
+    let slot = w.active.len()
+    w.active.push(index.to_u32())
+    loop (i: u64 = slot) {
+        if i == 0 || w.active[i - 1] < w.active[i] { break }
+        let lower = w.active[i - 1]
+        w.active[i - 1] = w.active[i]
+        w.active[i] = lower
+        continue(i - 1)
+    }
+    w.refresh_around(index)
+    .Ok(.Remove { at })
+}
+
+priv fn World.remove(mut w: World, at: Pos) -> Result<Command, Rejected> {
+    let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
+    let .Some(c) = w.cells[index] else { return .Err(.Vacant) }
+    let _ = w.unload(c)
+    // A refund reverses the payment exactly, so placing and removing leaves no trace.
+    let cost = c.kind.cost()
+    for i in 0..cost.len() {
+        w.stock[cost[i].item.index()] += cost[i].count
+        w.used[cost[i].item.index()] -= cost[i].count.to_u64()
+    }
+    w.cells[index] = .None
+    let kept: Vec<u32> = Vec.with_capacity(w.active.len())
+    for i in 0..w.active.len() {
+        if w.active[i].to_u64() != index { kept.push(w.active[i]) }
+    }
+    w.active = move kept
+    w.refresh_around(index)
+    let recipe: Option<factory.content.Recipe> = if c.kind == .Assembler { c.recipe } else { .None }
+    .Ok(.Place { at, kind: c.kind, dir: c.dir, recipe })
+}
+
+priv fn World.turn(mut w: World, at: Pos, dir: Dir) -> Result<Command, Rejected> {
+    let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
+    let .Some(c) = w.cells[index] else { return .Err(.Vacant) }
+    if c.dir == dir { return .Err(.NoChange) }
+    w.cells[index] = .Some(Cell { dir, ..c })
+    w.refresh_around(index)
+    .Ok(.Turn { at, dir: c.dir })
+}
+
+priv fn World.set_recipe(mut w: World, at: Pos, recipe: factory.content.Recipe) -> Result<Command, Rejected> {
+    let .Some(index) = w.index_of(at) else { return .Err(.OffMap) }
+    let .Some(c) = w.cells[index] else { return .Err(.Vacant) }
+    if c.kind != .Assembler { return .Err(.NotAnAssembler) }
+    if recipe.spec().machine != .Assembler { return .Err(.NotAnAssemblerRecipe) }
+    let old = c.recipe ?? factory.content.ASSEMBLER_START_RECIPE
+    if old == recipe { return .Err(.NoChange) }
+    let emptied = w.unload(c)
+    w.cells[index] = .Some(Cell { recipe: .Some(recipe), ..emptied })
+    .Ok(.SetRecipe { at, recipe: old })
+}
+
+/// Applies `cmd`. On success returns the command that undoes it; on rejection the world is
+/// unchanged. Never traps, whatever the command says.
+pub fn World.apply(mut w: World, cmd: Command) -> Result<Command, Rejected> {
+    match cmd {
+        .Place { at, kind, dir, recipe } => w.place(at, kind, dir, recipe),
+        .Remove { at } => w.remove(at),
+        .Turn { at, dir } => w.turn(at, dir),
+        .SetRecipe { at, recipe } => w.set_recipe(at, recipe),
+    }
+}

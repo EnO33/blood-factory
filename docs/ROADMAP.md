@@ -18,9 +18,12 @@ documentation.
 
 - [x] `sim` (1/4): geometry, seeded map generation with configurable size, world — ADR 4
 
+- [x] `sim` (2/4): commands (place, remove, turn, set recipe) with typed rejections and
+      inverses; conservation law
+
 ## Next
 
-- [ ] `sim` (2/4): commands (place, remove, turn, set recipe), typed rejections, undo
+- [ ] `sim`: undo history and command log (replay)
 - [ ] `sim` (3/4): ticks (miners, conveyors, splitters, mergers, machines, storage) and the
       tick benchmark at 1k and 10k objects
 - [ ] `sim` (4/4): property tests (conservation, replay), model checking of conveyor and splitter

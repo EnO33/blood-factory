@@ -7,10 +7,28 @@ pub struct Cell {
     pub kind: factory.content.Kind
     /// The way the building faces: its output side.
     pub dir: Dir
+    /// Assembler: the recipe the player chose. Furnace: the recipe it is crafting.
+    pub recipe: Option<factory.content.Recipe> = .None
+    /// Conveyor, splitter, merger and miner: the single item it carries.
+    pub slot: Option<factory.content.Item> = .None
+    /// Ticks spent on the current job: carrying the slot item, mining, or crafting.
+    pub progress: u16 = 0u16
+    /// Furnace and assembler: a craft is under way. Its inputs stay in `inv` until it ends.
+    pub crafting: bool = false
+    /// Furnace and assembler: items held, inputs and outputs alike, by `Item.index()`.
+    pub inv: [u8; 8] = [0u8; 8]
+    /// Splitter: the output to try first. Merger: the input to serve first. Counts 0, 1, 2.
+    pub turn: u8 = 0u8
+    /// Conveyor, splitter and merger: the side the slot item came in from.
+    pub entered: Side = .Back
+    /// Conveyor: the one side it takes items from, chosen from what points at it
+    /// (back first, then left, then right). `.None` when nothing feeds it.
+    pub feed: Option<Side> = .None
 }
 
 /// The state of one game. Fields are private: the world changes only through commands and
 /// ticks, which keep its invariants.
+@derive(Eq)
 pub struct World {
     priv config: MapConfig
     priv tick: u64
@@ -18,26 +36,35 @@ pub struct World {
     priv ores: Vec<u8>
     /// Per tile: the building standing there.
     priv cells: Vec<Option<Cell>>
+    /// Tile indexes of every building, ascending. Ticks visit buildings in this order.
+    priv active: Vec<u32>
     /// Items available to pay for buildings, by `Item.index()`.
     priv stock: [u32; 8]
+    /// Items that entered the game (start stock, rewards, mined, crafted), by item.
+    priv made: [u64; 8]
+    /// Items that left the game (crafted into something else, or locked in buildings as
+    /// their cost until they are removed), by item.
+    priv used: [u64; 8]
 }
 
 /// A new game on a map generated from `config`, or why the map is not supported.
 pub fn World.new(config: MapConfig) -> Result<World, BadMap> {
     config.validate()?
     let tiles = (config.width * config.height).to_u64()
-    let stock: [u32; 8] = [0u32; 8]
-    for i in 0..factory.content.STARTING_STOCK.len() {
-        let s = factory.content.STARTING_STOCK[i]
-        stock[s.item.index()] += s.count
-    }
-    .Ok(World {
+    let w = World {
         config,
         tick: 0,
         ores: generate_ores(config),
         cells: Vec.filled(tiles, .None),
-        stock,
-    })
+        active: [],
+        stock: [0u32; 8],
+        made: [0u64; 8],
+        used: [0u64; 8],
+    }
+    for i in 0..factory.content.STARTING_STOCK.len() {
+        grant(mut w, factory.content.STARTING_STOCK[i])
+    }
+    .Ok(w)
 }
 
 pub fn World.width(w: World) -> u32 { w.config.width }
@@ -58,9 +85,31 @@ pub fn World.index_of(w: World, p: Pos) -> Option<u64> {
     if w.contains(p) { .Some((p.y.to_u32() * w.config.width + p.x.to_u32()).to_u64()) } else { .None }
 }
 
+/// The position of tile index `at`.
+pub fn World.pos_of(w: World, at: u64) -> Pos {
+    let width = w.config.width.to_u64()
+    Pos { x: (at % width).to_u16(), y: (at / width).to_u16() }
+}
+
+/// Index of the tile next to `at` in direction `d`, or `.None` at the edge of the map.
+pub fn World.neighbor(w: World, at: u64, d: Dir) -> Option<u64> {
+    let width = w.config.width.to_u64()
+    let x = at % width
+    match d {
+        .North => if at >= width { .Some(at - width) } else { .None },
+        .South => if at + width < w.cells.len() { .Some(at + width) } else { .None },
+        .West => if x > 0 { .Some(at - 1) } else { .None },
+        .East => if x + 1 < width { .Some(at + 1) } else { .None },
+    }
+}
+
 /// The ore deposit under `p`, if any.
 pub fn World.ore_at(w: World, p: Pos) -> Option<factory.content.Ore> {
     let at = w.index_of(p)?
+    w.ore_index(at)
+}
+
+priv fn World.ore_index(w: World, at: u64) -> Option<factory.content.Ore> {
     if w.ores[at] == 0u8 { .None } else { factory.content.Ore.from_index((w.ores[at] - 1u8).to_u64()) }
 }
 
@@ -70,5 +119,40 @@ pub fn World.cell_at(w: World, p: Pos) -> Option<Cell> {
     w.cells[at]
 }
 
+/// Number of buildings on the map.
+pub fn World.building_count(w: World) -> u64 { w.active.len() }
+
+/// Tile indexes of every building, ascending.
+pub fn World.buildings(w: World) -> [u32] { w.active }
+
 /// How many of `item` the player has in stock.
 pub fn World.stock(w: World, item: factory.content.Item) -> u32 { w.stock[item.index()] }
+
+/// Adds items to the stock from outside the simulation's own production.
+priv fn grant(mut w: World, s: factory.content.Stack) {
+    w.stock[s.item.index()] += s.count
+    w.made[s.item.index()] += s.count.to_u64()
+}
+
+/// Every item that exists right now, by item: the stock plus everything buildings hold.
+pub fn World.holdings(w: World) -> [u64; 8] {
+    let held: [u64; 8] = [0u64; 8]
+    for i in 0..held.len() { held[i] = w.stock[i].to_u64() }
+    for i in 0..w.active.len() {
+        if w.cells[w.active[i].to_u64()] is .Some(c) {
+            if c.slot is .Some(item) { held[item.index()] += 1 }
+            for k in 0..c.inv.len() { held[k] += c.inv[k].to_u64() }
+        }
+    }
+    held
+}
+
+/// The conservation law: for every item, what entered the game minus what left it equals
+/// what exists now. Ticks and commands must never break it.
+pub fn World.is_conserved(w: World) -> bool {
+    let held = w.holdings()
+    for i in 0..held.len() {
+        if w.made[i] != w.used[i] + held[i] { return false }
+    }
+    true
+}
