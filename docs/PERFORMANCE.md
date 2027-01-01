@@ -1,0 +1,81 @@
+# Performance
+
+Every number here was measured, with the date, the machine and the method next to it.
+Budgets that are missed are listed with what was tried. Nothing in this file is an estimate.
+
+## Budgets
+
+| Budget | Target | Status |
+| --- | --- | --- |
+| Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurement, ADR 2); game not built yet |
+| Simulation tick | under 8 ms at 10 000 objects | not measured yet: the simulation does not exist |
+| Site weight | measured, not capped | prototype page: see below |
+
+## Site weight
+
+Prototype page (`/proto/`), 2027-01-01, from the site builder's report:
+
+| Asset | Raw | Gzip |
+| --- | ---: | ---: |
+| `proto.wasm` | 127 KB | 54 KB |
+| blood-web boot runtime | 32 KB | 12 KB |
+| blood-web lazy chunks (host, net, motion) | 48 KB | 17 KB |
+| WebGL2 adapter | 9 KB | 3 KB |
+| CSS | 3 KB | 1 KB |
+
+## Where development time goes
+
+Measured on 2027-01-01. "Local" is the 4-core cloud VM the project is developed on; "CI" is a
+GitHub-hosted `ubuntu-24.04` runner. Step times come from `blood run factory.tools.main --
+verify`, which prints this table on every run and writes it to the CI job summary.
+
+### Install
+
+| Step | Local | CI |
+| --- | ---: | ---: |
+| Blood 0.0.29: download, SHA-256 check, extract (249 MB on disk) | 4.3 s | 3.6 s (1.2 s from cache) |
+| Clang and `wasm-ld` | preinstalled | 11.5 s with `apt-get`, 0.3 s using the runner's `clang-18` / `wasm-ld-18` |
+| Bun | preinstalled | 1.6 s |
+
+### Verify (check, lint, test, build, browser test)
+
+| Step | Local, cold caches | Local, warm | CI run 1, cold | CI, compile cache restored |
+| --- | ---: | ---: | ---: | ---: |
+| compile the tools (`blood run`) | 5.0 s | 0.8 s | 7.8 s | 0.0 s |
+| `blood check` | 0.8 s | 0.0 s | 1.1 s | 0.1 s |
+| `blood lint` | 0.1 s | 0.0 s | 0.1 s | 0.1 s |
+| `blood test` (11 tests) | 0.4 s | 0.5 s | 0.8 s | 1.2 s |
+| build `proto.wasm` (`--opt z --lto full`) | 7.7 s | 1.9 s | 9.4 s | 1.9 s |
+| build the site builder | 3.0 s | 1.8 s | 4.6 s | 1.8 s |
+| assemble the site | 0.0 s | 0.0 s | 0.0 s | 0.0 s |
+| browser test | 5.0 s | 3.7 s | 14.3 s | 18.5 s (with the 50k tier added) |
+
+### Whole CI job
+
+| Run | Wall time | What changed |
+| --- | ---: | --- |
+| 1 (first pull request) | 67 s | baseline |
+| 2 | 38 s | no `apt-get`; fixed sleeps in the browser test replaced by waits on conditions |
+| 3 (main, with deploy) | 59 s + 9 s deploy | first run that saves the compile cache (9 s upload) |
+| 4 (pull request) | 44 s | compile cache restored: Blood steps 24 s -> 5 s; the new 50k tier costs 4 s more in the browser test |
+
+## What was optimised, slowest first
+
+1. **`apt-get install clang lld` (11.5 s, 17% of run 1).** The runner image already ships
+   `clang-18` and `wasm-ld-18`; only the unversioned names are missing. The setup action now
+   finds the versioned binaries and passes them through `BLOOD_CC` and `BLOOD_WASM_LD`, and
+   falls back to `apt-get` only when none exists.
+2. **Cold compiles (tools 7.8 s, WASM 9.4 s, site builder 4.6 s).** Blood's caches are
+   content-addressed, so the setup action restores `BLOOD_CACHE_DIR` and the store from the
+   last `main` build (144 MB, 3 s to restore). Pull requests restore only; `main` saves.
+   Result: 21.8 s -> 3.7 s for those three steps.
+3. **Browser test sleeps (about 3 s of fixed waiting).** Replaced by waits on the condition
+   being tested. Local time went from 5.0 s to 3.7 s.
+
+## Still slow
+
+The browser test is now the slowest step in CI (18.5 s of a 44 s job). On the runner, 12.5 s
+pass between starting the test and its first assertion, against 1.0 s locally; the test now
+prints the wall time of each phase (`PHASES` line) so the next CI run shows whether that is
+Chromium start-up, page load or the first WebGL frames in software GL. That line decides what
+to optimise next.

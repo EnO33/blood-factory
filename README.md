@@ -67,4 +67,4 @@ Safari and says nothing about a real iPhone.
 | `packages/tools` | repository tooling in Blood: `build` and the timed `verify` |
 | `tools/` | Bun tooling that is not in Blood yet: static server, headless browser driver |
 | `vendor/blood-web` | blood-web's WebGL2 adapter, unmodified, hash-pinned |
-| `docs/` | architecture, decisions, game design, Blood notes, roadmap |
+| `docs/` | decisions (ADRs), measurements (`PERFORMANCE.md`), Blood notes, roadmap |

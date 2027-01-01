@@ -11,7 +11,8 @@ documentation.
       Real device: 60 FPS at 10 000 sprites in Safari on an iPhone 18 Pro Max.
       25k and 50k tiers added; their real-device numbers are still to be measured.
 - [x] CI: check, lint, test, build, headless browser test
-- [x] GitHub Pages deployment with sub-path support
+- [x] GitHub Pages deployment with sub-path support, gated on main's CI
+- [x] Build and CI timings measured and the slowest parts optimised — `PERFORMANCE.md`
 
 ## Next
 
