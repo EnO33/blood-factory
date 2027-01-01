@@ -24,6 +24,11 @@ Blood is pre-alpha, so every entry names the version it was observed on.
   project's budget with no optimisation work.
 - **`blood bench` is built in.** A `pub fn bench_*(mut b: std.perf.Bencher) -> u64` is all a
   benchmark needs.
+- **Model checking is a library call.** `verify.spec<M, S, A>(model).explore(..)` walks every
+  reachable state of a `Model` (four functions: `init`, `actions`, `step`, `check`). The two
+  models here drive the real simulation, visit 508 and 1 140 states, and run in 0.7 s
+  together. A violated invariant comes with a shortest trace: a deliberately broken splitter
+  was reported "after 18 steps".
 - **Capabilities.** Every package here declares `caps: []` except the site builder, so the
   compiler guarantees the game code cannot touch files, network or clock.
 

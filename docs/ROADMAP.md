@@ -29,9 +29,11 @@ documentation.
 
 - [x] `sim`: undo history (grouped, 64 deep) and journal with exact replay
 
+- [x] `sim` (4/4): property tests (conservation, replay) and model checking of the conveyor
+      and the splitter — `ARCHITECTURE.md`, "How the simulation is tested"
+
 ## Next
 
-- [ ] `sim` (4/4): property tests (conservation, replay), model checking of conveyor and splitter
 - [ ] `persistence`: versioned save format with migrations
 - [ ] `render`: world rendering over `web.GpuBuffer`
 - [ ] `ui`: HUD, build bar, input gestures

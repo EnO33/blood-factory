@@ -33,7 +33,7 @@ graph TD
 | Package | State | Capabilities | Role |
 | --- | --- | --- | --- |
 | `content` | merged | none | Typed constant tables. No behaviour beyond lookups. |
-| `sim` | merged: map, world, commands, ticks, undo and replay; model checking next | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
+| `sim` | merged | none | Pure simulation. No DOM, clock, storage or ambient randomness. Testable natively. |
 | `persistence` | planned | none | Serialises a world to versioned text and back, with migrations. |
 | `render` | planned | none | Turns world state and a camera into `web.GpuBuffer` frames. |
 | `ui` | planned | none | HUD views and the gesture recogniser that turns pointer events into intents. |
@@ -58,6 +58,28 @@ See [ADR 4](adr/0004-simulation-model.md). In short:
 - **Commands.** Player actions are values applied to the world; each returns its inverse.
   `History` groups them per gesture for undo and journals them with their tick; `replay`
   applies a journal to a starting world and reproduces the session exactly.
+
+## How the simulation is tested
+
+| Layer | What it shows | Where |
+| --- | --- | --- |
+| Unit tests | each building and each command does what `GAME_DESIGN.md` says | `packages/sim/*_tests.blood` |
+| Property tests | for random maps, commands, undo and ticks: nothing traps, items are conserved, rejected commands change nothing, replay equals the live session. 8 seeds in `blood test`, 200 in `verify` | same files, tests that take `(seed, mut random: std.Tape)` |
+| Model checking | for **every** reachable state of a small factory, not a sample | `packages/sim/model_tests.blood` |
+
+The two models wrap the real simulation: a model state is the smallest description of a
+tiny factory, and a step rebuilds that factory, runs the real `World.step` and reads the
+state back. Blood's `verify` package then walks the whole state space.
+
+| Model | States | Proved for all of them |
+| --- | ---: | --- |
+| Three conveyors into a storage that comes and goes, fed two item kinds alternately | 508 | no item lost or duplicated; items arrive in the order they were fed; no item passes the end of its tile; with the storage present the line always empties |
+| A conveyor into a splitter whose three outputs come and go | 1 140 | no item lost or duplicated; an item never waits while an output is free; while the outputs stay the same, none is served twice ahead of another |
+
+The models were checked against deliberately broken simulations: a splitter whose rotation
+sticks, a conveyor that accepts a second item, and a hand-over that leaves the item behind
+are each reported with a shortest counter-example (18, 12 and 1 steps). The exact state
+counts are asserted, so a change to the simulation that changes the state space is noticed.
 
 ## Performance
 
