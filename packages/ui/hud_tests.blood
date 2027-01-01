@@ -88,3 +88,13 @@ test "the facing arrow has a class for each direction" {
     }
     assert facing_class(.East) == "faces-east"
 }
+
+test "every tutorial card is illustrated by sprites that exist" {
+    for step in 0..TUTORIAL_CARDS {
+        let art = tutorial_art(step)
+        assert art.len() >= 2 && art.len() <= 5
+        for i in 0..art.len() { assert factory.render.SPRITES[art[i].cell().to_u64()] == art[i] }
+    }
+    // The first card shows the four deposits it names.
+    assert tutorial_art(0) == [factory.render.Sprite.OreIron, .OreCopper, .OreCoal, .OreStone]
+}

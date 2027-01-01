@@ -412,3 +412,29 @@ html, body {
 .faces-south .ico { transform: rotate(180deg); }
 .faces-west .ico { transform: rotate(270deg); }
 .btn--icon { min-height: 48px; }
+
+/* The stock stays on one line however many items it holds: it scrolls sideways. */
+.stock {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  pointer-events: auto;
+  margin-right: calc(-1 * (var(--safe-right) + 8px));
+  padding-right: calc(var(--safe-right) + 8px);
+}
+.stock::-webkit-scrollbar { display: none; }
+.chip { flex: none; }
+
+/* A small button inside a panel's title line. */
+.btn--small { min-height: 32px; padding: 0 10px; font-size: 12px; }
+
+/* A recipe in pictures. */
+.recipe { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 2px 0 6px; }
+.recipe__sign { color: var(--dim); }
+
+/* The pictures of a tutorial card. */
+.tutorial__head { display: flex; align-items: center; justify-content: space-between; }
+.tutorial__art { display: inline-flex; gap: 6px; }
+.tutorial__art .ico { font-size: 34px; vertical-align: 0; }

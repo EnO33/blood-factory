@@ -46,6 +46,16 @@ pub enum Press {
     Continue
 }
 
+/// The pictures that illustrate tutorial card `step`: what its text talks about.
+pub fn tutorial_art(step: u64) -> Vec<factory.render.Sprite> {
+    match step {
+        0 => [.OreIron, .OreCopper, .OreCoal, .OreStone],
+        1 => [.Miner, .Conveyor, .ToolFacing],
+        2 => [.ItemIronOre, .ItemCoal, .Furnace, .ItemIronPlate, .Storage],
+        _ => [.ToolUndo, .ToolSelect],
+    }
+}
+
 /// Number of tutorial cards.
 pub const TUTORIAL_CARDS: u64 = 4
 
@@ -373,9 +383,10 @@ priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: fa
         v.cls("div", "hand__head") { v =>
             icon(mut v, factory.render.building_sprite(c.kind, c.crafting))
             v.cls_text("span", "panel__title", "${c.kind.name(lang)} ${dir_arrow(c.dir)}")
+            v.button("remove", lang.pick("Remove", "Retirer"), .Remove, class: "btn btn--danger btn--small")
         }
         v.cls_text("div", "panel__text", c.kind.summary(lang))
-        if c.kind == .Assembler && c.recipe is .Some(r) { v.cls_text("div", "panel__text", recipe_text(r.spec(), lang)) }
+        if c.kind == .Assembler && c.recipe is .Some(r) { draw_recipe(r.spec(), lang, mut v) }
         let held = contents_text(c, lang)
         if !held.is_empty() { v.cls_text("div", "panel__text", held) }
         let state = status_text(c.kind, status, lang)
@@ -395,12 +406,24 @@ priv fn draw_selection(c: factory.sim.Cell, status: factory.sim.Status, lang: fa
                     }
                 }
             }
-            v.button("remove", lang.pick("Remove", "Retirer"), .Remove, class: "btn btn--danger")
         }
     }
 }
 
-/// The menu: the save as text to copy, a box to paste one into, and new game.
+/// A recipe in pictures: what goes in, an arrow, what comes out. Its words are the
+/// accessible label.
+priv fn draw_recipe(spec: factory.content.RecipeSpec, lang: factory.content.Lang, mut v: web.View<Press>) {
+    v.el("div", class: "recipe", label: recipe_text(spec, lang)) { v =>
+        for i in 0..spec.inputs.len() {
+            if spec.inputs[i].count == 0u32 { continue }
+            if i > 0 { v.cls_text("span", "recipe__sign", "+") }
+            draw_stack(spec.inputs[i], "", mut v)
+        }
+        v.cls_text("span", "recipe__sign", "\u{2192}")
+        draw_stack(spec.output, "", mut v)
+    }
+}
+
 /// The figures of the game so far: time, buildings, and what was made of each item.
 priv fn draw_stats(s: Stats, lang: factory.content.Lang, mut v: web.View<Press>) {
     v.cls_text("div", "menu__title", lang.pick("This game", "Cette partie"))
@@ -417,6 +440,8 @@ priv fn draw_stats(s: Stats, lang: factory.content.Lang, mut v: web.View<Press>)
     }
 }
 
+/// The menu: language, the save as text to copy and a box to paste one into, new game,
+/// the figures of this game, and the rest.
 priv fn draw_menu(m: Menu, stats: Stats, lang: factory.content.Lang, sound: bool, mut v: web.View<Press>) {
     v.cls("div", "menu") { v =>
         v.cls("div", "dock__row") { v =>
@@ -491,7 +516,13 @@ priv fn draw_debug(d: Debug, lang: factory.content.Lang, mut v: web.View<Press>)
 priv fn draw_tutorial(step: u64, lang: factory.content.Lang, mut v: web.View<Press>) {
     if step >= TUTORIAL_CARDS { return }
     v.cls("div", "tutorial") { v =>
-        v.cls_text("div", "tutorial__count", "${step + 1} / ${TUTORIAL_CARDS}")
+        v.cls("div", "tutorial__head") { v =>
+            v.cls("span", "tutorial__art") { v =>
+                let art = tutorial_art(step)
+                for i in 0..art.len() { icon(mut v, art[i]) }
+            }
+            v.cls_text("span", "tutorial__count", "${step + 1} / ${TUTORIAL_CARDS}")
+        }
         v.cls_text("div", "tutorial__text", tutorial_card(step, lang))
         let next = if step + 1 < TUTORIAL_CARDS { lang.pick("Next", "Suivant") } else { lang.pick("Start building", "Construire") }
         v.button("tutorial-next", next, .TutorialNext, class: "btn is-on")

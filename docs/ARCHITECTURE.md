@@ -163,9 +163,9 @@ A frame is a `web.GpuBuffer`: a list of WebGL2 commands that blood-web's adapter
   finds the tile under each pixel and draws the map area and the grid. Everything else is one
   instanced draw of textured quads: deposits, then buildings, then the items on them, then
   overlays, written back to front.
-- **One atlas, painted in code.** `paint_atlas` fills a 512 x 512 texture of 36 sprites
+- **One atlas, painted in code.** `paint_atlas` fills a 512 x 512 texture of 42 sprites
   (64 pixels each) from coverage functions (discs, rounded rectangles, chevrons, gears). No
-  image files exist. Painting takes 8.6 ms natively (36 sprites), once at start-up and after a lost
+  image files exist. Painting takes about 9 ms natively, once at start-up and after a lost
   WebGL context (`blood bench packages/render`).
 - **Only what is on screen.** `collect` walks the tiles of the camera's visible rectangle,
   so the cost of a frame depends on the view, not on the map.
