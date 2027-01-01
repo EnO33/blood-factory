@@ -441,3 +441,27 @@ pub fn paint_atlas() -> Vec<u8> {
     }
     out
 }
+
+/// Paints the game's icon: the working assembler on the game's dark ground, `size` pixels
+/// square, as opaque straight RGBA row by row from the top. The phone rounds the corners.
+pub fn paint_icon(size: u32) -> Vec<u8> {
+    let out = Vec.filled((size * size * 4u32).to_u64(), 255u8)
+    // The machine fills 70% of the icon.
+    let scale: f32 = 0.7
+    for py in 0..size {
+        for px in 0..size {
+            let x = (px.to_f32() + 0.5) / size.to_f32() * 2.0 - 1.0
+            let y = (py.to_f32() + 0.5) / size.to_f32() * 2.0 - 1.0
+            // A faint vignette keeps the flat ground from looking like a hole.
+            let lift = 1.0 - 0.35 * (x * x + y * y)
+            let ground = rgb(0.075 * lift + 0.03, 0.085 * lift + 0.035, 0.11 * lift + 0.045)
+            let inside = std.f32.abs(x) < scale && std.f32.abs(y) < scale
+            let p = if inside { over(ground, shade(.AssemblerBusy, x / scale, y / scale), 1.0) } else { ground }
+            let at = ((py * size + px) * 4u32).to_u64()
+            out[at] = (std.f32.clamp(p.r, 0.0, 1.0) * 255.0 + 0.5).to_u8()
+            out[at + 1] = (std.f32.clamp(p.g, 0.0, 1.0) * 255.0 + 0.5).to_u8()
+            out[at + 2] = (std.f32.clamp(p.b, 0.0, 1.0) * 255.0 + 0.5).to_u8()
+        }
+    }
+    out
+}

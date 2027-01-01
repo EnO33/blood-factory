@@ -33,6 +33,8 @@ test "files get the content type a browser needs" {
     assert content_type("assets/game.1a2b.wasm") == "application/wasm"
     assert content_type("assets/boot.js") == "text/javascript; charset=utf-8"
     assert content_type("styles.css") == "text/css; charset=utf-8"
+    assert content_type("assets/icon-180.ab12.png") == "image/png"
+    assert content_type("site.webmanifest") == "application/manifest+json"
     assert content_type("unknown.bin") == "application/octet-stream"
 }
 

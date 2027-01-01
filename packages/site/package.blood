@@ -13,5 +13,7 @@ Package {
         Dep { name: "factory.proto" }
         Dep { name: "factory.app" }
         Dep { name: "factory.content" }
+        Dep { name: "factory.render" }
+        Dep { name: "image", source: .Blood }
     ]
 }
