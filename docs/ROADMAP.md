@@ -153,6 +153,8 @@ discover it.
 
 - [x] Post-processing, step 4 of 4: glare of the light sources, film curve, grade
 
+- [x] Land reworked: tufts, cracked earth, stones, lit relief, curved borders between ores
+
 ## Not done
 
 - **The four steps of ADR 10 are done but none has been seen moving on a phone**: the

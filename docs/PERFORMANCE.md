@@ -179,6 +179,12 @@ device pixel per CSS pixel on a software renderer, the game page's suite went fr
 to 17 s with steps 2 to 4. On a phone none of it is measured. The low setting skips all
 of it and draws at half the resolution.
 
+**The land reworked.** On the fine setting every pixel of the ground now searches nine
+cells of the scatter (before, only pixels inside a deposit did) and reads three more
+noises (the slope to the south, and two to bend the map for the deposits). In the
+headless test the game page's suite takes 19 s instead of 17 s. On a phone it is not
+measured; the low setting skips the scatter outside deposits.
+
 The sprite sheet is the one new download of the interface work: the DOM cannot draw
 from the WebGL texture, so the pictures travel once more as an image (ADR 7).
 
