@@ -497,3 +497,17 @@ test "cloud time never jumps within a session, game time wraps on a whole cycle"
     assert cloud_seconds(4097, 0.5) > cloud_seconds(4096, 0.5)
     assert game_seconds(4096, 0.0) == 0.0
 }
+
+test "a machine with a recipe wears a badge of what it makes, a belt never does" {
+    // A furnace smelts whatever ore arrives: it has no recipe to show.
+    let w = scene(["Fe Aeg Ce Se"])?
+    let out = std.bytes.Bytes.new()
+    let found = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
+    assert count_of(found, item_sprite(.IronPlate)) == 0 && count_of(found, item_sprite(.Gear)) == 1
+    // Four buildings cast a shadow each; the badge sits on a dark patch.
+    assert count_of(found, .Shadow) == 4 + 1
+    // Changing the recipe changes the badge.
+    assert w.apply(.SetRecipe { at: factory.sim.pos(3u16, 8u16), recipe: .Wire }).is_ok()
+    let after = looks(out, collect(w, above(w), 0.0, Overlay {}, mut out))
+    assert count_of(after, item_sprite(.Gear)) == 0 && count_of(after, item_sprite(.Wire)) == 1
+}

@@ -556,6 +556,8 @@ priv fn draw_stack(s: factory.content.Stack, prefix: str, mut v: web.View<Press>
 /// The card that announces a completed level: the reward, and what comes next.
 priv fn draw_completed(done: u64, lang: factory.content.Lang, mut v: web.View<Press>) {
     if done >= factory.content.LEVEL_COUNT { return }
+    // Light turning behind the card.
+    v.cls_text("div", "rays", "")
     v.cls("div", "card") { v =>
         v.cls_text("div", "card__title", "${lang.pick("Level", "Niveau")} ${done + 1} ${lang.pick("complete", "termin\u{00e9}")}")
         let reward = factory.content.LEVELS[done].reward

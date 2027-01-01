@@ -295,6 +295,7 @@ pub fn test_french(mut b: Browser, mut r: Report, site: str)
     b.wait_for(r#"document.querySelector(".card")"#, 5000, "the level card")?
     let card = b.text(text_of(".card"))?
     r.check(card.contains("Level 1 complete") && card.contains("Copper") && card.contains("+40"), "hud: a completed level shows its reward and what comes next")
+    std.time.sleep(std.time.millis(500))
     b.screenshot("target/game-card.png")?
     b.tap(b.centre(r#"document.querySelector(".card button")"#)?)?
     b.wait_for(r#"!document.querySelector(".card") && document.querySelector(".goal__title").textContent.includes("Level 2")"#, 5000, "the card closes on level 2")?

@@ -55,6 +55,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Assemblers and dispensers wear a badge of the item they are set to. The card of a
+  completed level lands with turning rays of light behind it.
 - Cloud shadows drift over the map; shrubs and stones dot the bare ground; the turning
   cog of miners and assemblers is a proper toothed wheel.
 - The camera has inertia: the map glides on after a push, slows down, and stops under a

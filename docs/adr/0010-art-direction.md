@@ -44,6 +44,8 @@ and moss with a factory built on it.
   carries a shrub or a few stones. That scenery is decided by the map's seed and the
   tile alone: it is not in the simulation or the save, anything can be built on it, and
   it comes back when the building goes.
+- **Readable at a glance.** A machine set to a recipe wears a small picture of what it
+  makes in its lower left corner, so a factory can be read without selecting anything.
 - **Turns.** A conveyor that takes from its side is drawn as a quarter circle. There is
   no second picture for it: the fragment shader bends the straight belt round a corner
   of the cell (across the belt is the distance from the corner, along it the angle), so

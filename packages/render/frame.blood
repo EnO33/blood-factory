@@ -32,6 +32,10 @@ priv const BELT_SHADOW: f32 = 0.04
 priv const COG_SPEED: f32 = 2.4
 priv const DRILL_SPEED: f32 = 7.0
 
+/// The badge that shows what a machine makes: its size and how far from the centre.
+priv const BADGE_SIZE: f32 = 0.36
+priv const BADGE_OFFSET: f32 = 0.27
+
 /// Items are drawn at this fraction of a tile.
 priv const ITEM_SIZE: f32 = 0.5
 
@@ -442,10 +446,19 @@ pub fn collect(w: factory.sim.World, camera: Camera, alpha: f32, overlay: Overla
                     let (dx, dy) = item_offset(c, alpha)
                     push_sprite(mut out, cx + dx, cy + dy, ITEM_SIZE, .North, item_sprite(item), 1.0)
                     count += 1u32
-                } else if mark_sprite(w.status(c)) is .Some(mark) {
-                    // In the corner, upright whatever way the building faces.
-                    push_sprite(mut out, cx + MARK_OFFSET, cy - MARK_OFFSET, MARK_SIZE, .North, mark, 1.0)
-                    count += 1u32
+                } else {
+                    if !belt && c.recipe is .Some(recipe) {
+                        // What the machine makes, in its lower left corner, on a dark patch
+                        // so that it reads on any casing.
+                        push_sprite(mut out, cx - BADGE_OFFSET, cy + BADGE_OFFSET, BADGE_SIZE * 1.5, .North, .Shadow, 1.0)
+                        push_sprite(mut out, cx - BADGE_OFFSET, cy + BADGE_OFFSET, BADGE_SIZE, .North, item_sprite(recipe.spec().output.item), 1.0)
+                        count += 2u32
+                    }
+                    if mark_sprite(w.status(c)) is .Some(mark) {
+                        // In the corner, upright whatever way the building faces.
+                        push_sprite(mut out, cx + MARK_OFFSET, cy - MARK_OFFSET, MARK_SIZE, .North, mark, 1.0)
+                        count += 1u32
+                    }
                 }
             }
         }
