@@ -22,11 +22,12 @@ documentation.
 - [ ] Levels 1-5 with a replayed-solution test
 - [ ] Performance budgets measured and recorded
 - [ ] Documentation complete
+- [ ] Tooling: try porting the headless browser driver from Bun to Blood (ADR 3)
 
 ## How to resume
 
 1. Install the pinned toolchain (README).
-2. `blood check --all-errors && blood lint && blood test` must pass on `main`.
-3. `bun tools/build.ts --base /blood-factory && bun tools/proto-test.ts dist /blood-factory`.
-4. Pick the first unchecked item above. One feature branch and one small pull request per
+2. `blood run factory.tools.main -- verify --base /blood-factory` must pass on `main`
+   (check, lint, test, build, browser test).
+3. Pick the first unchecked item above. One feature branch and one small pull request per
    item; update this file, `CHANGELOG.md` and the affected docs in the same pull request.

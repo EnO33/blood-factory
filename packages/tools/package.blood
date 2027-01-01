@@ -1,0 +1,9 @@
+/// Repository tooling written in Blood: builds the site and runs the timed verification that
+/// CI runs. It spawns `blood` and `bun`, so it needs process, file and clock access.
+Package {
+    name: "factory.tools"
+    src: "."
+    entry: "factory.tools.main"
+    caps: [.Process, .Fs, .Stdio, .Env, .Clock]
+    test_caps: []
+}

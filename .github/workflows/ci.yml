@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  verify:
     name: check, lint, test, build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -24,20 +24,10 @@ jobs:
 
       - uses: ./.github/actions/setup-blood
 
-      - name: Check
-        run: blood check --all-errors
-
-      - name: Lint
-        run: blood lint
-
-      - name: Test
-        run: blood test --engine native
-
-      - name: Build site
-        run: bun tools/build.ts --base "/${{ github.event.repository.name }}"
-
-      - name: Headless browser test (iPhone viewport)
-        run: bun tools/proto-test.ts dist "/${{ github.event.repository.name }}"
+      # One Blood program runs check, lint, test, the site build and the headless browser
+      # test, and writes per-step timings to the job summary. Run the same thing locally.
+      - name: Verify
+        run: blood run factory.tools.main -- verify --base "/${{ github.event.repository.name }}"
 
       - name: Upload screenshots
         if: always()

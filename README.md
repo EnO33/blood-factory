@@ -20,7 +20,7 @@ and the only JS in the page is blood-web's own runtime.
 | --- | --- | --- |
 | Blood | 0.0.29 (pinned in `workspace.blood`) | compiler, tests, lints |
 | Clang and `wasm-ld` | 16+ | Blood's native and WebAssembly back ends |
-| Bun | 1.4+ | build orchestration and the headless browser test (tooling only) |
+| Bun | 1.4+ | the headless browser test (tooling only) |
 | Chromium or Chrome | any recent | headless browser test (`CHROME_BIN` overrides the lookup) |
 
 Install Blood with its installer, pinned to the same version:
@@ -34,11 +34,19 @@ export PATH="$HOME/.blood/bin:$PATH"
 ## Build
 
 ```sh
-bun tools/build.ts                        # site in dist/, served from /
-bun tools/build.ts --base /blood-factory  # as GitHub Pages serves it
+blood run factory.tools.main -- build                        # site in dist/, served from /
+blood run factory.tools.main -- build --base /blood-factory  # as GitHub Pages serves it
 ```
 
 ## Test
+
+```sh
+blood run factory.tools.main -- verify --base /blood-factory
+```
+
+`verify` is what CI runs: `blood check`, `blood lint`, `blood test`, the site build and the
+headless browser test, followed by a table of how long each step took. The steps also run on
+their own:
 
 ```sh
 blood check --all-errors   # types and ownership
@@ -56,6 +64,7 @@ Safari and says nothing about a real iPhone.
 | --- | --- |
 | `packages/proto` | go/no-go prototype island (WebGL2 sprites, touch, FPS, storage) |
 | `packages/site` | static site builder (native Blood program) and CSS |
-| `tools/` | Bun tooling: build, static server, headless browser driver |
+| `packages/tools` | repository tooling in Blood: `build` and the timed `verify` |
+| `tools/` | Bun tooling that is not in Blood yet: static server, headless browser driver |
 | `vendor/blood-web` | blood-web's WebGL2 adapter, unmodified, hash-pinned |
 | `docs/` | architecture, decisions, game design, Blood notes, roadmap |

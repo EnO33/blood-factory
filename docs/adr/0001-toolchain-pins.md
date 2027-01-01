@@ -17,7 +17,7 @@ time. An unpinned build would break whenever either moves.
   as `.Git { rev }` dependencies on `pkg/web` and `pkg/web/build`. `package.lock` records the
   content hashes.
 - **`blood-gpu.min.js` is vendored** from that same commit, unmodified, because `web.runtime`
-  embeds only the core runtime bundles. `tools/build.ts` checks its SHA-256.
+  embeds only the core runtime bundles. `packages/tools` checks its SHA-256 before every build.
 
 ## Consequences
 

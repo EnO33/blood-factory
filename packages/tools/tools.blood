@@ -1,0 +1,182 @@
+/// Repository tooling: `tools build` and `tools verify`.
+///
+/// Run from the repository root:
+///   blood run factory.tools.main -- build --base /blood-factory
+///   blood run factory.tools.main -- verify --base /blood-factory
+namespace factory.tools
+
+/// blood-web's WebGL2 adapter, vendored unmodified because `web.runtime` does not embed the
+/// optional adapters. See vendor/blood-web/README.md.
+priv const GPU_ADAPTER: str = "vendor/blood-web/blood-gpu.min.js"
+priv const GPU_ADAPTER_SHA256: str = "5e7b269369fcbdc30424961f2622d3a1d42ec6fd5bc02b95a0c70a92035c5050"
+
+/// Build the site, or build it and run every check CI runs.
+@derive(cli.Command)
+@cli.Command(name: "tools")
+pub struct Args {
+    @cli.Command(positional: true, help: "build: islands and site; verify: check, lint, test, build, browser test")
+    task: str,
+    @cli.Command(help: "Output directory", default: "dist")
+    out: str,
+    @cli.Command(help: "Sub-path the site is served from, e.g. /blood-factory", default: "")
+    base: str,
+}
+
+/// One external command with a label for the timing table.
+pub struct Step {
+    pub name: str
+    pub argv: Vec<str>
+}
+
+/// A WASM island: its Blood entry point and its file name under `target/`.
+pub struct Island {
+    pub entry: str
+    pub file: str
+}
+
+pub fn islands() -> Vec<Island> {
+    [Island { entry: "factory.proto.bw_call", file: "proto.wasm" }]
+}
+
+priv fn blood_bin() -> str needs { std.sys.Env } {
+    std.sys.Env.var("BLOOD_BIN") ?? "blood"
+}
+
+/// The commands that build every island and assemble the site.
+pub fn build_steps(blood: str, out: str, base: str) -> Vec<Step> {
+    let steps: Vec<Step> = []
+    for island in islands() {
+        steps.push(Step {
+            name: "build ${island.file}",
+            argv: [
+                blood.clone(), "build", island.entry.clone(), "-o", "target/${island.file}",
+                "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z", "--lto", "full",
+            ],
+        })
+    }
+    steps.push(Step { name: "build site builder", argv: [blood.clone(), "build", "factory.site.main", "-o", "target/site"] })
+    steps.push(Step { name: "assemble site", argv: ["./target/site", out.clone(), base.clone()] })
+    steps
+}
+
+/// Everything CI checks, in order: static checks first because they are the cheapest.
+pub fn verify_steps(blood: str, out: str, base: str) -> Vec<Step> {
+    let steps: Vec<Step> = [
+        Step { name: "check", argv: [blood.clone(), "check", "--all-errors"] },
+        Step { name: "lint", argv: [blood.clone(), "lint"] },
+        Step { name: "test", argv: [blood.clone(), "test", "--engine", "native"] },
+    ]
+    for step in move build_steps(blood, out, base) { steps.push(move step) }
+    steps.push(Step { name: "browser test", argv: ["bun", "tools/proto-test.ts", out.clone(), base.clone()] })
+    steps
+}
+
+/// A step that ran: its name and wall time.
+pub struct Timing {
+    pub name: str
+    pub ms: u64
+}
+
+/// Renders the timing table as GitHub-flavoured Markdown, slowest step marked.
+pub fn timing_table(timings: Vec<Timing>) -> str {
+    let total: u64 = 0
+    let slowest: u64 = 0
+    for i in 0..timings.len() {
+        total += timings[i].ms
+        if timings[i].ms > timings[slowest].ms { slowest = i }
+    }
+    let out = "| Step | Seconds | Share |\n| --- | ---: | ---: |\n"
+    for i in 0..timings.len() {
+        let t = timings[i]
+        let mark = if i == slowest && timings.len() > 1 { " (slowest)" } else { "" }
+        out.push("| ${t.name}${mark} | ${seconds(t.ms)} | ${t.ms * 100 / std.num.max(total, 1)}% |\n")
+    }
+    out.push("| **total** | **${seconds(total)}** | 100% |\n")
+    out
+}
+
+/// Milliseconds as seconds with one decimal, e.g. `1250` -> `1.2`.
+pub fn seconds(ms: u64) -> str {
+    "${ms / 1000}.${ms % 1000 / 100}"
+}
+
+priv struct StepFailed {
+    name: str
+}
+
+priv fn run_step(step: Step) -> Timing needs { std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { StepFailed } {
+    std.sys.Stdio.eprintln("$$ ${std.text.join(step.argv, " ")}")
+    let cmd = std.sys.command(step.argv[0])
+    for i in 1..step.argv.len() { std.sys.arg(mut cmd, step.argv[i]) }
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    let timer = std.time.Timer.start()
+    let _ = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => fail StepFailed { name: step.name.clone() }
+    }
+    Timing { name: step.name.clone(), ms: timer.elapsed_ms() }
+}
+
+priv fn check_vendored() -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    let bytes = std.sys.Fs.read(GPU_ADAPTER) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("tools: cannot read ${GPU_ADAPTER}; run from the repository root")
+            return false
+        }
+    }
+    let digest = std.enc.hex_32(std.crypto.sha256(bytes))
+    if digest != GPU_ADAPTER_SHA256 {
+        std.sys.Stdio.eprintln("tools: ${GPU_ADAPTER} does not match the pinned blood-web commit (sha256 ${digest})")
+        return false
+    }
+    true
+}
+
+/// Appends the table to the GitHub job summary when CI provides one.
+priv fn publish_summary(table: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(path) = std.sys.Env.var("GITHUB_STEP_SUMMARY") else { return }
+    let previous = std.sys.Fs.read_text(path) ?? ""
+    std.sys.write_text(path, "${previous}### Verification timings\n\n${table}\n") catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("tools: cannot write the job summary to ${path}")
+    }
+}
+
+priv fn run(args: Args) -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+    let blood = blood_bin()
+    let steps = match args.task {
+        "build" => build_steps(blood, args.out, args.base),
+        "verify" => verify_steps(blood, args.out, args.base),
+        _ => {
+            std.sys.Stdio.eprintln("tools: unknown task '${args.task}' (expected build or verify)")
+            return 2
+        }
+    }
+    if !check_vendored() { return 1 }
+    std.sys.Fs.make_dir_all("target") catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("tools: cannot create target/")
+            return 1
+        }
+    }
+    let timings: Vec<Timing> = []
+    for i in 0..steps.len() {
+        let timing = run_step(steps[i]) catch {
+            StepFailed { name } => {
+                std.sys.Stdio.eprintln("tools: step '${name}' failed")
+                return 1
+            }
+        }
+        timings.push(move timing)
+    }
+    let table = timing_table(timings)
+    std.sys.Stdio.eprintln("\n${table}")
+    publish_summary(table)
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+    let args = cli.parse<Args>(std.os.args()) catch {
+        u => return cli.report(u)
+    }
+    run(args)
+}

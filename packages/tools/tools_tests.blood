@@ -1,0 +1,34 @@
+namespace factory.tools
+
+test "verify runs the static checks before any build" {
+    let steps = verify_steps("blood", "dist", "/x")
+    assert steps[0].name == "check" && steps[1].name == "lint" && steps[2].name == "test"
+    assert steps[steps.len() - 1].name == "browser test"
+}
+
+test "every island is built for freestanding wasm32" {
+    let steps = build_steps("blood", "dist", "")
+    for i in 0..islands().len() {
+        assert steps[i].argv.contains("wasm32-unknown-unknown")
+        assert steps[i].argv.contains("cdylib")
+    }
+}
+
+test "the site builder receives the output directory and base path" {
+    let steps = build_steps("blood", "out", "/blood-factory")
+    let last = steps[steps.len() - 1]
+    assert last.argv[1] == "out" && last.argv[2] == "/blood-factory"
+}
+
+test "timing table marks the slowest step and totals the time" {
+    let table = timing_table([Timing { name: "a", ms: 500 }, Timing { name: "b", ms: 1500 }])
+    assert table.contains("| a | 0.5 | 25% |")
+    assert table.contains("| b (slowest) | 1.5 | 75% |")
+    assert table.contains("| **total** | **2.0** | 100% |")
+}
+
+test "seconds keeps one decimal" {
+    assert seconds(0) == "0.0"
+    assert seconds(1250) == "1.2"
+    assert seconds(61000) == "61.0"
+}
