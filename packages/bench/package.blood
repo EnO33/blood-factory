@@ -1,0 +1,13 @@
+/// Benchmarks of the simulation tick: native (`blood bench`) and as a freestanding WASM
+/// module whose exported entry a host with a clock can time (`tools/wasm-bench.ts`).
+Package {
+    name: "factory.bench"
+    src: "."
+    entry: "factory.bench.bf_bench_ticks"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bf_bench_*"] }
+    deps: [
+        Dep { name: "factory.sim" }
+    ]
+}

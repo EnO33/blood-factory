@@ -23,4 +23,6 @@ All notable changes to this project are recorded here. The format follows
 - `packages/sim`: the tick. Miners, conveyors, splitters, mergers, furnaces, assemblers and
   storage run in three order-independent phases; levels complete and pay their reward;
   per-minute delivery rates. Factories can be built from text layouts for tests.
+- `packages/bench` and `tools/wasm-bench.ts`: tick benchmarks, native and in WebAssembly.
+  `verify` fails when a tick at 10 000 objects exceeds 8 ms.
 - `docs/PERFORMANCE.md`: measured install, build, test and CI times, and what was optimised.

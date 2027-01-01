@@ -24,9 +24,11 @@ documentation.
 - [x] `sim` (3/4): ticks (miners, conveyors, splitters, mergers, machines, storage), levels,
       delivery rates; text layouts and the stress scenario
 
+- [x] Tick benchmark at 1k, 10k and 50k objects, native and WASM; the 8 ms budget is
+      enforced in CI (measured: 0.23 ms at 10k in WASM) — `PERFORMANCE.md`
+
 ## Next
 
-- [ ] Tick benchmark at 1k and 10k objects, native and WASM, with the budget enforced in CI
 - [ ] `sim`: undo history and command log (replay)
 - [ ] `sim` (4/4): property tests (conservation, replay), model checking of conveyor and splitter
 - [ ] `persistence`: versioned save format with migrations
@@ -37,6 +39,8 @@ documentation.
 - [ ] Performance budgets measured and recorded
 - [ ] Documentation complete
 - [ ] Tooling: try porting the headless browser driver from Bun to Blood (ADR 3)
+- [ ] Decide the browser floor: building without WASM SIMD keeps Safari 15.0-16.3 working
+      and costs no tick time, but makes the benchmark module 54% larger
 
 ## How to resume
 

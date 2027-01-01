@@ -1,0 +1,8 @@
+namespace factory.bench
+
+test "the benchmark workload is deterministic and really runs ticks" {
+    let a = run_ticks(200u32, 50)
+    assert a == run_ticks(200u32, 50)
+    assert a != run_ticks(200u32, 51)
+    assert a != 0
+}
