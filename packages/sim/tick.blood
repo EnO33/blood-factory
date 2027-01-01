@@ -114,10 +114,16 @@ priv fn ready(c: Cell) -> Option<factory.content.Item> {
             if c.progress.to_u32() >= factory.content.BELT_TICKS { c.slot } else { .None }
         }
         .Miner => c.slot,
-        .Furnace | .Assembler => {
+        .Assembler => {
+            // Only what its own recipe makes: wire is an output of one assembler recipe and
+            // an input of another, and an input must never leave.
+            let out = c.recipe?.spec().output.item
+            if c.inv[out.index()] > 0u8 { .Some(out) } else { .None }
+        }
+        .Furnace => {
             for i in 0..factory.content.RECIPE_COUNT {
                 let spec = factory.content.RECIPES[i]
-                if spec.machine == c.kind && c.inv[spec.output.item.index()] > 0u8 { return .Some(spec.output.item) }
+                if spec.machine == .Furnace && c.inv[spec.output.item.index()] > 0u8 { return .Some(spec.output.item) }
             }
             .None
         }
