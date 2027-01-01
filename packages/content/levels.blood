@@ -12,10 +12,10 @@ pub struct LevelSpec {
 }
 
 /// Number of levels before free play.
-pub const LEVEL_COUNT: u64 = 5
+pub const LEVEL_COUNT: u64 = 10
 
 /// The levels in order. Completing the last one starts free play.
-pub const LEVELS: [LevelSpec; 5] = [
+pub const LEVELS: [LevelSpec; 10] = [
     LevelSpec {
         goals: [Stack { item: .IronPlate, count: 20u32 }, NO_STACK, NO_STACK],
         reward: [Stack { item: .IronPlate, count: 40u32 }, NO_STACK],
@@ -34,6 +34,26 @@ pub const LEVELS: [LevelSpec; 5] = [
     },
     LevelSpec {
         goals: [Stack { item: .Gear, count: 50u32 }, Stack { item: .Circuit, count: 30u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 60u32 }, Stack { item: .CopperPlate, count: 20u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Brick, count: 30u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 40u32 }, Stack { item: .CopperPlate, count: 10u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Steel, count: 20u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 40u32 }, Stack { item: .CopperPlate, count: 10u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Motor, count: 15u32 }, NO_STACK, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 40u32 }, Stack { item: .CopperPlate, count: 10u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Frame, count: 10u32 }, Stack { item: .Module, count: 10u32 }, NO_STACK],
+        reward: [Stack { item: .IronPlate, count: 40u32 }, Stack { item: .CopperPlate, count: 10u32 }],
+    },
+    LevelSpec {
+        goals: [Stack { item: .Robot, count: 20u32 }, NO_STACK, NO_STACK],
         reward: [NO_STACK, NO_STACK],
     },
 ]
@@ -46,6 +66,11 @@ pub fn level_title(index: u64, lang: Lang) -> str {
         2 => lang.pick("Parts", "Pi\u{00e8}ces"),
         3 => lang.pick("Circuits", "Circuits"),
         4 => lang.pick("Full production", "Pleine production"),
+        5 => lang.pick("Bricks", "Briques"),
+        6 => lang.pick("Steel", "Acier"),
+        7 => lang.pick("Motors", "Moteurs"),
+        8 => lang.pick("Frames and modules", "Ch\u{00e2}ssis et modules"),
+        9 => lang.pick("Robots", "Robots"),
         _ => lang.pick("Free play", "Jeu libre"),
     }
 }
@@ -58,6 +83,17 @@ pub fn level_hint(index: u64, lang: Lang) -> str {
         2 => lang.pick("Assemblers turn plates into gears and wire. Tap one to choose its recipe.", "Les ateliers transforment les plaques en engrenages et en fil. Touchez-en un pour choisir sa recette."),
         3 => lang.pick("A circuit needs one iron plate and three wires: feed both into one assembler.", "Un circuit demande une plaque de fer et trois fils : amenez les deux au m\u{00ea}me atelier."),
         4 => lang.pick("Scale up: split your plate lines to feed several assemblers at once.", "Voyez plus grand : divisez vos lignes de plaques pour alimenter plusieurs ateliers."),
+        5 => lang.pick("Mine stone and fire it with coal in a furnace.", "Extrayez de la pierre et cuisez-la au charbon dans un four."),
+        6 => lang.pick("An assembler set to steel takes iron plates and coal.", "Un atelier r\u{00e9}gl\u{00e9} sur Acier prend des plaques de fer et du charbon."),
+        7 => lang.pick(
+            "A dispenser takes gears back out of your stock. Feed them to an assembler together with wire.",
+            "Une sortie reprend des engrenages dans votre stock. Amenez-les \u{00e0} un atelier avec du fil.",
+        ),
+        8 => lang.pick(
+            "Frames need steel and bricks; modules need circuits and motors. Dispensers can bring them all.",
+            "Les ch\u{00e2}ssis demandent de l'acier et des briques ; les modules, des circuits et des moteurs. Des sorties peuvent tout amener.",
+        ),
+        9 => lang.pick("A robot is a frame and a module. Keep every plant running.", "Un robot, c'est un ch\u{00e2}ssis et un module. Gardez toutes vos usines en marche."),
         _ => lang.pick("All objectives met. Build whatever you like.", "Tous les objectifs sont atteints. Construisez ce que vous voulez."),
     }
 }

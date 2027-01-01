@@ -2,7 +2,8 @@
 
 A small factory game for iPhone Safari (touch, portrait), written entirely in
 [Blood](https://github.com/anomalyco/blood) with [blood-web](https://github.com/anomalyco/blood-web).
-Mine ore, move it on conveyors, smelt and assemble it, and meet five production goals.
+Mine ore, move it on conveyors, smelt and assemble it, and meet ten production goals, from
+iron plates to robots.
 
 It is also a serious trial of Blood (pre-alpha): what worked and what did not is recorded in
 [docs/BLOOD_NOTES.md](docs/BLOOD_NOTES.md).
@@ -10,7 +11,7 @@ It is also a serious trial of Blood (pre-alpha): what worked and what did not is
 - **Play:** https://eno33.github.io/blood-factory/ (English) or
   https://eno33.github.io/blood-factory/fr/ (français). The menu switches language at any
   time and remembers the choice.
-- **Status:** version 1 is complete: five levels then free play, touch controls, automatic
+- **Status:** playable from start to finish: ten levels then free play, touch controls, automatic
   save with export and import, tutorial and debug overlay. See
   [docs/ROADMAP.md](docs/ROADMAP.md) for what is left. The go/no-go rendering prototype
   stays at `/proto/`.

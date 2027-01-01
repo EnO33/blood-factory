@@ -86,6 +86,9 @@ discover it.
 
 - [x] Dispenser (stock to belt), scrolling build bar, layouts as command plans
 
+- [x] Levels 6 to 10 (bricks, steel, motors, frames and modules, robots); the played
+      solution now covers all ten and ends on tick 12 810
+
 ## Not done
 
 Things a reader might assume were done and were not:

@@ -1,5 +1,5 @@
 /// Proof that the game can be finished: a factory a player could build, command by command,
-/// on a real generated map, paying real costs, that completes all five levels.
+/// on a real generated map, paying real costs, that completes every level.
 namespace factory.sim
 
 /// The seed of the map the solution is drawn on. Coordinates below are tiles of that map.
@@ -90,7 +90,47 @@ fn solution() -> Vec<Phase> {
         // Level 5, full production: the plant already makes gears and circuits; it only
         // has to keep running.
         Phase { level: 4, commands: [] },
+        // Level 6, bricks: north of the plant, a stone miner feeds a furnace from the south
+        // and a coal miner from behind; bricks go west into a storage.
+        Phase { level: 5, commands: drawn([
+            ".. .. Cs Mwk",
+            "Sw Fw Cw ..",
+            ".. Cn .. ..",
+            ".. Mns .. ..",
+        ], 30u16, 20u16) },
+        // Level 7, steel: an iron miner pushes into a furnace and the furnace into a steel
+        // assembler; one coal miner feeds both through a splitter.
+        Phase { level: 6, commands: drawn([
+            "Mei Fe Aes Se ..",
+            ".. Cn Cn .. ..",
+            ".. Cn Pw Cw Mwk",
+        ], 28u16, 17u16) },
+        // Level 8, motors: nothing needs a belt from the old plant. Dispensers bring copper
+        // plates and gears out of the stock; the plates become wire on the way.
+        Phase { level: 7, commands: drawn([
+            ".. .. Dsg ..",
+            "Deu Aew Aem Se",
+        ], 20u16, 44u16) },
+        // Level 9, frames and modules: two more islands fed from the stock, steel and
+        // bricks for one, circuits and motors for the other.
+        Phase { level: 8, commands: drawn([
+            ".. Dsb .. .. .. .. Dsm ..",
+            "Des Aef Se .. .. Dec Aeo Se",
+        ], 26u16, 44u16) },
+        // Level 10, robots: frames and modules meet in the last assembler.
+        Phase { level: 9, commands: drawn([
+            ".. Dso ..",
+            "Def Aer Se",
+        ], 36u16, 44u16) },
     ]
+}
+
+/// The commands of a factory drawn as text (`plan`), with its top-left corner on (`x`, `y`).
+fn drawn(rows: [str], x: u16, y: u16) -> Vec<Command> {
+    match plan(rows, pos(x, y)) {
+        .Ok(commands) => commands,
+        .Err(_) => [],
+    }
 }
 
 /// Runs `w` until it reaches `level`, for at most `limit` ticks. Returns whether it got there.
@@ -102,7 +142,7 @@ fn reach(mut w: World, level: u64, limit: u64) -> bool {
     w.level() >= level
 }
 
-test "the five levels can be finished by a player, and the solution replays exactly" {
+test "every level can be finished by a player, and the solution replays exactly" {
     let start = World.new(MapConfig { seed: SOLUTION_SEED })?
     assert start.width() == factory.content.MAP_SIDE && start.height() == factory.content.MAP_SIDE
     let w = start.clone()
@@ -112,6 +152,7 @@ test "the five levels can be finished by a player, and the solution replays exac
     for i in 0..phases.len() {
         // Five minutes of game time per level is the most a level may take.
         assert reach(mut w, phases[i].level, 6000)
+        assert !phases[i].commands.is_empty() || phases[i].level == 4
         let done = h.perform(mut w, phases[i].commands)
         // Every command must be accepted: real deposits, real costs, real stock.
         assert done.refused == .None
@@ -141,8 +182,8 @@ test "the solution takes a sensible amount of game time" {
         let _ = h.perform(mut w, phases[i].commands)
     }
     assert reach(mut w, factory.content.LEVEL_COUNT, 6000)
-    // Between five and fifteen minutes at speed x1: long enough to be a game, short enough
-    // to finish in one sitting.
+    // Between ten minutes and half an hour at speed x1 (a quarter of that at x4): long
+    // enough to be a game, short enough to finish in one sitting.
     let minutes = w.tick() / (factory.content.TICKS_PER_SECOND.to_u64() * 60)
-    assert minutes >= 5 && minutes < 15
+    assert minutes >= 10 && minutes < 30
 }
