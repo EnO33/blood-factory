@@ -172,6 +172,8 @@ discover it.
 
 - [x] Ranks
 
+- [x] Build more from a selection; map of the day
+
 ## Not done
 
 - **The shimmer when zoomed out and the time the page takes to open** have not been

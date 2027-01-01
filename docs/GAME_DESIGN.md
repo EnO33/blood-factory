@@ -322,6 +322,14 @@ nothing to come back to. Levels finished and milestones passed meanwhile are not
 announced one by one; the card is the news. The time is ordinary simulation time, so
 nothing about it is special in the save or in a replay.
 
+### Map of the day
+
+Once the player has armed "Start a new game" in the menu, a second button offers the map
+of the day: its seed is derived from the number of days since 1970 in UTC, so every
+player gets the same map on the same day and a new one the next. It is an ordinary game
+in every other way. Without a reading of the wall clock the button starts an ordinary
+new game rather than guess the day.
+
 ### Ranks
 
 Everything the factory makes is worth something: an ore is worth 1, and a made thing is

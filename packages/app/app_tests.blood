@@ -1108,3 +1108,41 @@ test "a new rank is announced once, and a loaded game's rank is not news" {
     on(mut later, frame_at(16.0), mut cmds)
     assert !hud(later).notice.contains("New rank")
 }
+
+test "a selected building can be taken in hand again, facing the same way" {
+    let s = ready_at(2u32)
+    let cmds = web.Cmds.new<Msg>()
+    assert s.world.build(["Asw"], factory.sim.pos(2u16, 2u16)).is_ok()
+    on(mut s, .Down(finger(1i32, 100.0, 100.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, 100.0, 100.0)), mut cmds)
+    assert hud(s).selected.is_some()
+    on(mut s, .Hud(.More), mut cmds)
+    assert hud(s).tool == .Build(.Assembler) && hud(s).dir == .South && hud(s).selected == .None
+    // With nothing selected it does nothing.
+    on(mut s, .Hud(.Pick(.Inspect)), mut cmds)
+    on(mut s, .Hud(.More), mut cmds)
+    assert hud(s).tool == .Inspect
+}
+
+test "the map of the day is the same for everyone on a day and another the next day" {
+    assert daily_seed(20000i64) == daily_seed(20000i64) && daily_seed(20000i64) != daily_seed(20001i64)
+    // Two players, two devices, the same day: the same map.
+    let a = ready()
+    let b = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut a, .StoredSeen(.None), mut cmds)
+    on(mut a, .Stored(.None), mut cmds)
+    on(mut b, .StoredSeen(.None), mut cmds)
+    on(mut b, .Stored(.None), mut cmds)
+    // The same day (counted in UTC), one in its first hour, the other in its twenty-first.
+    on(mut a, .Wall(web.ClockEvent { epoch_ms: 1798848000000i64 + 3600000i64 }), mut cmds)
+    on(mut b, .Wall(web.ClockEvent { epoch_ms: 1798848000000i64 + 72000000i64 }), mut cmds)
+    on(mut a, .Hud(.DailyGame), mut cmds)
+    on(mut b, .Hud(.DailyGame), mut cmds)
+    assert a.world.seed() == b.world.seed() && a.world.seed() == daily_seed(1798848000000i64 / 86400000i64)
+    assert hud(a).notice.contains("Map of the day") && a.world.tick() == 0
+    // Without a reading of the clock it is an ordinary new game, not a wrong day.
+    let c = ready()
+    on(mut c, .Hud(.DailyGame), mut cmds)
+    assert c.world.seed() != a.world.seed()
+}

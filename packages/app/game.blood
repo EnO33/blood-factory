@@ -429,6 +429,14 @@ priv fn import(mut s: State) {
 priv fn restart(mut s: State) {
     s.games += 1
     let seed = std.rand.splitmix_word(s.seed, s.games)
+    restart_on(mut s, seed)
+}
+
+/// The seed of the map of the day `day` (days since 1970): the same for every player.
+pub fn daily_seed(day: i64) -> u64 { std.rand.splitmix_word(0xda11, day.to_u64()) }
+
+/// Starts a new game on the map of seed `seed`, of the size chosen in the menu.
+priv fn restart_on(mut s: State, seed: u64) {
     let world = match factory.sim.World.new(factory.sim.MapConfig { width: s.menu.side, height: s.menu.side, seed }) {
         .Ok(world) => world,
         .Err(_) => factory.sim.World.standard(seed),
@@ -478,6 +486,18 @@ priv fn press(mut s: State, move p: factory.ui.Press, mut cmds: web.Cmds<Msg>) {
         .NewGame => {
             if s.menu.armed { restart(mut s) } else { s.menu.armed = true }
         }
+        .DailyGame => {
+            // The day comes from the wall clock, which the host has answered by now; if it
+            // has not, an ordinary new game is better than a wrong day.
+            match s.away.wall_at(s.now_ms) {
+                .Some(wall) => {
+                    restart_on(mut s, daily_seed(wall / 86400000i64))
+                    notify(mut s, s.lang.pick("Map of the day.", "Carte du jour."))
+                }
+                .None => restart(mut s),
+            }
+        }
+        .More => s.editor.more(s.world),
         .Debug => {
             s.debug = !s.debug
             s.meter = Meter {}
