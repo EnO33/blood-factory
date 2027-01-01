@@ -18,6 +18,12 @@ Blood is pre-alpha, so every entry names the version it was observed on.
   first run and was reduced from 200 commands to one: placing and removing a building left
   the bookkeeping counters changed. The report gives a replay token; after the fix the token
   is reported as `drifted` rather than silently passing.
+- **Fast generated code, first time.** The simulation tick was written for clarity (cells
+  copied in and out of the grid, three passes per tick) and measured on the day it was
+  written: 9 ns per building per tick natively and 23 ns in WebAssembly, 34x under the
+  project's budget with no optimisation work.
+- **`blood bench` is built in.** A `pub fn bench_*(mut b: std.perf.Bencher) -> u64` is all a
+  benchmark needs.
 - **Capabilities.** Every package here declares `caps: []` except the site builder, so the
   compiler guarantees the game code cannot touch files, network or clock.
 

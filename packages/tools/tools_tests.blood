@@ -33,6 +33,18 @@ test "seconds keeps one decimal" {
     assert seconds(61000) == "61.0"
 }
 
+test "verify enforces the tick budget and bench runs both benchmarks" {
+    let verify = verify_steps("blood", "dist", "")
+    let budget = false
+    for i in 0..verify.len() {
+        if verify[i].name == "tick budget (WASM)" { budget = verify[i].argv.contains("--quick") }
+    }
+    assert budget
+    let bench = bench_steps("blood", false)
+    assert bench[0].argv.contains("bench") && bench.len() == 3
+    assert !bench[2].argv.contains("--quick")
+}
+
 test "lint must report zero findings, not merely exit zero" {
     let steps = verify_steps("blood", "dist", "")
     assert steps[1].name == "lint" && steps[1].must_print == LINT_CLEAN

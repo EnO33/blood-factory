@@ -1,8 +1,9 @@
-/// Repository tooling: `tools build` and `tools verify`.
+/// Repository tooling: `tools build`, `tools verify` and `tools bench`.
 ///
 /// Run from the repository root:
 ///   blood run factory.tools.main -- build --base /blood-factory
 ///   blood run factory.tools.main -- verify --base /blood-factory
+///   blood run factory.tools.main -- bench
 namespace factory.tools
 
 /// blood-web's WebGL2 adapter, vendored unmodified because `web.runtime` does not embed the
@@ -14,7 +15,7 @@ priv const GPU_ADAPTER_SHA256: str = "5e7b269369fcbdc30424961f2622d3a1d42ec6fd5b
 @derive(cli.Command)
 @cli.Command(name: "tools")
 pub struct Args {
-    @cli.Command(positional: true, help: "build: islands and site; verify: check, lint, test, build, browser test")
+    @cli.Command(positional: true, help: "build: islands and site; verify: check, lint, test, tick budget, build, browser test; bench: native and WASM tick benchmarks")
     task: str,
     @cli.Command(help: "Output directory", default: "dist")
     out: str,
@@ -44,6 +45,29 @@ pub fn islands() -> Vec<Island> {
     [Island { entry: "factory.proto.bw_call", file: "proto.wasm" }]
 }
 
+/// Flags that build a freestanding WASM module the way the site ships them.
+priv fn wasm_build(blood: str, entry: str, file: str) -> Step {
+    Step {
+        name: "build ${file}",
+        argv: [
+            blood.clone(), "build", entry.clone(), "-o", "target/${file}",
+            "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z", "--lto", "full",
+        ],
+    }
+}
+
+/// The commands that measure the simulation tick. `quick` runs the short WASM measurement
+/// that only enforces the 8 ms budget; otherwise the native and the full WASM benchmarks.
+pub fn bench_steps(blood: str, quick: bool) -> Vec<Step> {
+    let steps: Vec<Step> = []
+    if !quick { steps.push(Step { name: "native tick benchmark", argv: [blood.clone(), "bench"] }) }
+    steps.push(wasm_build(blood, "factory.bench.bf_bench_ticks", "bench.wasm"))
+    let argv: Vec<str> = ["bun", "tools/wasm-bench.ts", "target/bench.wasm"]
+    if quick { argv.push("--quick") }
+    steps.push(Step { name: if quick { "tick budget (WASM)" } else { "WASM tick benchmark" }, argv })
+    steps
+}
+
 priv fn blood_bin() -> str needs { std.sys.Env } {
     std.sys.Env.var("BLOOD_BIN") ?? "blood"
 }
@@ -51,15 +75,7 @@ priv fn blood_bin() -> str needs { std.sys.Env } {
 /// The commands that build every island and assemble the site.
 pub fn build_steps(blood: str, out: str, base: str) -> Vec<Step> {
     let steps: Vec<Step> = []
-    for island in islands() {
-        steps.push(Step {
-            name: "build ${island.file}",
-            argv: [
-                blood.clone(), "build", island.entry.clone(), "-o", "target/${island.file}",
-                "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z", "--lto", "full",
-            ],
-        })
-    }
+    for island in islands() { steps.push(wasm_build(blood, island.entry, island.file)) }
     steps.push(Step { name: "build site builder", argv: [blood.clone(), "build", "factory.site.main", "-o", "target/site"] })
     steps.push(Step { name: "assemble site", argv: ["./target/site", out.clone(), base.clone()] })
     steps
@@ -72,6 +88,7 @@ pub fn verify_steps(blood: str, out: str, base: str) -> Vec<Step> {
         Step { name: "lint", argv: [blood.clone(), "lint"], must_print: LINT_CLEAN },
         Step { name: "test", argv: [blood.clone(), "test", "--engine", "native"] },
     ]
+    for step in move bench_steps(blood, true) { steps.push(move step) }
     for step in move build_steps(blood, out, base) { steps.push(move step) }
     steps.push(Step { name: "browser test", argv: ["bun", "tools/proto-test.ts", out.clone(), base.clone()] })
     steps
@@ -165,8 +182,9 @@ priv fn run(args: Args) -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Stdio
     let steps = match args.task {
         "build" => build_steps(blood, args.out, args.base),
         "verify" => verify_steps(blood, args.out, args.base),
+        "bench" => bench_steps(blood, false),
         _ => {
-            std.sys.Stdio.eprintln("tools: unknown task '${args.task}' (expected build or verify)")
+            std.sys.Stdio.eprintln("tools: unknown task '${args.task}' (expected build, verify or bench)")
             return 2
         }
     }

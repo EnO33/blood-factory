@@ -44,8 +44,8 @@ blood run factory.tools.main -- build --base /blood-factory  # as GitHub Pages s
 blood run factory.tools.main -- verify --base /blood-factory
 ```
 
-`verify` is what CI runs: `blood check`, `blood lint`, `blood test`, the site build and the
-headless browser test, followed by a table of how long each step took. The steps also run on
+`verify` is what CI runs: `blood check`, `blood lint`, `blood test`, the tick budget, the
+site build and the headless browser test, followed by a table of how long each step took. The steps also run on
 their own:
 
 ```sh
@@ -58,12 +58,21 @@ bun tools/proto-test.ts dist /blood-factory   # headless Chromium, iPhone-sized 
 The browser test emulates an iPhone viewport, touch and user agent in Chromium. It is not
 Safari and says nothing about a real iPhone.
 
+## Benchmarks
+
+```sh
+blood run factory.tools.main -- bench   # native and WebAssembly tick cost at 1k, 10k, 50k objects
+```
+
+Results are recorded in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `packages/content` | game data: items, recipes, buildings, levels, balance |
 | `packages/sim` | the simulation: pure, deterministic, integer-only |
+| `packages/bench` | tick benchmarks, native and as a WASM module |
 | `packages/proto` | go/no-go prototype island (1k-50k WebGL2 sprites, touch, FPS, storage) |
 | `packages/site` | static site builder (native Blood program) and CSS |
 | `packages/tools` | repository tooling in Blood: `build` and the timed `verify` |

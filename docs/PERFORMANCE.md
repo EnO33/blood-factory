@@ -8,8 +8,56 @@ Budgets that are missed are listed with what was tried. Nothing in this file is 
 | Budget | Target | Status |
 | --- | --- | --- |
 | Frame rate on iPhone | 60 FPS | prototype: 60 FPS at 10 000 and at 50 000 sprites in Safari on an iPhone 18 Pro Max (owner's measurements, ADR 2). Render benchmarking is closed; the game itself is not built yet |
-| Simulation tick | under 8 ms at 10 000 objects | not measured yet: the simulation does not exist |
+| Simulation tick | under 8 ms at 10 000 objects | **met**: 0.23 ms in WebAssembly on JavaScriptCore, 0.09 ms native (see below). Enforced in CI |
 | Site weight | measured, not capped | prototype page: see below |
+
+## Simulation tick
+
+Measured on 2027-01-01, the day the tick was written, on the 4-core x86-64 cloud VM the
+project is developed on (Intel Xeon, AVX2). No phone was involved: the WebAssembly numbers
+are from Bun 1.4.5, which runs WebAssembly on JavaScriptCore, the engine Safari uses, but on
+this VM's CPU.
+
+**Workload.** `factory.sim.stress_world(objects)`: a map tiled with production blocks of 34
+buildings (two iron miners merged into a furnace with coal from the side, a splitter sending
+half the plates to storage and half to a gear assembler). Every kind of building is present
+and everything runs. "Objects" are buildings; each also carries its items. The world is
+warmed up for 600 ticks first, so conveyors are loaded and some are backed up.
+
+**Method.** Native: `blood bench` (median of its samples, `-O3`). WebAssembly: the browser
+module has no clock, so `tools/wasm-bench.ts` loads a benchmark module with no imports and
+times its exported entry from outside: one call that builds and warms up the world, one that
+also runs 2 000 ticks, and the difference divided by 2 000. Median of 7 rounds, each in a
+fresh instance. Run both with `blood run factory.tools.main -- bench`.
+
+| Objects | Map | Native `-O3` | WASM `--opt z` (shipped flags) | WASM `--opt 3` | Budget |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 020 | 32 x 45 | 9.1 µs | 23.8 µs | 13.1 µs | |
+| 10 030 | 112 x 129 | 88.8 µs | 233.5 µs | 127.6 µs | 8 000 µs |
+| 50 014 | 240 x 294 | 453 µs | 1 173 µs | 643 µs | |
+
+Reading the table:
+
+- A tick at 10 000 objects takes **2.9% of the 8 ms budget** in the shipped WebAssembly
+  build. At 20 ticks per second that is 4.7 ms of simulation per second of game time, and
+  19 ms per second at speed x4.
+- The cost is linear in the number of buildings: about 9 ns per building natively and 23 ns
+  in WebAssembly, on maps from 32 x 45 to 240 x 294. Map size itself costs nothing: a tick
+  visits buildings, not tiles.
+- `--opt 3` makes the tick 1.8x faster and the module 40% larger (35 KB against 25 KB for
+  the benchmark module). The site ships `--opt z`: the tick is nowhere near the budget, and
+  bytes are paid by every visitor.
+- Building without WebAssembly SIMD (`BLOOD_CPU=-mno-simd128`) gives the same times
+  (233.3 µs at 10 000 objects) but a larger module: 39.5 KB against 25.6 KB. SIMD is on by
+  default in Blood's `wasm32` target and Safari supports it from 16.4.
+
+**In CI.** `verify` builds the benchmark module and runs a short version of the WebAssembly
+measurement (400 ticks, 3 rounds). It fails if a tick at 10 000 objects exceeds 8 ms in any
+round. The margin is about 34x, so runner noise cannot trip it; a real regression would.
+
+Nothing was optimised: the first implementation met the budget. Known headroom if it is
+ever needed: cells are copied out of and back into the grid on every visit, and the three
+phases walk the building list three times.
 
 ## Site weight
 
