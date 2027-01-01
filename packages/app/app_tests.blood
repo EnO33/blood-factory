@@ -337,3 +337,74 @@ test "the storage outbox hands over writes in order and empties itself" {
     assert taken.0 == [("a", "1"), ("b", "2")]
     assert taken.1 == [("c", "3")] && taken.2.is_empty()
 }
+
+test "the menu shows the game as save text and loads a pasted save" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Stored(.None), mut cmds)
+    on(mut s, .Hud(.Menu), mut cmds)
+    assert hud(s).menu.open
+    let text = hud(s).menu.export.clone()
+    assert text == factory.persistence.encode(s.world)
+    on(mut s, .Hud(.Menu), mut cmds)
+    assert !hud(s).menu.open && hud(s).menu.export.is_empty()
+    // Change the game, then paste the earlier save back.
+    let (x, y) = bare_row(s)
+    on(mut s, .Hud(.Pick(.Build(.Storage))), mut cmds)
+    on(mut s, .Down(finger(1i32, x.to_f32() * 40.0 + 20.0, y.to_f32() * 40.0 + 20.0)), mut cmds)
+    on(mut s, .Up(finger(1i32, x.to_f32() * 40.0 + 20.0, y.to_f32() * 40.0 + 20.0)), mut cmds)
+    assert s.world.building_count() == 1
+    on(mut s, .Hud(.Menu), mut cmds)
+    on(mut s, .Hud(.ImportText("  ${text}\n")), mut cmds)
+    on(mut s, .Hud(.Import), mut cmds)
+    assert s.world.building_count() == 0 && !hud(s).menu.open
+    assert hud(s).notice == "Save loaded." && !hud(s).can_undo
+    // The loaded game replaces the automatic save with the next frame.
+    cmds.clear()
+    on(mut s, frame_at(100.0), mut cmds)
+    assert writes(mut cmds) == 2
+}
+
+test "a pasted text that is not a save is refused and the game is untouched" {
+    let s = ready()
+    let before = s.world.clone()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Hud(.Menu), mut cmds)
+    on(mut s, .Hud(.ImportText("hello")), mut cmds)
+    on(mut s, .Hud(.Import), mut cmds)
+    assert s.world == before && hud(s).menu.open
+    assert hud(s).notice.contains("not a valid save")
+}
+
+test "copying the save sends it to the clipboard" {
+    let s = ready()
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Hud(.Menu), mut cmds)
+    cmds.clear()
+    on(mut s, .Hud(.CopySave), mut cmds)
+    assert cmds.host_count() == 1 && hud(s).notice == "Save copied."
+}
+
+test "a new game needs two presses and starts on another map" {
+    let s = first_state()
+    let cmds = web.Cmds.new<Msg>()
+    on_mount(mut s, web.Env { seed: (40, 2) }, mut cmds)
+    on(mut s, .Stored(.None), mut cmds)
+    let first = s.world.seed()
+    on(mut s, .Hud(.Menu), mut cmds)
+    on(mut s, .Hud(.NewGame), mut cmds)
+    assert hud(s).menu.armed && s.world.seed() == first
+    // Closing the menu disarms the button.
+    on(mut s, .Hud(.Menu), mut cmds)
+    on(mut s, .Hud(.Menu), mut cmds)
+    assert !hud(s).menu.armed
+    on(mut s, .Hud(.NewGame), mut cmds)
+    on(mut s, .Hud(.NewGame), mut cmds)
+    let second = s.world.seed()
+    assert second != first && s.world.tick() == 0 && !hud(s).menu.open
+    // And again: every game gets its own map.
+    on(mut s, .Hud(.Menu), mut cmds)
+    on(mut s, .Hud(.NewGame), mut cmds)
+    on(mut s, .Hud(.NewGame), mut cmds)
+    assert s.world.seed() != second && s.world.seed() != first
+}

@@ -53,9 +53,10 @@ documentation.
 
 - [x] `app` (4/n): automatic save to `localStorage` and restore on load
 
+- [x] `app` (5/n): menu with the save as text (copy), import by pasting, and new game
+
 ## Next
 
-- [ ] `app`: menu with export and import as text, and new game
 - [ ] `app`: tutorial, debug overlay
 - [ ] `persistence`: the first migration (there is no version 2 yet; the golden version 1
       save is the contract it will be tested against)
